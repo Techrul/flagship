@@ -74,9 +74,10 @@ export class AutoUpdater {
   }
 
   private applyChannel(updater: any): void {
-    // Beta builds have "channel: beta" baked in, which would make them look for beta-*.yml even in stable
-    // releases. On Stable, force the normal latest-*.yml. On Beta, clear it so electron-updater picks the
-    // file from each release's own tag. (Setting .channel to null isn't allowed once set, hence _channel.)
+    // Releases always carry latest-*.yml; GitHub's pre-release flag is what marks a beta. Stable pins the
+    // latest-*.yml lookup (so a build with a baked-in channel can't go looking for beta-*.yml); Beta clears it
+    // so electron-updater tries beta-*.yml first and falls back to latest-*.yml. (.channel can't be set back
+    // to null once set, hence _channel.)
     if (this.beta) updater._channel = null;
     else updater.channel = 'latest';
     updater.allowPrerelease = this.beta;
