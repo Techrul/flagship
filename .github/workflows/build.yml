@@ -1,5 +1,7 @@
 # Builds Flagship for every platform on GitHub's machines.
 # - Runs on every push to main/beta (and by hand from the Actions tab); the files show up as downloadable artifacts.
+# - Every push to beta is also published as a pre-release (e.g. v0.5.1-beta.42) so copies on the Beta update channel
+#   get it automatically. Only the newest 3 of these are kept.
 # - Publish a release on GitHub (Releases → Draft a new release) and this builds every platform and attaches
 #   the files to it. Tag must match package.json's version, e.g. v0.4.0. Tick "Pre-release" for betas:
 #   betas are only offered to beta users and are NOT sent to package managers.
@@ -17,8 +19,30 @@ permissions:
   contents: write # needed to create releases
 
 jobs:
+  # Works out the version for automatic beta builds: <next version>-beta.<run number>.
+  # The "next version" is package.json's, or one patch higher once that version is already out as a stable release.
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      beta: ${{ steps.beta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: beta
+        if: github.event_name == 'push' && github.ref == 'refs/heads/beta'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="$(node -p "require('./package.json').version.split('-')[0]")"
+          if [ "$(gh release view "v$base" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease 2>/dev/null)" = "false" ]; then
+            base="$(BASE="$base" node -p "const [a, b, c] = process.env.BASE.split('.').map(Number); [a, b, c + 1].join('.')")"
+          fi
+          echo "version=$base-beta.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "Beta build version: $base-beta.$GITHUB_RUN_NUMBER"
+
   build:
     name: ${{ matrix.name }}
+    needs: version
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false # one broken platform shouldn't hide the others' results
@@ -75,6 +99,10 @@ jobs:
       - run: npm test
       - run: npm run build
 
+      - name: Set the beta build version
+        if: needs.version.outputs.beta != ''
+        run: npm version "${{ needs.version.outputs.beta }}" --no-git-tag-version --allow-same-version
+
       - name: Package
         run: npx electron-builder ${{ matrix.args }} --publish never
         env:
@@ -95,7 +123,55 @@ jobs:
             release/*.zip
             release/*.dmg
             release/latest*.yml
+            release/beta*.yml
             release/*.blockmap
+
+  # ---------------- Automatic beta builds (pushes to beta) ----------------
+
+  beta-release:
+    name: Publish beta build
+    needs: [version, build]
+    if: needs.version.outputs.beta != ''
+    runs-on: ubuntu-latest
+    concurrency: beta-release # one at a time, so the cleanup below doesn't race
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.beta }}
+      MESSAGE: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: files
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Publish the pre-release
+        run: |
+          stable="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+          {
+            echo "Automatic test build of the \`beta\` branch at ${GITHUB_SHA::7}: **${MESSAGE%%$'\n'*}**"
+            echo
+            echo "> [!WARNING]"
+            echo "> Beta builds can be buggy. Copies of Flagship set to the **Beta** update channel get these automatically."
+            if [ -n "$stable" ]; then
+              echo
+              echo "Everything since the last stable release: https://github.com/$GITHUB_REPOSITORY/compare/$stable...${GITHUB_SHA::7}"
+            fi
+          } > notes.md
+          gh release create "v$VERSION" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Flagship v$VERSION (beta build)" --notes-file notes.md
+
+      - name: Keep only the newest 3 beta builds
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | test("-beta\\.[0-9]+$"))] | sort_by(.createdAt) | reverse | .[3:] | .[].tagName' |
+          while read -r tag; do
+            echo "Deleting old beta build $tag"
+            gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes
+          done
 
   release:
     name: Attach files to the release

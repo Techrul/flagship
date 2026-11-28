@@ -65,6 +65,24 @@ export class AutoUpdater {
   private state: UpdateState;
   private updater: any = null; // electron-updater's autoUpdater, loaded lazily
 
+  private beta = false;
+
+  /** Beta channel: also take pre-releases. Going back to Stable waits for the next stable release (no downgrades). */
+  setBeta(beta: boolean): void {
+    this.beta = beta;
+    if (this.updater) this.applyChannel(this.updater);
+  }
+
+  private applyChannel(updater: any): void {
+    // Beta builds have "channel: beta" baked in, which would make them look for beta-*.yml even in stable
+    // releases. On Stable, force the normal latest-*.yml. On Beta, clear it so electron-updater picks the
+    // file from each release's own tag. (Setting .channel to null isn't allowed once set, hence _channel.)
+    if (this.beta) updater._channel = null;
+    else updater.channel = 'latest';
+    updater.allowPrerelease = this.beta;
+    updater.allowDowngrade = false; // the channel setter turns this on; going back to Stable waits for the next stable
+  }
+
   constructor(private readonly install: InstallInfo, private readonly onState: (s: UpdateState) => void) {
     this.state = { kind: install.kind, phase: 'idle', current: app.getVersion(), packageType: install.packageType };
   }
@@ -89,8 +107,7 @@ export class AutoUpdater {
     // AppImage / Windows: install quietly when you quit. System packages need your password,
     // so they only install when you click Install (never a surprise prompt while closing).
     autoUpdater.autoInstallOnAppQuit = silentInstall;
-    autoUpdater.allowPrerelease = app.getVersion().includes('-'); // betas follow betas
-    autoUpdater.allowDowngrade = false;
+    this.applyChannel(autoUpdater);
     autoUpdater.logger = {
       info: (m: unknown) => console.log('[updater]', m),
       warn: (m: unknown) => console.warn('[updater]', m),

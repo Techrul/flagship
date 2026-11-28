@@ -422,3 +422,60 @@ test('uninstall plan matches how Flagship was installed', () => {
     assert.equal(p.mode, 'manual');
   }
 });
+
+// ---------- update channel ----------
+import { effectiveChannel } from '../src/shared/settings';
+
+test('update channel: saved, validated, and defaults to the installed version', () => {
+  assert.equal(effectiveChannel(null, '0.5.0'), 'stable');
+  assert.equal(effectiveChannel(null, '0.5.1-beta.4'), 'beta');
+  assert.equal(effectiveChannel('stable', '0.5.1-beta.4'), 'stable');
+  assert.equal(effectiveChannel('beta', '0.5.0'), 'beta');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-chan-'));
+  const store = new SettingsStore(dir);
+  assert.equal(store.get().updateChannel, null);
+  store.update({ updateChannel: 'beta' });
+  store.update({ updateChannel: 'nightly' }); // ignored
+  assert.equal(new SettingsStore(dir).get().updateChannel, 'beta');
+  store.update({ updateChannel: null });
+  assert.equal(new SettingsStore(dir).get().updateChannel, null);
+});
+
+test('update channel: beta sees pre-releases, stable never does', () => {
+  const rel = (tag: string, prerelease: boolean) => ({ tag_name: tag, html_url: '', draft: false, prerelease });
+  const releases = [rel('v0.5.0', false), rel('v0.5.1-beta.7', true)];
+  assert.equal(pickLatestRelease(releases, '0.5.0', true)?.tag_name, 'v0.5.1-beta.7');
+  assert.equal(pickLatestRelease(releases, '0.5.0', false)?.tag_name, 'v0.5.0');
+  assert.equal(pickLatestRelease(releases, '0.5.1-beta.3', false)?.tag_name, 'v0.5.0'); // switched back to stable
+  assert.equal(pickLatestRelease(releases, '0.5.0')?.tag_name, 'v0.5.0'); // old behaviour without a choice
+});
+
+test('updater: a clone switches between main and beta', async () => {
+  const { dev, user } = makeRepos(); // user starts on beta
+  git(dev, 'checkout', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(dev, 'stable-only.txt'), 'main');
+  git(dev, 'add', '-A'); git(dev, 'commit', '-q', '-m', 'main'); git(dev, 'push', '-q', '-u', 'origin', 'main');
+
+  const updater = new Updater(user);
+  const stages: string[] = [];
+  await updater.switchBranch('main', (s) => stages.push(s));
+  assert.equal(git(user, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+  assert.equal(git(user, 'rev-parse', '--abbrev-ref', '@{u}'), 'origin/main'); // future updates follow main
+  assert.ok(fs.existsSync(path.join(user, 'stable-only.txt')));
+  assert.equal(fs.readFileSync(path.join(user, 'built.txt'), 'utf8'), 'yes');
+  assert.deepEqual(stages, ['Downloading the main branch', 'Rebuilding']);
+
+  // ...and back to beta (local branch already exists), picking up new beta commits
+  git(dev, 'checkout', '-q', 'beta');
+  fs.writeFileSync(path.join(dev, 'beta-feature.txt'), 'b');
+  git(dev, 'add', '-A'); git(dev, 'commit', '-q', '-m', 'beta stuff'); git(dev, 'push', '-q');
+  await updater.switchBranch('beta', () => {});
+  assert.equal(git(user, 'rev-parse', '--abbrev-ref', 'HEAD'), 'beta');
+  assert.ok(fs.existsSync(path.join(user, 'beta-feature.txt')));
+  assert.ok(!fs.existsSync(path.join(user, 'stable-only.txt')));
+  const info = await updater.check();
+  assert.ok(info.supported && info.kind === 'git' && info.behind === 0 && info.branch === 'beta');
+
+  await assert.rejects(updater.switchBranch('../evil', () => {}), /branch name/);
+});

@@ -19,6 +19,7 @@ interface StoredSettings {
   username: string;
   defaultProfile: string;
   customProfiles: { id: string; name: string; settings: unknown }[];
+  updateChannel?: 'stable' | 'beta' | null;
 }
 
 function cleanName(name: unknown, fallback: string): string {
@@ -88,6 +89,7 @@ export class SettingsStore {
       username: typeof raw?.username === 'string' ? raw.username.slice(0, 32) : '',
       defaultProfile: profiles.some((p) => p.id === raw?.defaultProfile) ? raw.defaultProfile : 'enhanced',
       profiles,
+      updateChannel: raw?.updateChannel === 'stable' || raw?.updateChannel === 'beta' ? raw.updateChannel : null,
     };
   }
 
@@ -101,6 +103,7 @@ export class SettingsStore {
       customProfiles: this.settings.profiles
         .filter((p) => !p.builtIn)
         .map(({ id, name, settings }) => ({ id, name, settings })),
+      updateChannel: this.settings.updateChannel,
     };
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(stored, null, 2));
@@ -120,6 +123,9 @@ export class SettingsStore {
     if (typeof patch?.username === 'string') next.username = patch.username.trim().slice(0, 32);
     if (typeof patch?.defaultProfile === 'string' && next.profiles.some((p) => p.id === patch.defaultProfile)) {
       next.defaultProfile = patch.defaultProfile;
+    }
+    if (patch?.updateChannel === 'stable' || patch?.updateChannel === 'beta' || patch?.updateChannel === null) {
+      next.updateChannel = patch.updateChannel;
     }
     this.settings = next;
     this.write();

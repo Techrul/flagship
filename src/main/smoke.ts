@@ -95,6 +95,10 @@ export async function runSmokeTest(ctx: {
   await wait(600);
   log('menu after:', await js(`document.getElementById('menu-status').textContent`));
   await shot(win, 'settings-about');
+  log('channel:', await js(`document.getElementById('update-channel').value + ' | ' + document.getElementById('update-channel-hint').textContent`));
+  await js(`document.getElementById('update-channel').scrollIntoView({ block: 'center' })`);
+  await wait(200);
+  await shot(win, 'update-channel');
   await js(`document.getElementById('uninstall-open').click()`);
   await wait(400);
   log('uninstall plan:', await js(`document.getElementById('uninstall-summary').textContent`));

@@ -3,7 +3,7 @@ import { api, Game } from '../shared/api';
 import { applyTheme } from '../shared/theme-runtime';
 import { renderSettingsForm } from './settings-form';
 import { BUILT_IN_THEMES, ThemeInfo } from '../../shared/themes';
-import { AppSettings, PlayerSettings, Profile, effectiveSettings, resolveProfile } from '../../shared/settings';
+import { AppSettings, PlayerSettings, Profile, UpdateChannel, effectiveChannel, effectiveSettings, resolveProfile } from '../../shared/settings';
 import type { UpdateState } from '../../shared/updates';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -69,6 +69,7 @@ export async function initSettings(opts: { onClose(): void; onChange(): void }):
   initUpdates();
   initAppMenu();
   initUninstall();
+  initChannel();
   api.getVersion().then((v) => { $('app-version').textContent = `v${v}`; });
   return current;
 }
@@ -302,6 +303,7 @@ export async function checkForUpdates(silent: boolean): Promise<void> {
     showBanner(`🚩 Flagship v${info.latest} is out`);
     return;
   }
+  showGitBranch(info.branch);
   if (info.behind === 0) {
     setUpdateUi(`You're up to date (${info.branch} @ ${info.current}).`, false);
     $('update-banner').hidden = true;
@@ -489,5 +491,78 @@ function initUninstall(): void {
       confirmButton.disabled = false;
       confirmButton.textContent = 'Uninstall';
     }
+  });
+}
+
+// ---------- Update channel ----------
+// Installed copies: Beta also takes pre-releases (a test build of every change pushed to the beta branch).
+// Git clones: the channel is the branch, main = Stable, beta = Beta.
+
+let installKind: Awaited<ReturnType<typeof api.installKind>> = 'manual';
+let appVersion = '';
+let gitBranch = '';
+
+const CHANNEL_HINTS: Record<UpdateChannel, string> = {
+  stable: 'Tested releases only.',
+  beta: 'A test build of every change, about 15 minutes after it\'s made. Newer, but can be buggy.',
+};
+
+function channelSelect(): HTMLSelectElement {
+  return $<HTMLSelectElement>('update-channel');
+}
+
+function showGitBranch(branch: string): void {
+  gitBranch = branch;
+  const select = channelSelect();
+  const known = branch === 'main' || branch === 'beta';
+  const other = select.querySelector<HTMLOptionElement>('option[value="other"]')!;
+  other.hidden = known;
+  other.textContent = `Other branch (${branch})`;
+  select.value = branch === 'main' ? 'stable' : branch === 'beta' ? 'beta' : 'other';
+  $('update-channel-hint').textContent = known
+    ? `${CHANNEL_HINTS[select.value as UpdateChannel]} This copy follows the ${branch} branch; switching restarts Flagship.`
+    : `This copy is on the "${branch}" branch. Pick Stable or Beta to switch to main or beta.`;
+}
+
+function renderChannel(): void {
+  if (installKind === 'git') return; // shown from the git check instead
+  const value = effectiveChannel(current.updateChannel, appVersion);
+  channelSelect().value = value;
+  let hint = CHANNEL_HINTS[value];
+  if (value === 'stable' && appVersion.includes('-')) {
+    hint += ` You're on a beta (v${appVersion}), so you'll move to the next stable release when it's out.`;
+  }
+  $('update-channel-hint').textContent = hint;
+}
+
+async function initChannel(): Promise<void> {
+  [installKind, appVersion] = await Promise.all([api.installKind(), api.getVersion()]);
+  renderChannel();
+  api.onSettingsChanged((settings) => {
+    current = settings;
+    renderChannel();
+  });
+
+  channelSelect().addEventListener('change', async () => {
+    const choice = channelSelect().value as UpdateChannel;
+    if (installKind !== 'git') {
+      await api.setSettings({ updateChannel: choice });
+      checkForUpdates(false);
+      return;
+    }
+    const branch = choice === 'stable' ? 'main' : 'beta';
+    if (!confirm(`Switch this copy to the ${branch} branch? Flagship rebuilds and restarts (takes a minute).`)) {
+      showGitBranch(gitBranch);
+      return;
+    }
+    channelSelect().disabled = true;
+    setUpdateUi(`Switching to ${branch}…`, false, true);
+    const res = await api.switchBranch(branch);
+    if (!res.ok) {
+      channelSelect().disabled = false;
+      setUpdateUi(res.error, false);
+      showGitBranch(gitBranch);
+    }
+    // On success Flagship restarts.
   });
 }

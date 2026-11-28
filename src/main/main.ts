@@ -7,7 +7,7 @@ import { downloadProject, downloadThumbnail, fetchMetadata, parseProjectInput, S
 import { runSmokeTest } from './smoke';
 import { SettingsStore } from './settings-store';
 import { CustomThemes } from './custom-themes';
-import { effectiveSettings, resolveProfile } from '../shared/settings';
+import { effectiveChannel, effectiveSettings, resolveProfile } from '../shared/settings';
 import { Updater, UpdateError, checkReleases } from './updater';
 import { AutoUpdater, InstallInfo, currentInstall } from './auto-update';
 import { DesktopEntry } from './desktop-entry';
@@ -30,7 +30,8 @@ const ICON = path.join(app.getAppPath(), 'assets', 'icon.png');
 if (process.platform === 'win32') app.setAppUserModelId('com.techrul.flagship');
 let updating = false;
 let install: InstallInfo;
-let autoUpdate: AutoUpdater | null = null; // set for appimage / nsis / system installs
+let autoUpdate: AutoUpdater | null = null;
+const channel = () => effectiveChannel(settings.get().updateChannel, app.getVersion()); // set for appimage / nsis / system installs
 let libraryWindow: BrowserWindow | null = null;
 const playerWindows = new Map<string, BrowserWindow>();
 
@@ -144,8 +145,13 @@ function registerIpc(): void {
   ipcMain.handle('settings:get', () => settings.get());
 
   ipcMain.handle('settings:set', (_event, patch: unknown) => {
+    const before = channel();
     const updated = settings.update(patch);
     broadcast('settings:changed', updated);
+    if (channel() !== before && autoUpdate) {
+      autoUpdate.setBeta(channel() === 'beta');
+      autoUpdate.check().catch(() => {}); // state arrives via updates:state
+    }
     return updated;
   });
 
@@ -187,7 +193,7 @@ function registerIpc(): void {
     try {
       if (autoUpdate) return { ok: true, result: { supported: true, kind: 'auto', state: await autoUpdate.check() } };
       if (install.kind === 'manual') {
-        const result = await checkReleases(app.getVersion());
+        const result = await checkReleases(app.getVersion(), undefined, undefined, channel() === 'beta');
         lastReleaseUrl = result.url;
         return { ok: true, result: { ...result, hint: install.hint } };
       }
@@ -198,6 +204,25 @@ function registerIpc(): void {
   });
 
   ipcMain.handle('updates:state', () => autoUpdate?.snapshot ?? null);
+
+  // Git clones: the update channel is the branch (main = stable, beta = beta).
+  ipcMain.handle('updates:switch-branch', async (event, branch: unknown) => {
+    if (install.kind !== 'git') return { ok: false, error: 'Only copies running from git can switch branches.' };
+    if (branch !== 'main' && branch !== 'beta') return { ok: false, error: 'Unknown branch.' };
+    if (updating) return { ok: false, error: 'An update is already running.' };
+    updating = true;
+    try {
+      const result = await updater.switchBranch(branch, (stage) => event.sender.send('updates:progress', stage));
+      event.sender.send('updates:progress', 'Restarting');
+      setTimeout(() => { app.relaunch(); app.exit(0); }, 800);
+      return { ok: true, result };
+    } catch (error) {
+      return { ok: false, error: error instanceof UpdateError ? error.message : `Switching failed: ${(error as Error).message}` };
+    } finally {
+      updating = false;
+    }
+  });
+  ipcMain.handle('updates:install-kind', () => install.kind);
 
   ipcMain.handle('updates:apply', async (event) => {
     if (updating) return { ok: false, error: 'An update is already running.' };
@@ -317,6 +342,7 @@ app.whenReady().then(async () => {
       if (process.env.FLAGSHIP_QUIT_WHEN_UPDATE_READY && state.phase === 'ready') app.quit();
     });
   }
+  autoUpdate?.setBeta(channel() === 'beta');
   desktopEntry = createDesktopEntry();
   registerIpc();
   registerMediaProtocol();

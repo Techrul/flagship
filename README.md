@@ -111,7 +111,14 @@ Flagship checks for a new version when it starts (and every few hours while it's
 | **macOS `.dmg`** ⚠️ untested | Shows a banner with a download link. (Self-updating on Mac needs a paid Apple certificate.) |
 | **git clone** | **Update now** pulls the new commits and restarts. |
 
-Betas only update to newer betas or stable releases. Stable copies never jump to a beta.
+### Beta channel
+
+Want to try changes before they're released? Go to **Settings → Updates & about → Update channel** and pick **Beta**.
+Every change pushed to the `beta` branch is built automatically (takes ~15 minutes) and published as a pre-release
+like `v0.5.1-beta.42`, and your copy updates to it the same way as a normal update. Beta builds can be buggy.
+
+Switch back to **Stable** any time. You won't be downgraded: you'll move to the next stable release once it's out.
+For a git clone, the channel picks the branch: Stable = `main`, Beta = `beta` (it switches and restarts for you).
 
 > [!NOTE]
 > Self-updating starts with **v0.5.0**. If you have v0.4.x, download v0.5.0 by hand once; it updates itself after that.
@@ -148,7 +155,7 @@ Settings → Appearance → **Open folder**. Copy `example.css`, rename it, chan
 |---|---|
 | v0.1 – v0.3 | ✅ Library, downloader, player, settings, profiles, themes, pause button, git updater |
 | v0.4 | ✅ Builds for every platform, GitHub releases, package managers |
-| v0.5 | ✅ Self-updating (AppImage, Windows installer, .deb/.rpm/.pacman), uninstall button |
+| v0.5 | ✅ Self-updating (AppImage, Windows installer, .deb/.rpm/.pacman), beta channel, uninstall button |
 | Next | Per-game notes & save-code vault, collections |
 | Then | Search Scratch, curated recommendations, studio import |
 | Then | Big picture mode, controller navigation, verified controller presets |
@@ -187,6 +194,10 @@ A clone updates itself: when there's a new commit, a banner shows up with an **U
    - **None** → a normal release, and package managers are updated automatically.
 4. Hit **Publish release**. GitHub builds every platform (~15 min) and attaches all the files + `SHA256SUMS.txt` to it.
    If the tag and `package.json` don't match, the build stops with an error: delete the release *and* its tag, fix it, and publish again.
+
+**Beta builds are automatic:** every push to `beta` publishes a pre-release `v<next version>-beta.<run number>`
+(the next version is package.json's, or one patch higher if that's already released as stable). Only the newest 3 are kept;
+older ones (and their tags) are deleted, including any `-beta.N` pre-release you made by hand.
 
 Each release also gets `latest*.yml` and `.blockmap` files. Self-updating copies read these, so don't delete them.
 Releases marked **Pre-release** only reach copies already on a beta.

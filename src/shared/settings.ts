@@ -88,6 +88,14 @@ export interface AppSettings {
   username: string;            // what the Scratch "username" block returns
   defaultProfile: string;      // profile id used by games that don't pick one
   profiles: Profile[];         // built-ins first, then the user's own
+  updateChannel: UpdateChannel | null; // null = follow the installed version (betas get betas)
+}
+
+export type UpdateChannel = 'stable' | 'beta';
+
+/** The channel actually used: the user's choice, else beta if this copy is a beta ("0.5.1-beta.3"). */
+export function effectiveChannel(choice: UpdateChannel | null, version: string): UpdateChannel {
+  return choice ?? (version.includes('-') ? 'beta' : 'stable');
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -97,6 +105,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   username: '',
   defaultProfile: 'enhanced',
   profiles: [...BUILT_IN_PROFILES],
+  updateChannel: null,
 };
 
 /** The profile a game uses: its own choice if it still exists, else the default, else Enhanced. */

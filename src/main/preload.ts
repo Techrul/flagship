@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('flagship', {
   removeFromMenu: () => ipcRenderer.invoke('menu:remove'),
   onUpdateProgress: on('updates:progress'),
   getUpdateState: () => ipcRenderer.invoke('updates:state'),
+  switchBranch: (branch: string) => ipcRenderer.invoke('updates:switch-branch', branch),
+  installKind: () => ipcRenderer.invoke('updates:install-kind'),
   uninstallPlan: () => ipcRenderer.invoke('uninstall:plan'),
   uninstall: (deleteData: boolean) => ipcRenderer.invoke('uninstall:run', deleteData),
   showDataFolder: () => ipcRenderer.invoke('uninstall:show-data'),
