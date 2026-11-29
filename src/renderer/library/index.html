@@ -44,7 +44,11 @@
     </div>
     <div id="grid" class="grid"></div>
     <div id="empty" class="empty" hidden>
-      <div class="empty-flag" aria-hidden="true"></div>
+      <svg class="empty-flag" viewBox="0 0 64 72" aria-hidden="true">
+        <ellipse class="empty-flag-base" cx="17" cy="66" rx="9" ry="3.5"/>
+        <rect class="empty-flag-pole" x="14" y="6" width="6" height="60" rx="3"/>
+        <path class="empty-flag-cloth" d="M20 9 L56 23.5 Q58 24.5 56 25.5 L20 40 Z"/>
+      </svg>
       <h2>Your library is empty</h2>
       <p>Paste a link like <code>scratch.mit.edu/projects/104</code> up top to add your first game.</p>
     </div>
