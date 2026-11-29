@@ -50,6 +50,7 @@ export interface FlagshipApi {
   getUpdateState(): Promise<UpdateState | null>;
   switchBranch(branch: 'main' | 'beta'): Promise<Result<{ from: string; to: string }>>;
   installKind(): Promise<InstallKind>;
+  downgrade(): Promise<Result<{ mode: 'auto' | 'manual'; version: string; backup: string; command?: string }>>;
   uninstallPlan(): Promise<UninstallPlan & { dataFolder: string }>;
   uninstall(deleteData: boolean): Promise<Result<null>>;
   showDataFolder(): Promise<string>;

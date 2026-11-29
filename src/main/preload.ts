@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('flagship', {
   getUpdateState: () => ipcRenderer.invoke('updates:state'),
   switchBranch: (branch: string) => ipcRenderer.invoke('updates:switch-branch', branch),
   installKind: () => ipcRenderer.invoke('updates:install-kind'),
+  downgrade: () => ipcRenderer.invoke('updates:downgrade'),
   uninstallPlan: () => ipcRenderer.invoke('uninstall:plan'),
   uninstall: (deleteData: boolean) => ipcRenderer.invoke('uninstall:run', deleteData),
   showDataFolder: () => ipcRenderer.invoke('uninstall:show-data'),

@@ -530,7 +530,7 @@ function renderChannel(): void {
   channelSelect().value = value;
   let hint = CHANNEL_HINTS[value];
   if (value === 'stable' && appVersion.includes('-')) {
-    hint += ` You're on a beta (v${appVersion}), so you'll move to the next stable release when it's out.`;
+    hint += ` You're on a beta (v${appVersion}), so you'll move to the next stable release when it's out, or use Back to stable now.`;
   }
   $('update-channel-hint').textContent = hint;
 }
@@ -541,6 +541,28 @@ async function initChannel(): Promise<void> {
   api.onSettingsChanged((settings) => {
     current = settings;
     renderChannel();
+  });
+
+  // Beta builds only. (Git clones go back by picking Stable, which switches to main right away.)
+  $('downgrade-row').hidden = !appVersion.includes('-') || installKind === 'git';
+  $('downgrade').addEventListener('click', async () => {
+    if (!confirm('Go back to the last stable release now?\n\nYour library and settings are backed up first, and you\'ll be on the Stable channel from now on.')) return;
+    const button = $<HTMLButtonElement>('downgrade');
+    button.disabled = true;
+    $('downgrade-hint').textContent = 'Finding the last stable release…';
+    const res = await api.downgrade();
+    button.disabled = false;
+    if (!res.ok) {
+      $('downgrade-hint').textContent = res.error;
+      return;
+    }
+    const { mode, version, backup, command } = res.result;
+    const backedUp = ` (Backup: ${backup})`;
+    $('downgrade-hint').textContent = mode === 'auto'
+      ? `Downloading v${version}… it installs when you close Flagship, or click Restart now when it's ready.${backedUp}`
+      : command
+        ? `Opened the v${version} download. Download the .rpm, then run: ${command}${backedUp}`
+        : `Opened the v${version} download page: install it like you installed this copy.${backedUp}`;
   });
 
   channelSelect().addEventListener('change', async () => {

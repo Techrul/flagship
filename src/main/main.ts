@@ -8,10 +8,11 @@ import { runSmokeTest } from './smoke';
 import { SettingsStore } from './settings-store';
 import { CustomThemes } from './custom-themes';
 import { effectiveChannel, effectiveSettings, resolveProfile } from '../shared/settings';
-import { Updater, UpdateError, checkReleases } from './updater';
+import { Updater, UpdateError, checkReleases, ReleaseCheck } from './updater';
 import { AutoUpdater, InstallInfo, currentInstall } from './auto-update';
 import { DesktopEntry } from './desktop-entry';
 import { performUninstall, uninstallPlan } from './uninstall';
+import { backupData, canGoBackTo } from './downgrade';
 
 // Serves cached thumbnails to the UI as flagship-media://thumb/<id>
 protocol.registerSchemesAsPrivileged([
@@ -224,6 +225,36 @@ function registerIpc(): void {
   });
   ipcMain.handle('updates:install-kind', () => install.kind);
 
+  // "Back to stable now" (beta builds only): back up the data, switch to Stable, install the last stable release.
+  ipcMain.handle('updates:downgrade', async () => {
+    const current = app.getVersion();
+    if (install.kind === 'git') return { ok: false, error: 'Pick Stable under Update channel to switch to the main branch.' };
+    if (!current.includes('-')) return { ok: false, error: "You're already on a stable release." };
+    let stable: ReleaseCheck;
+    try {
+      stable = await checkReleases(current, undefined, undefined, false);
+    } catch (error) {
+      return { ok: false, error: `Couldn't find the last stable release: ${(error as Error).message}` };
+    }
+    if (!canGoBackTo(stable.latest)) {
+      return { ok: false, error: `The last stable release (v${stable.latest}) can't update itself, so going back to it would leave you stuck on it. This works once v0.5.0 is released. If you really need it, it's at ${stable.url}` };
+    }
+    const backup = backupData(app.getPath('userData'), `before-v${current}-to-v${stable.latest}`);
+    broadcast('settings:changed', settings.update({ updateChannel: 'stable' }));
+
+    if (autoUpdate && install.packageType !== 'rpm') {
+      autoUpdate.downgradeToStable().catch(() => {}); // progress arrives via updates:state
+      return { ok: true, result: { mode: 'auto', version: stable.latest, backup } };
+    }
+    // .rpm (dnf/zypper won't install an older package for us), portable copies, Scoop, Homebrew…: point to it.
+    await shell.openExternal(stable.url);
+    const rpmArch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+    const command = install.packageType === 'rpm'
+      ? `sudo rpm -Uvh --oldpackage ~/Downloads/Flagship-${stable.latest}-linux-${rpmArch}.rpm`
+      : undefined;
+    return { ok: true, result: { mode: 'manual', version: stable.latest, backup, command } };
+  });
+
   ipcMain.handle('updates:apply', async (event) => {
     if (updating) return { ok: false, error: 'An update is already running.' };
     if (autoUpdate) {
@@ -343,6 +374,8 @@ app.whenReady().then(async () => {
     });
   }
   autoUpdate?.setBeta(channel() === 'beta');
+  // Testing only: run "Back to stable now" against FLAGSHIP_UPDATE_FEED (skips the GitHub lookup and backup).
+  if (process.env.FLAGSHIP_DOWNGRADE_NOW && autoUpdate) app.whenReady().then(() => autoUpdate!.downgradeToStable());
   desktopEntry = createDesktopEntry();
   registerIpc();
   registerMediaProtocol();

@@ -117,7 +117,11 @@ Want to try changes before they're released? Go to **Settings → Updates & abou
 Every change pushed to the `beta` branch is built automatically (takes ~15 minutes) and published as a pre-release
 like `v0.5.1-beta.42`, and your copy updates to it the same way as a normal update. Beta builds can be buggy.
 
-Switch back to **Stable** any time. You won't be downgraded: you'll move to the next stable release once it's out.
+Switch back to **Stable** any time. By default you stay on your beta until the next stable release is out.
+Beta broken? Click **Back to stable now** (shows up on beta builds) to go straight back to the last stable release.
+Your library and settings are backed up first, to `backups/` in Flagship's data folder. It works for the AppImage,
+the Windows installer and .deb/.pacman; for .rpm and other installs it opens the download and shows what to run.
+(It won't go back to anything older than v0.5.0, since those can't update themselves.)
 For a git clone, the channel picks the branch: Stable = `main`, Beta = `beta` (it switches and restarts for you).
 
 > [!NOTE]

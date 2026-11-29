@@ -479,3 +479,38 @@ test('updater: a clone switches between main and beta', async () => {
 
   await assert.rejects(updater.switchBranch('../evil', () => {}), /branch name/);
 });
+
+// ---------- back to stable ----------
+import { backupData, canGoBackTo } from '../src/main/downgrade';
+
+test('back to stable: never to a version that can\'t update itself', () => {
+  assert.equal(canGoBackTo('0.4.0'), false);
+  assert.equal(canGoBackTo('0.5.0'), true);
+  assert.equal(canGoBackTo('1.2.0'), true);
+});
+
+test('back to stable: backs up settings, library and themes, not games or caches', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-data-'));
+  const put = (rel: string, body = 'x') => {
+    fs.mkdirSync(path.dirname(path.join(data, rel)), { recursive: true });
+    fs.writeFileSync(path.join(data, rel), body);
+  };
+  put('settings.json', '{"theme":"x"}');
+  put('library/library.json', '[]');
+  put('library/abc123/config.json', '{}');
+  put('library/abc123/game.sb3');
+  put('library/abc123/thumb.png');
+  put('themes/neon.css');
+  put('Cache/data_0');
+  put('Local Storage/leveldb/000003.log');
+  put('backups/old/settings.json');
+
+  const dest = backupData(data, 'before-v0.5.1-beta.2-to-v0.5.0', new Date('2026-11-29T10:20:30Z'));
+  assert.equal(path.basename(dest), '2026-11-29-10-20-30-before-v0.5.1-beta.2-to-v0.5.0');
+  const files: string[] = [];
+  const walk = (d: string) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) =>
+    e.isDirectory() ? walk(path.join(d, e.name)) : files.push(path.relative(dest, path.join(d, e.name)).split(path.sep).join('/')));
+  walk(dest);
+  assert.deepEqual(files.sort(), ['library/abc123/config.json', 'library/library.json', 'settings.json', 'themes/neon.css']);
+  assert.equal(fs.readFileSync(path.join(dest, 'settings.json'), 'utf8'), '{"theme":"x"}');
+});

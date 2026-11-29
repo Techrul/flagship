@@ -66,10 +66,12 @@ export class AutoUpdater {
   private updater: any = null; // electron-updater's autoUpdater, loaded lazily
 
   private beta = false;
+  private downgrade = false; // "Back to stable now" was clicked
 
   /** Beta channel: also take pre-releases. Going back to Stable waits for the next stable release (no downgrades). */
   setBeta(beta: boolean): void {
     this.beta = beta;
+    if (beta) this.downgrade = false;
     if (this.updater) this.applyChannel(this.updater);
   }
 
@@ -81,7 +83,9 @@ export class AutoUpdater {
     if (this.beta) updater._channel = null;
     else updater.channel = 'latest';
     updater.allowPrerelease = this.beta;
-    updater.allowDowngrade = false; // the channel setter turns this on; going back to Stable waits for the next stable
+    // The channel setter turns this on. Normally going back to Stable waits for the next stable release;
+    // only "Back to stable now" allows installing an older version.
+    updater.allowDowngrade = this.downgrade;
   }
 
   constructor(private readonly install: InstallInfo, private readonly onState: (s: UpdateState) => void) {
@@ -135,6 +139,24 @@ export class AutoUpdater {
 
     this.updater = autoUpdater;
     return autoUpdater;
+  }
+
+  /** "Back to stable now": switch to Stable and fetch the latest stable release even though it's older. */
+  async downgradeToStable(): Promise<UpdateState> {
+    if (this.state.phase === 'downloading' || this.state.phase === 'installing') {
+      this.set({ phase: 'error', error: 'An update is downloading right now. Try again once it finishes.' });
+      return this.snapshot;
+    }
+    this.beta = false;
+    this.downgrade = true;
+    const updater = this.load();
+    this.applyChannel(updater);
+    try {
+      await updater.checkForUpdates(); // replaces any beta that was waiting to install
+    } catch (error) {
+      this.set({ phase: 'error', error: friendlyError(error as Error) });
+    }
+    return this.snapshot;
   }
 
   async check(): Promise<UpdateState> {
