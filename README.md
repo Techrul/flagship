@@ -87,7 +87,7 @@ less PKGBUILD        # optional: have a look
 makepkg -si
 ```
 
-**Updating:** with option 1, Flagship updates itself: it downloads the new version and asks for your password to install it.
+**Updating:** with option 1, Flagship updates itself: click **Update** when it says a new version is out, and it asks for your password to install it.
 (Or run the same two commands again; delete the old `.pacman` file first so the `*` only matches the new one.) For option 2,
 Flagship shows a banner; run `git pull` in the `flagship` folder, then `makepkg -si` again in `packaging/aur`.
 
@@ -99,13 +99,15 @@ pacman will offer to replace whichever option you used (answer yes).
 
 ## Updates
 
-Flagship checks for a new version when it starts (and every few hours while it's open). What happens next depends on how you installed it:
+Flagship checks for a new version when it starts (and every few hours while it's open) and tells you when one is out.
+Nothing downloads until you click **Update** (or turn on **Download updates automatically** in Settings, handy for big picture).
+What happens next depends on how you installed it:
 
 | How you installed it | What happens |
 |---|---|
-| **AppImage** (recommended for Steam Deck, handhelds and big picture) | Downloads in the background, then installs when you close Flagship. Or click **Restart now**. No password needed. |
-| **Windows installer** (`.exe`) | Same: downloads in the background, installs when you close it. |
-| **`.deb` / `.rpm` / `.pacman`** (incl. Arch option 1) | Downloads in the background, then **Install** asks for your password (it's a system package) and restarts. |
+| **AppImage** (recommended for Steam Deck, handhelds and big picture) | Click **Update**; it downloads, then installs when you close Flagship (or click **Restart now**). No password needed. |
+| **Windows installer** (`.exe`) | Same as the AppImage. |
+| **`.deb` / `.rpm` / `.pacman`** (incl. Arch option 1) | Click **Update**; once it's downloaded, **Install** asks for your password (it's a system package) and restarts. |
 | **winget / Scoop / Homebrew** | Shows a banner; update with `winget upgrade`, `scoop update flagship` or `brew upgrade`. |
 | **Arch option 2** (`makepkg`) / `.tar.gz` / portable `.zip` | Shows a banner with a download link. |
 | **macOS `.dmg`** ⚠️ untested | Shows a banner with a download link. (Self-updating on Mac needs a paid Apple certificate.) |

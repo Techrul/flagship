@@ -514,3 +514,13 @@ test('back to stable: backs up settings, library and themes, not games or caches
   assert.deepEqual(files.sort(), ['library/abc123/config.json', 'library/library.json', 'settings.json', 'themes/neon.css']);
   assert.equal(fs.readFileSync(path.join(dest, 'settings.json'), 'utf8'), '{"theme":"x"}');
 });
+
+test('auto-download setting: off by default, saved when changed', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-autodl-'));
+  const store = new SettingsStore(dir);
+  assert.equal(store.get().autoDownloadUpdates, false);
+  store.update({ autoDownloadUpdates: 'yes' }); // ignored
+  assert.equal(store.get().autoDownloadUpdates, false);
+  store.update({ autoDownloadUpdates: true });
+  assert.equal(new SettingsStore(dir).get().autoDownloadUpdates, true);
+});

@@ -331,8 +331,14 @@ function renderAutoState(state: UpdateState): void {
       setUpdateUi('Checking for updates…', false, true);
       return;
     case 'none':
-      setUpdateUi(`You're up to date (v${state.current}). Updates download and install automatically${needsPassword ? ' (you\'ll be asked for your password to install)' : ''}.`, false);
+      setUpdateUi(`You're up to date (v${state.current}).`, false);
       $('update-banner').hidden = true;
+      return;
+    case 'available':
+      apply.textContent = 'Update';
+      button.textContent = 'Update';
+      setUpdateUi(`Flagship ${v} is out (you have v${state.current}). It downloads when you click Update${needsPassword ? ', then installing asks for your password' : ', then installs when you close Flagship'}.`, true);
+      showBanner(`🚩 Flagship ${v} is out`);
       return;
     case 'downloading':
       setUpdateUi(`Downloading Flagship ${v}… ${state.percent ?? 0}%`, false, true);
@@ -398,6 +404,13 @@ function initUpdates(): void {
   api.onUpdateState((state) => {
     updateMode = 'auto';
     renderAutoState(state);
+  });
+  const autoDownload = $<HTMLInputElement>('update-auto-download');
+  autoDownload.checked = current.autoDownloadUpdates;
+  api.onSettingsChanged((s) => (autoDownload.checked = s.autoDownloadUpdates));
+  autoDownload.addEventListener('change', async () => {
+    current = await api.setSettings({ autoDownloadUpdates: autoDownload.checked });
+    if (autoDownload.checked && updateMode === 'auto') checkForUpdates(false); // grab one that's waiting
   });
   $('update-check').addEventListener('click', () => checkForUpdates(false));
   // Long sessions (e.g. big picture left running) still pick up updates.
@@ -537,6 +550,8 @@ function renderChannel(): void {
 
 async function initChannel(): Promise<void> {
   [installKind, appVersion] = await Promise.all([api.installKind(), api.getVersion()]);
+  // Only copies that update themselves (AppImage, Windows installer, .deb/.rpm/.pacman) download anything.
+  $('auto-download-row').hidden = !['appimage', 'nsis', 'system'].includes(installKind);
   renderChannel();
   api.onSettingsChanged((settings) => {
     current = settings;

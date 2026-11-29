@@ -89,6 +89,7 @@ export interface AppSettings {
   defaultProfile: string;      // profile id used by games that don't pick one
   profiles: Profile[];         // built-ins first, then the user's own
   updateChannel: UpdateChannel | null; // null = follow the installed version (betas get betas)
+  autoDownloadUpdates: boolean;        // off = show "update available" and wait for a click
 }
 
 export type UpdateChannel = 'stable' | 'beta';
@@ -106,6 +107,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultProfile: 'enhanced',
   profiles: [...BUILT_IN_PROFILES],
   updateChannel: null,
+  autoDownloadUpdates: false,
 };
 
 /** The profile a game uses: its own choice if it still exists, else the default, else Enhanced. */

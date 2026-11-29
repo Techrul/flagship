@@ -20,6 +20,7 @@ interface StoredSettings {
   defaultProfile: string;
   customProfiles: { id: string; name: string; settings: unknown }[];
   updateChannel?: 'stable' | 'beta' | null;
+  autoDownloadUpdates?: boolean;
 }
 
 function cleanName(name: unknown, fallback: string): string {
@@ -90,6 +91,7 @@ export class SettingsStore {
       defaultProfile: profiles.some((p) => p.id === raw?.defaultProfile) ? raw.defaultProfile : 'enhanced',
       profiles,
       updateChannel: raw?.updateChannel === 'stable' || raw?.updateChannel === 'beta' ? raw.updateChannel : null,
+      autoDownloadUpdates: raw?.autoDownloadUpdates === true,
     };
   }
 
@@ -104,6 +106,7 @@ export class SettingsStore {
         .filter((p) => !p.builtIn)
         .map(({ id, name, settings }) => ({ id, name, settings })),
       updateChannel: this.settings.updateChannel,
+      autoDownloadUpdates: this.settings.autoDownloadUpdates,
     };
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(stored, null, 2));
@@ -127,6 +130,7 @@ export class SettingsStore {
     if (patch?.updateChannel === 'stable' || patch?.updateChannel === 'beta' || patch?.updateChannel === null) {
       next.updateChannel = patch.updateChannel;
     }
+    if (typeof patch?.autoDownloadUpdates === 'boolean') next.autoDownloadUpdates = patch.autoDownloadUpdates;
     this.settings = next;
     this.write();
     return this.get();

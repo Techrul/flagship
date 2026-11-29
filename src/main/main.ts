@@ -149,6 +149,7 @@ function registerIpc(): void {
     const before = channel();
     const updated = settings.update(patch);
     broadcast('settings:changed', updated);
+    autoUpdate?.setAutoDownload(updated.autoDownloadUpdates);
     if (channel() !== before && autoUpdate) {
       autoUpdate.setBeta(channel() === 'beta');
       autoUpdate.check().catch(() => {}); // state arrives via updates:state
@@ -258,6 +259,11 @@ function registerIpc(): void {
   ipcMain.handle('updates:apply', async (event) => {
     if (updating) return { ok: false, error: 'An update is already running.' };
     if (autoUpdate) {
+      // First click downloads (progress via updates:state); once it's downloaded, the next one installs.
+      if (autoUpdate.snapshot.phase === 'available') {
+        autoUpdate.download();
+        return { ok: true, result: { downloading: true } };
+      }
       autoUpdate.installNow(); // quits, installs (system packages ask for your password), reopens
       return { ok: true, result: { installing: true } };
     }
@@ -369,11 +375,13 @@ app.whenReady().then(async () => {
   if (install.kind === 'appimage' || install.kind === 'nsis' || install.kind === 'system') {
     autoUpdate = new AutoUpdater(install, (state) => {
       broadcast('updates:state', state);
+      if (state.phase !== 'downloading') console.log('[updater] phase:', state.phase, state.version ?? '');
       // Testing only: quit as soon as an update is downloaded, which triggers the install-on-quit.
       if (process.env.FLAGSHIP_QUIT_WHEN_UPDATE_READY && state.phase === 'ready') app.quit();
     });
   }
   autoUpdate?.setBeta(channel() === 'beta');
+  autoUpdate?.setAutoDownload(settings.get().autoDownloadUpdates || Boolean(process.env.FLAGSHIP_QUIT_WHEN_UPDATE_READY));
   // Testing only: run "Back to stable now" against FLAGSHIP_UPDATE_FEED (skips the GitHub lookup and backup).
   if (process.env.FLAGSHIP_DOWNGRADE_NOW && autoUpdate) app.whenReady().then(() => autoUpdate!.downgradeToStable());
   desktopEntry = createDesktopEntry();

@@ -67,6 +67,24 @@ export class AutoUpdater {
 
   private beta = false;
   private downgrade = false; // "Back to stable now" was clicked
+  private autoDownload = false;
+
+  /** "Download updates automatically" setting. */
+  setAutoDownload(on: boolean): void {
+    this.autoDownload = on;
+    if (this.updater) this.updater.autoDownload = on;
+  }
+
+  /** The Update button: start downloading the update that was found. */
+  async download(): Promise<void> {
+    if (this.state.phase !== 'available') return;
+    this.set({ phase: 'downloading', percent: 0 });
+    try {
+      await this.load().downloadUpdate();
+    } catch (error) {
+      this.set({ phase: 'error', error: friendlyError(error as Error) });
+    }
+  }
 
   /** Beta channel: also take pre-releases. Going back to Stable waits for the next stable release (no downgrades). */
   setBeta(beta: boolean): void {
@@ -108,7 +126,7 @@ export class AutoUpdater {
     const { autoUpdater } = require('electron-updater');
     const silentInstall = this.install.kind === 'appimage' || this.install.kind === 'nsis';
 
-    autoUpdater.autoDownload = true;
+    autoUpdater.autoDownload = this.autoDownload; // off: say an update is out and wait for "Update"
     // AppImage / Windows: install quietly when you quit. System packages need your password,
     // so they only install when you click Install (never a surprise prompt while closing).
     autoUpdater.autoInstallOnAppQuit = silentInstall;
@@ -129,7 +147,7 @@ export class AutoUpdater {
     autoUpdater.on('checking-for-update', () => this.set({ phase: 'checking', error: undefined }));
     autoUpdater.on('update-not-available', () => this.set({ phase: 'none' }));
     autoUpdater.on('update-available', (info: { version: string }) =>
-      this.set({ phase: 'downloading', version: info.version, percent: 0 }));
+      this.set({ phase: this.updater?.autoDownload ? 'downloading' : 'available', version: info.version, percent: 0 }));
     autoUpdater.on('download-progress', (p: { percent: number }) =>
       this.set({ phase: 'downloading', percent: Math.round(p.percent) }));
     autoUpdater.on('update-downloaded', (info: { version: string }) =>
@@ -152,7 +170,8 @@ export class AutoUpdater {
     const updater = this.load();
     this.applyChannel(updater);
     try {
-      await updater.checkForUpdates(); // replaces any beta that was waiting to install
+      await updater.checkForUpdates();
+      if (this.state.phase === 'available') await this.download(); // you already said yes; replaces any waiting beta
     } catch (error) {
       this.set({ phase: 'error', error: friendlyError(error as Error) });
     }

@@ -2,9 +2,9 @@
 
 /**
  * - git:      running from a git clone → the git updater (pull, rebuild, restart)
- * - appimage: AppImage → downloads in the background, installs itself when you quit. No password.
+ * - appimage: AppImage → asks first (or downloads by itself if you turn that on), installs when you quit. No password.
  * - nsis:     Windows installer → same as AppImage.
- * - system:   .pacman / .deb / .rpm → downloads in the background, installs on click with your password.
+ * - system:   .pacman / .deb / .rpm → asks first, then installs on click with your password.
  * - manual:   everything else (macOS, portable zip, tar.gz, Scoop, AUR) → tells you how to update.
  */
 export type InstallKind = 'git' | 'appimage' | 'nsis' | 'system' | 'manual';
@@ -13,6 +13,7 @@ export type UpdatePhase =
   | 'idle'        // haven't checked yet
   | 'checking'
   | 'none'        // up to date
+  | 'available'   // found one; waiting for you to click Update
   | 'downloading'
   | 'ready'       // downloaded, waiting to install
   | 'installing'

@@ -36,12 +36,12 @@ export interface FlagshipApi {
   setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings> }): Promise<Game | null>;
   getEffectiveSettings(id: string): Promise<PlayerSettings>;
   getSettings(): Promise<AppSettings>;
-  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel'>>): Promise<AppSettings>;
+  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates'>>): Promise<AppSettings>;
   createProfile(name: string, copyFrom: string): Promise<Result<string>>;
   updateProfile(id: string, patch: { name?: string; settings?: Partial<PlayerSettings> }): Promise<Result<AppSettings>>;
   deleteProfile(id: string): Promise<Result<AppSettings>>;
   checkForUpdates(): Promise<Result<UpdateCheck>>;
-  applyUpdate(): Promise<Result<{ from: string; to: string } | { opened: true } | { installing: true }>>;
+  applyUpdate(): Promise<Result<{ from: string; to: string } | { opened: true } | { installing: true } | { downloading: true }>>;
   getVersion(): Promise<string>;
   getMenuStatus(): Promise<Result<MenuStatus>>;
   addToMenu(): Promise<Result<MenuStatus>>;
