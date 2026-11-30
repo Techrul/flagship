@@ -8,13 +8,13 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 > [!WARNING]
 > ## 🤖 This project is vibe-coded
 > **Almost all of Flagship's code, tests, build setup and docs were written by an AI** ([Claude](https://claude.ai)).
-> Techrul (the human here) decides what to build, tests it, reports bugs and makes the calls, but **does not write or review the code line by line.**
+> I (Techrul the human being) decides what to build, tests it, reports bugs and makes the calls, but **I do not write or review the code line by line.**
 >
 > - It works and has automated tests, but it hasn't had the careful human review a normal project gets. **There will be bugs.**
 > - Don't use it for anything important. It's provided as-is under the [MIT license](LICENSE), with no warranty.
 > - Found a problem? [Open an issue](https://github.com/Techrul/flagship/issues). Code from actual humans is very welcome.
 >
-> This is also why Flagship isn't on Flathub, which [lets reviewers reject AI-generated code](https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy).
+> This is also why Flagship won't be on Flathub, which [lets reviewers reject AI-generated code](https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy).
 
 ## Features
 
@@ -24,13 +24,15 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 - **Cloud-variable saves** are kept on your computer, per game
 - **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off
 - **Setting profiles**: every TurboWarp option (FPS, interpolation, turbo, clone limits, stage size, controller support, mouse lock…) explained in plain English
-  - **Enhanced** (default): smoother and faster than vanilla, and almost never breaks a game
+  - **Enhanced** (default): smoother and faster than vanilla, and **almost** never breaks a game
   - **Vanilla**: exactly like Scratch
   - Make your own, pick any as the default, choose one when adding a game, and tweak settings per game
-- **11 built-in themes** (true-black OLED by default), a custom accent color, and [custom themes](#custom-themes)
+- **11 built-in themes** (true-black OLED (I hate cringe gray dark mode) by default), a custom accent color, and [custom themes](#custom-themes)
 - **Updates itself**, with an optional [beta channel](#beta-channel)
-- Runs on **Windows, macOS and Linux**, on both x64 and ARM
+- Runs on **Windows, macOS\* and Linux**, on both x64 and ARM\**
 
+*I don't own a Mac so I have not personally tested on Mac
+**I don't own an ARM PC either so I haven't personally tested it on ARM
 ## Install
 
 ### Download
@@ -51,7 +53,7 @@ Grab the file for your system from the [latest release](https://github.com/Techr
 > **Which one?** `x64` / `x86_64` / `amd64` are all the same thing: **almost every PC**.
 > Only pick `arm64` / `aarch64` for ARM devices like a Raspberry Pi or a Snapdragon laptop.
 
-Every release has a `SHA256SUMS.txt` if you want to check your download.
+Every release has a `SHA256SUMS.txt` if you want to check your download integrity.
 
 ### Package managers
 
@@ -59,7 +61,7 @@ No "unknown app" warnings, because the package manager downloads and checks the 
 
 | System | Command |
 |---|---|
-| **Windows** (winget) | `winget install Techrul.Flagship` |
+| **Windows** (winget) | `soon maybe?` |
 | **Windows** (Scoop) | `scoop bucket add flagship https://github.com/Techrul/flagship` then `scoop install flagship/flagship` |
 | **macOS** (Homebrew) ⚠️ untested | `brew tap techrul/flagship https://github.com/Techrul/flagship` then `brew install --cask techrul/flagship/flagship` |
 | **Arch** (AUR) | Coming once [AUR registration](https://archlinux.org/news/) reopens. For now see [Arch Linux](#arch-linux). |
@@ -76,13 +78,13 @@ No "unknown app" warnings, because the package manager downloads and checks the 
 - **The AppImage doesn't open:**
   1. Make it executable: right-click → **Properties → Permissions → Is executable**, or `chmod +x Flagship-*.AppImage`.
   2. On Arch-based distros, install FUSE 2: `sudo pacman -S fuse2`.
-  3. "Could not be run by the operating system" means you probably grabbed the ARM file. Get the `x86_64` one.
+  3. "Could not be run by the operating system" means you probably grabbed the wrong architecture file. Get the `x86_64` one or `aarch64`.
   4. Still nothing? Run it from a terminal and [open an issue](https://github.com/Techrul/flagship/issues) with what it prints.
 
 ### Mac
 
 > [!CAUTION]
-> **The Mac version is untested.** Nobody has installed or played Flagship on a Mac yet.
+> **The Mac version is untested.** Nobody has installed or played Flagship on a Mac yet (You could be the first!).
 > It's built on GitHub's Mac machines and the automated tests pass there, but that's all.
 > If you try it, please [open an issue](https://github.com/Techrul/flagship/issues) saying whether it worked, even if it did.
 
@@ -114,8 +116,6 @@ makepkg -si
 To update option 2: `git pull`, then `makepkg -si` again in `packaging/aur`.
 
 **Removing:** use the [Uninstall button](#uninstalling), or `sudo pacman -R flagship` (option 1) / `sudo pacman -R flagship-bin` (option 2).
-
-**Later:** `yay -S flagship-bin` once it's on the AUR. pacman will offer to replace whichever option you used (say yes).
 
 </details>
 
@@ -159,7 +159,7 @@ Your library, notes and settings are kept unless you tick the box. They live in:
 **Settings → Appearance → Open folder.** Copy `example.css`, rename it, change the colors, then hit **Reload**.
 The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any color you don't set falls back to the OLED theme.
 
-## Roadmap
+## Roadmap (Subject to change based on vibes)
 
 | Version | Focus |
 |---|---|
