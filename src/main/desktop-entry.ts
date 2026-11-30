@@ -23,10 +23,28 @@ export interface LaunchSpec {
 }
 
 export class DesktopEntry {
+  private readonly baseIconPng: string | null;
+
   constructor(
     private readonly launch: LaunchSpec | null,
     private readonly unsupportedReason = 'Your installer already added Flagship to your app menu.',
-  ) {}
+  ) {
+    this.baseIconPng = launch?.iconPng ?? null;
+  }
+
+  /**
+   * Linux: points the menu entry at a different icon file (the theme-coloured one), or back to the normal
+   * icon with null. KDE's taskbar uses this icon rather than the one the window sets, especially on Wayland.
+   * Rewrites the .desktop file only if it's installed and actually changes.
+   */
+  useIcon(png: string | null): void {
+    if (!this.launch || !this.baseIconPng || process.platform !== 'linux') return;
+    const next = png ?? this.baseIconPng;
+    if (next === this.launch.iconPng) return;
+    this.launch.iconPng = next;
+    const location = this.location();
+    if (location && fs.existsSync(location)) fs.writeFileSync(location, this.linuxEntry(), { mode: 0o755 });
+  }
 
   /** A git clone: run Electron on the Flagship folder. */
   static forClone(appPath: string, electronPath: string): DesktopEntry {

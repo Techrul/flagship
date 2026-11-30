@@ -46,19 +46,26 @@ export async function runSmokeTest(ctx: {
     await wait(500);
     await js(`(() => { const s = document.getElementById('library-sort'); s.value = 'title'; s.dispatchEvent(new Event('change')); })()`);
     await wait(700);
-    log('sorted (A–Z, favorites first):', await js(`[...document.querySelectorAll('.card-title')].map(t => t.textContent).join(' | ')`));
+    log('favorites shelf:', await js(`[...document.querySelectorAll('#favorites-grid .card-title')].map(t => t.textContent).join(' | ')`),
+      '| all games (A–Z):', await js(`[...document.querySelectorAll('#grid .card-title')].map(t => t.textContent).join(' | ')`));
     await js(`document.querySelector('.card[data-id="105"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
     await shot(win, 'library-sorted');
+    await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1.5'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
+    await wait(500);
+    log('card width at 150%:', await js(`Math.round(document.querySelector('#grid .card').getBoundingClientRect().width)`), '| saved:', await js(`window.flagship.getSettings().then(s => s.libraryScale)`));
+    await shot(win, 'library-cards-150');
+    await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1'; r.dispatchEvent(new Event('change')); })()`);
 
     // Custom settings while adding: Customize… → turn turbo on → Use these settings.
     await js(`document.getElementById('add-input').value = 'https://scratch.mit.edu/projects/106'`);
-    await js(`(() => { const s = document.getElementById('add-profile'); s.value = '__customize__'; s.dispatchEvent(new Event('change')); })()`);
+    await js(`document.getElementById('add-customize').click()`);
     await wait(600);
     await shot(win, 'add-customize');
     await js(`document.getElementById('game-settings-form-turbo').click()`);
     await wait(300);
     await js(`document.getElementById('game-settings-confirm').click()`);
     await wait(400);
+    log('customize button active:', await js(`document.getElementById('add-customize').classList.contains('active')`));
     log('add dropdown after customizing:', await js(`document.getElementById('add-profile').selectedOptions[0].textContent + ' — ' + document.getElementById('add-profile').title`));
 
     // App icon follows the theme: switch to Midnight, then Dracula, then back.

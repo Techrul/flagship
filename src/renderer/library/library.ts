@@ -65,7 +65,7 @@ function formatPlaytime(seconds: number): string {
 
 // ---------- grid ----------
 function closeAllMenus() {
-  grid.querySelectorAll<HTMLElement>('.card-dropdown').forEach((m) => { m.hidden = true; });
+  document.querySelectorAll<HTMLElement>('.card-dropdown').forEach((m) => { m.hidden = true; });
 }
 document.addEventListener('click', closeAllMenus);
 
@@ -139,17 +139,30 @@ function renderCard(game: Game): HTMLElement {
 
 // ---------- sorting ----------
 const sortSelect = $<HTMLSelectElement>('library-sort');
-const favoritesFirst = $<HTMLInputElement>('favorites-first');
 sortSelect.replaceChildren(...LIBRARY_SORTS.map((s) => new Option(s.label, s.id)));
 sortSelect.addEventListener('change', () => api.setSettings({ librarySort: sortSelect.value as LibrarySort }));
-favoritesFirst.addEventListener('change', () => api.setSettings({ favoritesFirst: favoritesFirst.checked }));
+
+// Card size: moves live while dragging, saved when let go.
+const scaleSlider = $<HTMLInputElement>('library-scale');
+const shelves = $<HTMLElement>('shelves');
+const setCardScale = (value: number) => shelves.style.setProperty('--library-scale', String(value));
+scaleSlider.addEventListener('input', () => setCardScale(Number(scaleSlider.value)));
+scaleSlider.addEventListener('change', () => api.setSettings({ libraryScale: Number(scaleSlider.value) }));
+scaleSlider.addEventListener('dblclick', () => { scaleSlider.value = '1'; setCardScale(1); api.setSettings({ libraryScale: 1 }); });
 
 async function refresh() {
   const settings = getSettings();
   sortSelect.value = settings.librarySort;
-  favoritesFirst.checked = settings.favoritesFirst;
-  const games = sortGames(await api.listGames(), settings.librarySort, settings.favoritesFirst);
-  $('library-tools').hidden = games.length < 2; // nothing to sort yet
+  if (document.activeElement !== scaleSlider) scaleSlider.value = String(settings.libraryScale);
+  setCardScale(settings.libraryScale);
+  const games = sortGames(await api.listGames(), settings.librarySort, false);
+  const favorites = games.filter((g) => g.favorite);
+  $('library-tools').hidden = games.length === 0;
+  // Favorites get their own shelf; "All games" (everything, like Steam) gets a heading only when there's a shelf above it.
+  $('favorites-shelf').hidden = favorites.length === 0;
+  $('all-title').hidden = favorites.length === 0;
+  $('favorites-count').textContent = String(favorites.length);
+  $('favorites-grid').replaceChildren(...favorites.map(renderCard));
   grid.replaceChildren(...games.map(renderCard));
   empty.hidden = games.length > 0;
   count.textContent = games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : '';
@@ -158,7 +171,7 @@ async function refresh() {
 // ---------- adding ----------
 // The profile dropdown in the add bar: every profile, plus "Customize…" to pick settings before downloading.
 const CUSTOM = '__custom__';
-const CUSTOMIZE = '__customize__';
+const customizeButton = $<HTMLButtonElement>('add-customize');
 let customAdd: GameConfig | null = null; // settings picked with Customize…, used for the next game added
 let lastProfileChoice = '';
 
@@ -173,19 +186,19 @@ function renderAddProfile(): void {
   } else {
     addProfile.title = 'Settings profile for this game';
   }
-  addProfile.append(new Option(customAdd ? 'Edit custom settings…' : 'Customize…', CUSTOMIZE));
+  customizeButton.classList.toggle('active', !!customAdd);
+  customizeButton.title = customAdd ? `${addProfile.title} (click to edit)` : 'Customize settings for this game';
 }
 
-addProfile.addEventListener('change', async () => {
-  if (addProfile.value !== CUSTOMIZE) {
-    if (addProfile.value !== CUSTOM) {
-      customAdd = null; // picked a plain profile
-      lastProfileChoice = addProfile.value;
-      renderAddProfile();
-    }
-    return;
-  }
-  const start = customAdd ?? { profile: lastProfileChoice || null, overrides: {} };
+addProfile.addEventListener('change', () => {
+  if (addProfile.value === CUSTOM) return;
+  customAdd = null; // picked a plain profile
+  lastProfileChoice = addProfile.value;
+  renderAddProfile();
+});
+
+customizeButton.addEventListener('click', async () => {
+  const start = customAdd ?? { profile: addProfile.value && addProfile.value !== CUSTOM ? addProfile.value : null, overrides: {} };
   const projectId = input.value.match(/\d{3,12}/)?.[0];
   const chosen = await chooseNewGameSettings(start, projectId ? `Scratch project ${projectId}` : '');
   if (chosen) customAdd = chosen;

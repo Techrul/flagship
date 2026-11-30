@@ -59,6 +59,22 @@ function refreshIcons(): void {
   const image = typeof icon === 'string' ? nativeImage.createFromPath(icon) : icon;
   for (const win of BrowserWindow.getAllWindows()) win.setIcon(image);
   if (process.platform === 'darwin') app.dock?.setIcon(image);
+  if (process.platform === 'linux') themeMenuIcon(typeof icon === 'string' ? null : icon);
+}
+
+/** Linux: a theme-coloured icon file for Flagship's own app menu entry (named by colour so KDE notices). */
+function themeMenuIcon(image: Electron.NativeImage | null): void {
+  if (!desktopEntry) return;
+  try {
+    const dir = path.join(app.getPath('userData'), 'icons');
+    const name = image && iconAccent ? `flagship-${iconAccent.map((c) => c.toString(16).padStart(2, '0')).join('')}.png` : null;
+    fs.mkdirSync(dir, { recursive: true });
+    for (const old of fs.readdirSync(dir)) if (old !== name) fs.rmSync(path.join(dir, old), { force: true });
+    if (image && name) fs.writeFileSync(path.join(dir, name), image.toPNG());
+    desktopEntry.useIcon(name ? path.join(dir, name) : null);
+  } catch {
+    // The menu just keeps the normal icon.
+  }
 }
 
 function createLibraryWindow(): BrowserWindow {

@@ -26,6 +26,7 @@ interface StoredSettings {
   favoritesFirst?: boolean;
   uiScale?: number;
   themedIcon?: boolean;
+  libraryScale?: number;
 }
 
 function cleanName(name: unknown, fallback: string): string {
@@ -101,6 +102,7 @@ export class SettingsStore {
       favoritesFirst: raw?.favoritesFirst !== false,
       uiScale: clampScale(raw?.uiScale),
       themedIcon: raw?.themedIcon !== false,
+      libraryScale: clampScale(raw?.libraryScale),
     };
   }
 
@@ -120,6 +122,7 @@ export class SettingsStore {
       favoritesFirst: this.settings.favoritesFirst,
       uiScale: this.settings.uiScale,
       themedIcon: this.settings.themedIcon,
+      libraryScale: this.settings.libraryScale,
     };
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(stored, null, 2));
@@ -146,6 +149,7 @@ export class SettingsStore {
     if (typeof patch?.autoDownloadUpdates === 'boolean') next.autoDownloadUpdates = patch.autoDownloadUpdates;
     if (LIBRARY_SORTS.some((s) => s.id === patch?.librarySort)) next.librarySort = patch.librarySort;
     if (typeof patch?.favoritesFirst === 'boolean') next.favoritesFirst = patch.favoritesFirst;
+    if (typeof patch?.libraryScale === 'number') next.libraryScale = clampScale(patch.libraryScale, next.libraryScale);
     if (typeof patch?.themedIcon === 'boolean') next.themedIcon = patch.themedIcon;
     if (typeof patch?.uiScale === 'number') next.uiScale = clampScale(patch.uiScale, next.uiScale);
     this.settings = next;

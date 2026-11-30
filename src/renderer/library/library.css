@@ -613,15 +613,40 @@ kbd {
   background: var(--surface-hover); font: 600 11px/1.6 inherit; color: var(--text);
 }
 
-/* ---------- v0.5: sorting + favorites ---------- */
-.library-tools { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 13px; }
+/* ---------- v0.5: sorting, favorites, card size ---------- */
+.library-tools { margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: 13px; }
 .library-tools select {
   padding: 6px 10px; background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); color: var(--text); outline: none; cursor: pointer;
 }
 .library-tools select:hover, .library-tools select:focus { border-color: var(--accent); }
-.sort-pick, .fav-first { display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
-.fav-first input { accent-color: var(--accent); margin: 0; }
+.sort-pick, .size-pick { display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+.size-pick svg { fill: var(--text-dim); }
+.size-pick .size-small { width: 12px; height: 12px; }
+.size-pick .size-big { width: 17px; height: 17px; }
+.size-pick input { width: 110px; accent-color: var(--accent); cursor: pointer; }
+
+/* Shelves: Favorites on top, then All games. The card size slider zooms just the cards. */
+.shelves { --library-scale: 1; }
+.shelves .grid { zoom: var(--library-scale); }
+.shelf + .shelf { margin-top: 28px; }
+.shelf-title {
+  display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-dim);
+}
+.shelf-star { color: #ffc83d; }
+.shelf-title .count { text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+/* Customize button next to the profile picker */
+.add-form .add-customize {
+  padding: 0; font-weight: normal;
+  display: grid; place-items: center; width: 42px; flex-shrink: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  color: var(--text-dim); cursor: pointer;
+}
+.add-form .add-customize svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.add-form .add-customize:hover { color: var(--text); border-color: var(--accent); }
+.add-form .add-customize.active { color: var(--accent); border-color: var(--accent); }
 
 .card-fav {
   position: absolute; top: 8px; right: 8px; z-index: 2;

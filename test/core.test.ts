@@ -611,3 +611,33 @@ test('themed icon: understands the colours the theme reports', () => {
   assert.equal(parseColor('purple'), null);
   assert.equal(parseColor(42), null);
 });
+
+test('app menu: icon follows the theme and goes back to normal', { skip: process.platform !== 'linux' }, () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-xdg-'));
+  const old = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = home;
+  try {
+    const entry = DesktopEntry.forClone('/src/flagship', '/usr/bin/electron');
+    const file = path.join(home, 'applications', 'flagship.desktop');
+    entry.useIcon('/data/icons/flagship-a78bfa.png'); // not installed yet: nothing written...
+    assert.ok(!fs.existsSync(file));
+    entry.install();                                 // ...but installing uses the themed icon
+    assert.match(fs.readFileSync(file, 'utf8'), /^Icon=\/data\/icons\/flagship-a78bfa\.png$/m);
+    entry.useIcon('/data/icons/flagship-ff79c6.png'); // theme changed: rewritten
+    assert.match(fs.readFileSync(file, 'utf8'), /^Icon=\/data\/icons\/flagship-ff79c6\.png$/m);
+    entry.useIcon(null);                              // toggle off: original icon
+    assert.match(fs.readFileSync(file, 'utf8'), /^Icon=\/src\/flagship\/assets\/icon\.png$/m);
+    assert.ok(entry.status().supported && !(entry.status() as { stale: boolean }).stale);
+  } finally {
+    if (old === undefined) delete process.env.XDG_DATA_HOME; else process.env.XDG_DATA_HOME = old;
+  }
+});
+
+test('settings: card size is separate from interface size', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-cards-'));
+  const store = new SettingsStore(dir);
+  assert.equal(store.get().libraryScale, 1);
+  store.update({ libraryScale: 1.6, uiScale: 0.9 });
+  const again = new SettingsStore(dir).get();
+  assert.deepEqual([again.libraryScale, again.uiScale], [1.6, 0.9]);
+});

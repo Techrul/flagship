@@ -18,6 +18,9 @@
       <input id="add-input" type="text" autocomplete="off" spellcheck="false"
              placeholder="Paste a Scratch project link or ID…">
       <select id="add-profile" class="add-profile" title="Settings profile for this game"></select>
+      <button id="add-customize" class="add-customize" type="button" title="Customize settings for this game" aria-label="Customize settings for this game">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+      </button>
       <button id="add-button" type="submit">Add game</button>
     </form>
     <button id="nav-settings" class="icon-button" title="Settings" aria-label="Settings">
@@ -42,15 +45,26 @@
       <h1>Library</h1>
       <span id="count" class="count"></span>
       <div id="library-tools" class="library-tools" hidden>
-        <label class="fav-first" title="Keep favorites at the top, whatever the sort">
-          <input id="favorites-first" type="checkbox"> <span>★ Favorites first</span>
+        <label class="size-pick" title="Card size">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="size-small"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
+          <input id="library-scale" type="range" min="0.75" max="2" step="0.05" aria-label="Card size">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="size-big"><rect x="2" y="2" width="20" height="20" rx="4"/></svg>
         </label>
         <label class="sort-pick"><span class="dim">Sort</span>
           <select id="library-sort" aria-label="Sort games"></select>
         </label>
       </div>
     </div>
-    <div id="grid" class="grid"></div>
+    <div id="shelves" class="shelves">
+      <section id="favorites-shelf" class="shelf" hidden>
+        <h2 class="shelf-title"><span class="shelf-star">★</span> Favorites <span id="favorites-count" class="count"></span></h2>
+        <div id="favorites-grid" class="grid"></div>
+      </section>
+      <section class="shelf">
+        <h2 id="all-title" class="shelf-title" hidden>All games</h2>
+        <div id="grid" class="grid"></div>
+      </section>
+    </div>
     <div id="empty" class="empty" hidden>
       <svg class="empty-flag" viewBox="0 0 64 72" aria-hidden="true">
         <ellipse class="empty-flag-base" cx="17" cy="66" rx="9" ry="3.5"/>

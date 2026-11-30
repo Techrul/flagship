@@ -20,13 +20,13 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 
 - **Add games** by pasting a Scratch or TurboWarp link, or just the project ID
 - **Games are saved locally**, so they keep working even if they get unshared
-- **Library** with thumbnails, playtime tracking, **favorites**, and sorting (recently added/played, A–Z, most played)
+- **Library** with thumbnails, playtime tracking, a **favorites** shelf, sorting (recently added/played, A–Z, most played) and a card size slider
 - **Cloud-variable saves** are kept on your computer, per game
 - **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off
 - **Setting profiles**: every TurboWarp option (FPS, interpolation, turbo, clone limits, stage size, controller support, mouse lock…) explained in plain English
   - **Enhanced** (default): smoother and faster than vanilla, and **almost** never breaks a game
   - **Vanilla**: exactly like Scratch
-  - Make your own, pick any as the default, and tweak settings per game, even before it downloads (**Customize…** next to Add game)
+  - Make your own, pick any as the default, and tweak settings per game, even before it downloads (the sliders button next to Add game)
 - **Adjustable interface size** (Settings → Appearance, or <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd>)
 - **11 built-in themes** (true-black OLED (I hate cringe gray dark mode) by default), a custom accent color, [custom themes](#custom-themes), and an app icon that matches your theme
 - **Updates itself**, with an optional [beta channel](#beta-channel)

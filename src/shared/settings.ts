@@ -95,6 +95,7 @@ export interface AppSettings {
   favoritesFirst: boolean;             // favorites pinned to the top whatever the sort
   uiScale: number;                     // interface size, 0.5–2 (1 = 100%)
   themedIcon: boolean;                 // recolour the app icon's flag to the theme accent
+  libraryScale: number;                // size of the game cards, 0.5–2, separate from uiScale
 }
 
 export const UI_SCALES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -124,6 +125,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   favoritesFirst: true,
   uiScale: 1,
   themedIcon: true,
+  libraryScale: 1,
 };
 
 /** The profile a game uses: its own choice if it still exists, else the default, else Enhanced. */
