@@ -667,7 +667,17 @@ kbd {
 .setting-description.hint .link-button { color: var(--accent); opacity: 1; padding: 0; font: inherit; }
 
 /* ---------- v0.5: card size value + drag to reorder ---------- */
-.size-value { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+.size-value {
+  display: flex; align-items: center; padding: 4px 8px 4px 4px; margin-left: -8px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-dim); cursor: text;
+  font-variant-numeric: tabular-nums;
+}
+.size-value:hover { color: var(--text); }
+.size-value:focus-within { border-color: var(--accent); background: var(--surface); color: var(--text); }
+.size-value input {
+  width: 3.2ch; padding: 0; border: none; background: transparent; color: inherit;
+  font: inherit; text-align: right; outline: none;
+}
 .card.dragging { opacity: 0.35; }
 .card.drop-before::before, .card.drop-after::after {
   content: ''; position: absolute; top: 4px; bottom: 4px; width: 4px; border-radius: 2px;

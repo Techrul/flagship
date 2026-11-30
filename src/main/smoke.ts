@@ -84,7 +84,19 @@ export async function runSmokeTest(ctx: {
     ctx.library.remove('106');
     await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1.5'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
     await wait(500);
-    log('slider label:', await js(`document.getElementById('library-scale-value').textContent`));
+    log('percentage box after slider:', await js(`document.getElementById('library-scale-value').value`));
+    const typeScale = async (text: string, key: string) => {
+      await js(`(() => { const b = document.getElementById('library-scale-value'); b.focus(); b.value = ${JSON.stringify(text)}; })()`);
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: key });
+      await wait(500);
+      return js(`[document.getElementById('library-scale-value').value, document.getElementById('library-scale').value, getComputedStyle(document.getElementById('shelves')).getPropertyValue('--library-scale')].join(' / ')`);
+    };
+    log('typed 175 + Enter → box / slider / applied:', await typeScale('175', 'Enter'));
+    await shot(win, 'library-typed-175');
+    log('typed 999 + Enter → capped:', await typeScale('999', 'Enter'));
+    log('typed 12 + Escape → unchanged:', await typeScale('12', 'Escape'));
+    log('saved:', await js(`window.flagship.getSettings().then(s => s.libraryScale)`));
+    await typeScale('150', 'Enter');
     log('card width at 150%:', await js(`Math.round(document.querySelector('#grid .card').getBoundingClientRect().width)`), '| saved:', await js(`window.flagship.getSettings().then(s => s.libraryScale)`));
     await shot(win, 'library-cards-150');
     await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1'; r.dispatchEvent(new Event('change')); })()`);

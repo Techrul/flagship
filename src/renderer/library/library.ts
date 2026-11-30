@@ -146,10 +146,39 @@ sortSelect.addEventListener('change', () => api.setSettings({ librarySort: sortS
 // Card size: moves live while dragging, saved when let go.
 const scaleSlider = $<HTMLInputElement>('library-scale');
 const shelves = $<HTMLElement>('shelves');
+const scaleText = $<HTMLInputElement>('library-scale-value');
 const setCardScale = (value: number) => {
   shelves.style.setProperty('--library-scale', String(value));
-  $('library-scale-value').textContent = `${Math.round(value * 100)}%`;
+  if (document.activeElement !== scaleText) scaleText.value = String(Math.round(value * 100));
 };
+
+// The percentage is also a little text box: type a number, Enter (or click away) applies, Escape cancels.
+const applyTypedScale = () => {
+  const typed = parseFloat(scaleText.value.replace(',', '.'));
+  const current = getSettings().libraryScale;
+  const value = Number.isFinite(typed) ? Math.min(200, Math.max(50, Math.round(typed))) / 100 : current;
+  scaleText.value = String(Math.round(value * 100));
+  scaleSlider.value = String(value);
+  setCardScale(value);
+  if (value !== current) api.setSettings({ libraryScale: value });
+};
+scaleText.addEventListener('focus', () => scaleText.select());
+scaleText.addEventListener('input', () => { scaleText.value = scaleText.value.replace(/[^\d.,]/g, ''); });
+scaleText.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') scaleText.blur(); // blur applies
+  if (event.key === 'Escape') {
+    scaleText.value = String(Math.round(getSettings().libraryScale * 100));
+    scaleText.blur();
+  }
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { // nudge by 5%
+    event.preventDefault();
+    const now = parseFloat(scaleText.value) || 100;
+    scaleText.value = String(Math.min(200, Math.max(50, now + (event.key === 'ArrowUp' ? 5 : -5))));
+    applyTypedScale();
+    scaleText.select();
+  }
+});
+scaleText.addEventListener('blur', applyTypedScale);
 scaleSlider.addEventListener('input', () => setCardScale(Number(scaleSlider.value)));
 scaleSlider.addEventListener('change', () => api.setSettings({ libraryScale: Number(scaleSlider.value) }));
 scaleSlider.addEventListener('dblclick', () => { scaleSlider.value = '1'; setCardScale(1); api.setSettings({ libraryScale: 1 }); });
