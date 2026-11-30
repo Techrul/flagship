@@ -125,7 +125,7 @@ Settings → Appearance → **Open folder**. Copy `example.css`, rename it, chan
 | Next | Per-game notes & save-code vault, collections |
 | Then | Search Scratch, curated recommendations, studio import |
 | Then | Big picture mode, controller navigation, verified controller presets |
-| Later | Save states, plugins, maybe itch.io |
+| Later | Save states, plugins |
 
 ## Running from source
 
