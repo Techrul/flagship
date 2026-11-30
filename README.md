@@ -55,7 +55,7 @@ Package managers (Scoop, Homebrew, winget, AUR) go live with the first stable v0
 | **Scoop** | `scoop bucket add flagship https://github.com/Techrul/flagship` then `scoop install flagship/flagship` |
 | **winget** | `soon maybe?` |
 
-**"Windows protected your PC"?** Flagship isn't signed with a paid certificate. Click **More info → Run anyway**.
+**"Windows protected your PC"?** Flagship isn't signed with a paid certificate cause I don't got money like that. Click **More info → Run anyway**.
 
 ### Linux
 
