@@ -8,7 +8,7 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 > [!WARNING]
 > ## 🤖 This project is vibe-coded
 > **Almost all of Flagship's code, tests, build setup and docs were written by an AI** ([Claude](https://claude.ai)).
-> I (Techrul the human being) decides what to build, tests it, reports bugs and makes the calls, but **I do not write or review the code line by line.**
+> I (Techrul the human being) decide what to build, tests it, reports bugs and makes the calls, but **I do not write or review the code line by line.**
 >
 > - It works and has automated tests, but it hasn't had the careful human review a normal project gets. **There will be bugs.**
 > - Don't use it for anything important. It's provided as-is under the [MIT license](LICENSE), with no warranty.
@@ -29,73 +29,54 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
   - Make your own, pick any as the default, choose one when adding a game, and tweak settings per game
 - **11 built-in themes** (true-black OLED (I hate cringe gray dark mode) by default), a custom accent color, and [custom themes](#custom-themes)
 - **Updates itself**, with an optional [beta channel](#beta-channel)
-- Runs on **Windows, macOS\* and Linux**, on both x64 and ARM\**
+- Runs on **Windows, macOS¹ and Linux**, on both x64 and ARM²
 
-*I don't own a Mac so I have not personally tested on Mac
-**I don't own an ARM PC either so I haven't personally tested it on ARM
+<sub>¹ I don't own a Mac so I have not personally tested on Mac.<br>
+² I don't own an ARM PC either so I haven't personally tested it on ARM.</sub>
+
 ## Install
 
-### Download
-
-Grab the file for your system from the [latest release](https://github.com/Techrul/flagship/releases/latest):
-
-| System | File | How |
-|---|---|---|
-| **Windows** | `…-win-x64.exe` | Run the installer. (`.zip` = portable copy) |
-| **Linux** (any distro, Steam Deck) | `…-linux-x86_64.AppImage` | Make it executable, then double-click. **Recommended:** updates itself without a password. |
-| **Debian / Ubuntu / Mint** | `…-linux-amd64.deb` | `sudo apt install ./Flagship-*.deb` |
-| **Fedora / openSUSE** | `…-linux-x86_64.rpm` | `sudo dnf install ./Flagship-*.rpm` |
-| **Arch / CachyOS / Manjaro** | `…-linux-x64.pacman` | `sudo pacman -U ./Flagship-*.pacman` (more in [Arch Linux](#arch-linux)) |
-| **Other Linux** | `…-linux-x64.tar.gz` | Unpack anywhere and run `flagship` |
-| **macOS** ⚠️ [untested](#mac) | `…-mac-universal.dmg` | Works on Intel and Apple Silicon |
+Grab the file for your system from the [latest release](https://github.com/Techrul/flagship/releases/latest),
+or use a package manager (no "unknown app" warnings, since it downloads and checks the file instead of your browser).
 
 > [!TIP]
-> **Which one?** `x64` / `x86_64` / `amd64` are all the same thing: **almost every PC**.
+> **Which file?** `x64` / `x86_64` / `amd64` are all the same thing: **almost every PC**.
 > Only pick `arm64` / `aarch64` for ARM devices like a Raspberry Pi or a Snapdragon laptop.
 
 Every release has a `SHA256SUMS.txt` if you want to check your download integrity.
+Package managers (Scoop, Homebrew, winget, AUR) go live with the first stable v0.5 release.
 
-### Package managers
+### Windows
 
-No "unknown app" warnings, because the package manager downloads and checks the file itself instead of your browser.
-
-| System | Command |
+| Way | How |
 |---|---|
-| **Windows** (winget) | `soon maybe?` |
-| **Windows** (Scoop) | `scoop bucket add flagship https://github.com/Techrul/flagship` then `scoop install flagship/flagship` |
-| **macOS** (Homebrew) ⚠️ untested | `brew tap techrul/flagship https://github.com/Techrul/flagship` then `brew install --cask techrul/flagship/flagship` |
-| **Arch** (AUR) | Coming once [AUR registration](https://archlinux.org/news/) reopens. For now see [Arch Linux](#arch-linux). |
+| **Installer** | Download `…-win-x64.exe` and run it. Updates itself. |
+| **Portable** | Download `…-win-x64.zip`, unzip anywhere, run `Flagship.exe`. |
+| **Scoop** | `scoop bucket add flagship https://github.com/Techrul/flagship` then `scoop install flagship/flagship` |
+| **winget** | `soon maybe?` |
 
-> [!NOTE]
-> These go live with the first stable release of v0.5 (betas aren't sent to package managers).
-> winget also waits for Microsoft to approve the first submission.
-> The Homebrew tap is this repo, not Homebrew's official list, so you're trusting this repo when you use it.
+**"Windows protected your PC"?** Flagship isn't signed with a paid certificate. Click **More info → Run anyway**.
 
-### First launch & troubleshooting
+### Linux
 
-- **Windows says "Windows protected your PC":** Flagship isn't signed with a paid certificate. Click **More info → Run anyway**.
-- **macOS won't open it:** open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
-- **The AppImage doesn't open:**
-  1. Make it executable: right-click → **Properties → Permissions → Is executable**, or `chmod +x Flagship-*.AppImage`.
-  2. On Arch-based distros, install FUSE 2: `sudo pacman -S fuse2`.
-  3. "Could not be run by the operating system" means you probably grabbed the wrong architecture file. Get the `x86_64` one or `aarch64`.
-  4. Still nothing? Run it from a terminal and [open an issue](https://github.com/Techrul/flagship/issues) with what it prints.
+| Distro | Download | How |
+|---|---|---|
+| **Any** (incl. Steam Deck) | `…-linux-x86_64.AppImage` | Make it executable, then double-click. **Recommended:** updates itself without a password. |
+| **Debian / Ubuntu / Mint** | `…-linux-amd64.deb` | `sudo apt install ./Flagship-*.deb` |
+| **Fedora / openSUSE** | `…-linux-x86_64.rpm` | `sudo dnf install ./Flagship-*.rpm` |
+| **Arch / CachyOS / Manjaro** | `…-linux-x64.pacman` | See [Arch](#arch) below |
+| **Anything else** | `…-linux-x64.tar.gz` | Unpack anywhere and run `flagship` |
 
-### Mac
+**AppImage doesn't open?**
+1. Make it executable: right-click → **Properties → Permissions → Is executable**, or `chmod +x Flagship-*.AppImage`.
+2. On Arch-based distros, install FUSE 2: `sudo pacman -S fuse2`.
+3. "Could not be run by the operating system" means you probably grabbed the wrong architecture. Get the `x86_64` one (or `arm64` on ARM).
+4. Still nothing? Run it from a terminal and [open an issue](https://github.com/Techrul/flagship/issues) with what it prints.
 
-> [!CAUTION]
-> **The Mac version is untested.** Nobody has installed or played Flagship on a Mac yet (You could be the first!).
-> It's built on GitHub's Mac machines and the automated tests pass there, but that's all.
-> If you try it, please [open an issue](https://github.com/Techrul/flagship/issues) saying whether it worked, even if it did.
+#### Arch
 
-### Arch Linux
-
-<details>
-<summary>Install, update and remove on Arch, CachyOS, EndeavourOS, Manjaro, Garuda…</summary>
-
-Until the AUR package is up, pick one:
-
-**Option 1: prebuilt package (quickest).** Downloads the newest `.pacman` and installs it. Works in bash, zsh and fish:
+Works on Arch and anything based on it (CachyOS, EndeavourOS, Manjaro, Garuda…). The quickest way downloads the
+newest `.pacman` and installs it (works in bash, zsh and fish):
 
 ```sh
 curl -LO "$(curl -s https://api.github.com/repos/Techrul/flagship/releases/latest | grep -o 'https://[^"]*linux-x64\.pacman')"
@@ -103,8 +84,14 @@ sudo pacman -U ./Flagship-*-linux-x64.pacman
 ```
 
 On ARM, change both `linux-x64` to `linux-aarch64`. Flagship updates itself after this (it asks for your password to install).
+Or use the AppImage, which updates without a password.
 
-**Option 2: build it yourself with `makepkg`.** Uses the same PKGBUILD that will go to the AUR, so you can read it first:
+The AUR package (`flagship-bin`) is ready and goes up once [AUR registration](https://archlinux.org/news/) reopens.
+
+<details>
+<summary>Build the package yourself with <code>makepkg</code></summary>
+
+Uses the same PKGBUILD that will go to the AUR, so you can read it first:
 
 ```sh
 git clone https://github.com/Techrul/flagship
@@ -113,11 +100,24 @@ less PKGBUILD        # optional: have a look
 makepkg -si
 ```
 
-To update option 2: `git pull`, then `makepkg -si` again in `packaging/aur`.
-
-**Removing:** use the [Uninstall button](#uninstalling), or `sudo pacman -R flagship` (option 1) / `sudo pacman -R flagship-bin` (option 2).
+To update: `git pull`, then `makepkg -si` again in `packaging/aur`. To remove: `sudo pacman -R flagship-bin`.
 
 </details>
+
+### macOS
+
+> [!CAUTION]
+> **The Mac version is untested.** Nobody has installed or played Flagship on a Mac yet (You could be the first!).
+> It's built on GitHub's Mac machines and the automated tests pass there, but that's all.
+> If you try it, please [open an issue](https://github.com/Techrul/flagship/issues) saying whether it worked, even if it did.
+
+| Way | How |
+|---|---|
+| **Download** | `…-mac-universal.dmg` (Intel and Apple Silicon) |
+| **Homebrew** | `brew tap techrul/flagship https://github.com/Techrul/flagship` then `brew install --cask techrul/flagship/flagship` |
+
+**macOS won't open it?** Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+The Homebrew tap is this repo, not Homebrew's official list, so you're trusting this repo when you use it.
 
 ## Updates
 
@@ -150,6 +150,7 @@ Want changes before they're released? **Settings → Updates & about → Update 
 **Settings → Updates & about → Uninstall Flagship…** removes it the right way for how you installed it.
 It deletes the AppImage, runs the Windows uninstaller, or removes the .deb/.rpm/.pacman package (asks for your password).
 For winget, Scoop, Homebrew and portable copies, it shows you the command or folder to remove.
+From a terminal instead: `sudo pacman -R flagship`, `sudo apt remove flagship` or `sudo dnf remove flagship`.
 
 Your library, notes and settings are kept unless you tick the box. They live in:
 `%APPDATA%\Flagship` (Windows), `~/Library/Application Support/Flagship` (Mac), `~/.config/Flagship` (Linux).
