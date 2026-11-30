@@ -33,6 +33,50 @@ export async function runSmokeTest(ctx: {
   await shot(win, 'library');
   log('add-game profiles:', await js(`[...document.querySelectorAll('#add-profile option')].map(o => o.textContent).join(' | ')`));
 
+  if (fixture) {
+    // Favorites + sorting: a second game, star it, sort A–Z.
+    ctx.library.add(
+      { id: '105', title: 'Another Game', author: 'flagship-dev', instructions: '', description: '' },
+      { data: fs.readFileSync(fixture), type: 'sb3' },
+      process.env.FLAGSHIP_FIXTURE_THUMB ? fs.readFileSync(process.env.FLAGSHIP_FIXTURE_THUMB) : null,
+    );
+    win.webContents.send('library:changed');
+    await wait(600);
+    await js(`document.querySelector('.card[data-id="104"] .card-fav').click()`);
+    await wait(500);
+    await js(`(() => { const s = document.getElementById('library-sort'); s.value = 'title'; s.dispatchEvent(new Event('change')); })()`);
+    await wait(700);
+    log('sorted (A–Z, favorites first):', await js(`[...document.querySelectorAll('.card-title')].map(t => t.textContent).join(' | ')`));
+    await js(`document.querySelector('.card[data-id="105"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+    await shot(win, 'library-sorted');
+
+    // Custom settings while adding: Customize… → turn turbo on → Use these settings.
+    await js(`document.getElementById('add-input').value = 'https://scratch.mit.edu/projects/106'`);
+    await js(`(() => { const s = document.getElementById('add-profile'); s.value = '__customize__'; s.dispatchEvent(new Event('change')); })()`);
+    await wait(600);
+    await shot(win, 'add-customize');
+    await js(`document.getElementById('game-settings-form-turbo').click()`);
+    await wait(300);
+    await js(`document.getElementById('game-settings-confirm').click()`);
+    await wait(400);
+    log('add dropdown after customizing:', await js(`document.getElementById('add-profile').selectedOptions[0].textContent + ' — ' + document.getElementById('add-profile').title`));
+
+    // Interface size: Ctrl + twice → 125%.
+    for (let i = 0; i < 2; i++) {
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '=', modifiers: ['control'] });
+      await wait(250);
+    }
+    await wait(500);
+    log('interface size after Ctrl+ ×2:', win.webContents.getZoomFactor());
+    await shot(win, 'library-125');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '0', modifiers: ['control'] });
+    await wait(400);
+    log('after Ctrl+0:', win.webContents.getZoomFactor());
+    ctx.library.remove('105');
+    win.webContents.send('library:changed');
+    await wait(400);
+  }
+
   // Settings: gear position must not move when the page gets a scrollbar.
   const gearX = () => js(`document.getElementById('nav-settings').getBoundingClientRect().x`);
   const before = await gearX();

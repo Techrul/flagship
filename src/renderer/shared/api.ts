@@ -19,6 +19,7 @@ export interface Game {
   notes: string;
   profile: string | null;
   settings: Partial<PlayerSettings>;
+  favorite: boolean;
 }
 
 export type Result<T> = { ok: true; result: T } | { ok: false; error: string };
@@ -27,7 +28,8 @@ export type AddResult = { ok: true; game: Game } | { ok: false; error: string };
 
 export interface FlagshipApi {
   listGames(): Promise<Game[]>;
-  addGame(input: string, profile: string | null): Promise<AddResult>;
+  addGame(input: string, profile: string | null, overrides?: Partial<PlayerSettings>): Promise<AddResult>;
+  setFavorite(id: string, favorite: boolean): Promise<Game | null>;
   removeGame(id: string): Promise<void>;
   playGame(id: string): Promise<void>;
   getGame(id: string): Promise<Game | null>;
@@ -36,7 +38,7 @@ export interface FlagshipApi {
   setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings> }): Promise<Game | null>;
   getEffectiveSettings(id: string): Promise<PlayerSettings>;
   getSettings(): Promise<AppSettings>;
-  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates'>>): Promise<AppSettings>;
+  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale'>>): Promise<AppSettings>;
   createProfile(name: string, copyFrom: string): Promise<Result<string>>;
   updateProfile(id: string, patch: { name?: string; settings?: Partial<PlayerSettings> }): Promise<Result<AppSettings>>;
   deleteProfile(id: string): Promise<Result<AppSettings>>;

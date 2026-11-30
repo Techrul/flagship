@@ -17,6 +17,7 @@ export interface Game {
   notes: string;         // save codes and anything else (UI comes in v0.2)
   profile: string | null;            // setting profile id, or null = use the default profile
   settings: Partial<PlayerSettings>; // per-game overrides on top of the profile
+  favorite: boolean;
 }
 
 interface LibraryFile {
@@ -47,6 +48,7 @@ export class Library {
         ...g,
         profile: typeof g.profile === 'string' && PROFILE_ID.test(g.profile) ? g.profile : null,
         settings: sanitizePlayerSettings(g.settings, true), // older libraries have no settings field
+        favorite: g.favorite === true,
       }));
     } catch {
       // Never silently destroy a corrupt library: keep a copy and start fresh.
@@ -81,10 +83,11 @@ export class Library {
   }
 
   add(
-    meta: Omit<Game, 'projectFile' | 'hasThumbnail' | 'addedAt' | 'lastPlayedAt' | 'playtimeSeconds' | 'notes' | 'settings' | 'profile'>,
+    meta: Omit<Game, 'projectFile' | 'hasThumbnail' | 'addedAt' | 'lastPlayedAt' | 'playtimeSeconds' | 'notes' | 'settings' | 'profile' | 'favorite'>,
     project: { data: Uint8Array; type: string },
     thumbnail: Uint8Array | null,
-    profile: string | null = null, // only used for new games; re-downloads keep their profile
+    profile: string | null = null, // only used for new games; re-downloads keep their profile + settings
+    overrides: unknown = {},       // per-game settings chosen while adding (new games only)
   ): Game {
     const dir = this.gameDir(meta.id);
     fs.mkdirSync(dir, { recursive: true });
@@ -102,7 +105,8 @@ export class Library {
       playtimeSeconds: existing?.playtimeSeconds ?? 0,
       notes: existing?.notes ?? '', // re-downloading a game must never wipe its notes
       profile: existing ? existing.profile : (profile && PROFILE_ID.test(profile) ? profile : null),
-      settings: existing?.settings ?? {},
+      settings: existing ? existing.settings : sanitizePlayerSettings(overrides, true),
+      favorite: existing?.favorite ?? false,
     };
     this.games = [...this.games.filter((g) => g.id !== meta.id), game];
     this.save();
@@ -129,6 +133,14 @@ export class Library {
       game.profile = config.profile;
     }
     if (config.overrides !== undefined) game.settings = sanitizePlayerSettings(config.overrides, true);
+    this.save();
+    return game;
+  }
+
+  setFavorite(id: string, favorite: boolean): Game | undefined {
+    const game = this.get(id);
+    if (!game) return undefined;
+    game.favorite = favorite === true;
     this.save();
     return game;
   }

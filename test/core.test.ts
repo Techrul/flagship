@@ -524,3 +524,61 @@ test('auto-download setting: off by default, saved when changed', () => {
   store.update({ autoDownloadUpdates: true });
   assert.equal(new SettingsStore(dir).get().autoDownloadUpdates, true);
 });
+
+// ---------- favorites, sorting, custom settings when adding, interface size ----------
+import { sortGames } from '../src/shared/library-sort';
+import { clampScale } from '../src/shared/settings';
+
+test('library: favorites persist and survive a re-download', () => {
+  const lib = tempLibrary();
+  lib.add(meta, project, null);
+  assert.equal(lib.get('104')!.favorite, false);
+  lib.setFavorite('104', true);
+  lib.add({ ...meta, title: 'Test v2' }, project, null); // re-download
+  const reloaded = new Library(lib.root).get('104')!;
+  assert.equal(reloaded.favorite, true);
+  assert.equal(reloaded.title, 'Test v2');
+});
+
+test('library: custom settings picked while adding are kept, but only for new games', () => {
+  const lib = tempLibrary();
+  lib.add(meta, project, null, 'vanilla', { framerate: 60, turbo: true, bogus: 1 });
+  assert.deepEqual(new Library(lib.root).get('104')!.settings, { framerate: 60, turbo: true });
+  assert.equal(lib.get('104')!.profile, 'vanilla');
+  lib.add(meta, project, null, 'enhanced', { framerate: 30 }); // re-download keeps what the game had
+  assert.deepEqual(lib.get('104')!.settings, { framerate: 60, turbo: true });
+  assert.equal(lib.get('104')!.profile, 'vanilla');
+});
+
+test('sorting: every order, with and without favorites first', () => {
+  const g = (title: string, addedAt: string, lastPlayedAt: string | null, playtimeSeconds: number, favorite = false) =>
+    ({ title, addedAt, lastPlayedAt, playtimeSeconds, favorite });
+  const games = [
+    g('banana', '2026-01-01', '2026-03-01', 50),
+    g('Apple', '2026-01-03', null, 0, true),
+    g('cherry 10', '2026-01-02', '2026-02-01', 500),
+    g('Cherry 2', '2026-01-04', null, 0),
+  ];
+  const names = (sort: Parameters<typeof sortGames>[1], fav = false) => sortGames(games, sort, fav).map((x) => x.title);
+  assert.deepEqual(names('added'), ['Cherry 2', 'Apple', 'cherry 10', 'banana']);
+  assert.deepEqual(names('played'), ['banana', 'cherry 10', 'Cherry 2', 'Apple']); // never-played last, newest first
+  assert.deepEqual(names('title'), ['Apple', 'banana', 'Cherry 2', 'cherry 10']);   // case-insensitive, 2 before 10
+  assert.deepEqual(names('title-desc'), ['cherry 10', 'Cherry 2', 'banana', 'Apple']);
+  assert.deepEqual(names('playtime'), ['cherry 10', 'banana', 'Apple', 'Cherry 2']);
+  assert.deepEqual(names('playtime', true), ['Apple', 'cherry 10', 'banana', 'Cherry 2']);
+  assert.equal(games[0].title, 'banana'); // doesn't reorder the original
+});
+
+test('settings: sort, favorites-first and interface size are saved and validated', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-view-'));
+  const store = new SettingsStore(dir);
+  assert.deepEqual([store.get().librarySort, store.get().favoritesFirst, store.get().uiScale], ['added', true, 1]);
+  store.update({ librarySort: 'title', favoritesFirst: false, uiScale: 1.25 });
+  store.update({ librarySort: 'random', uiScale: 'big' }); // ignored
+  const again = new SettingsStore(dir).get();
+  assert.deepEqual([again.librarySort, again.favoritesFirst, again.uiScale], ['title', false, 1.25]);
+  store.update({ uiScale: 9 });
+  assert.equal(store.get().uiScale, 2);
+  assert.equal(clampScale(0.1), 0.5);
+  assert.equal(clampScale(NaN), 1);
+});

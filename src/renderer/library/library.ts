@@ -1,7 +1,8 @@
 import { api, Game } from '../shared/api';
 import { resolveProfile } from '../../shared/settings';
+import { LIBRARY_SORTS, LibrarySort, sortGames } from '../../shared/library-sort';
 import {
-  checkForUpdates, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
+  GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
 } from './settings-view';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -102,6 +103,14 @@ function renderCard(game: Game): HTMLElement {
 
   card.querySelector('.card-art')!.addEventListener('click', () => api.playGame(game.id));
 
+  const fav = card.querySelector<HTMLButtonElement>('.card-fav')!;
+  const favLabel = game.favorite ? 'Remove from favorites' : 'Add to favorites';
+  fav.setAttribute('aria-pressed', String(game.favorite));
+  fav.title = favLabel;
+  fav.setAttribute('aria-label', favLabel);
+  fav.addEventListener('click', () => api.setFavorite(game.id, !game.favorite)); // library:changed re-renders
+  card.querySelector<HTMLElement>('[data-action="favorite"]')!.textContent = favLabel;
+
   const menu = card.querySelector<HTMLElement>('.card-dropdown')!;
   card.querySelector('.card-menu')!.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -112,6 +121,7 @@ function renderCard(game: Game): HTMLElement {
 
   menu.addEventListener('click', async (event) => {
     const action = (event.target as HTMLElement).dataset.action;
+    if (action === 'favorite') api.setFavorite(game.id, !game.favorite);
     if (action === 'settings') openGameSettings(game);
     if (action === 'scratch') api.openOnScratch(game.id);
     if (action === 'redownload') await addGame(game.id, game.profile);
@@ -127,24 +137,72 @@ function renderCard(game: Game): HTMLElement {
   return card;
 }
 
+// ---------- sorting ----------
+const sortSelect = $<HTMLSelectElement>('library-sort');
+const favoritesFirst = $<HTMLInputElement>('favorites-first');
+sortSelect.replaceChildren(...LIBRARY_SORTS.map((s) => new Option(s.label, s.id)));
+sortSelect.addEventListener('change', () => api.setSettings({ librarySort: sortSelect.value as LibrarySort }));
+favoritesFirst.addEventListener('change', () => api.setSettings({ favoritesFirst: favoritesFirst.checked }));
+
 async function refresh() {
-  const games = await api.listGames();
+  const settings = getSettings();
+  sortSelect.value = settings.librarySort;
+  favoritesFirst.checked = settings.favoritesFirst;
+  const games = sortGames(await api.listGames(), settings.librarySort, settings.favoritesFirst);
+  $('library-tools').hidden = games.length < 2; // nothing to sort yet
   grid.replaceChildren(...games.map(renderCard));
   empty.hidden = games.length > 0;
   count.textContent = games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : '';
 }
 
 // ---------- adding ----------
+// The profile dropdown in the add bar: every profile, plus "Customize…" to pick settings before downloading.
+const CUSTOM = '__custom__';
+const CUSTOMIZE = '__customize__';
+let customAdd: GameConfig | null = null; // settings picked with Customize…, used for the next game added
+let lastProfileChoice = '';
+
+function renderAddProfile(): void {
+  fillProfileSelect(addProfile, customAdd ? customAdd.profile : (lastProfileChoice || null), true);
+  if (customAdd) {
+    const changes = Object.keys(customAdd.overrides).length;
+    const base = resolveProfile(getSettings(), customAdd.profile).name;
+    addProfile.append(new Option('⚙ Custom', CUSTOM, false, true));
+    addProfile.value = CUSTOM;
+    addProfile.title = `Custom settings for the next game: ${base}${changes ? ` + ${changes} change${changes === 1 ? '' : 's'}` : ''}`;
+  } else {
+    addProfile.title = 'Settings profile for this game';
+  }
+  addProfile.append(new Option(customAdd ? 'Edit custom settings…' : 'Customize…', CUSTOMIZE));
+}
+
+addProfile.addEventListener('change', async () => {
+  if (addProfile.value !== CUSTOMIZE) {
+    if (addProfile.value !== CUSTOM) {
+      customAdd = null; // picked a plain profile
+      lastProfileChoice = addProfile.value;
+      renderAddProfile();
+    }
+    return;
+  }
+  const start = customAdd ?? { profile: lastProfileChoice || null, overrides: {} };
+  const projectId = input.value.match(/\d{3,12}/)?.[0];
+  const chosen = await chooseNewGameSettings(start, projectId ? `Scratch project ${projectId}` : '');
+  if (chosen) customAdd = chosen;
+  renderAddProfile(); // cancelled: back to whatever was picked before
+});
+
 let busy = false;
-async function addGame(text: string, profile: string | null) {
+async function addGame(text: string, profile: string | null, overrides?: GameConfig['overrides']) {
   if (busy || !text.trim()) return;
   busy = true;
   addButton.disabled = true;
   showStatus('Looking up project…');
   try {
-    const result = await api.addGame(text, profile);
+    const result = await api.addGame(text, profile, overrides);
     if (result.ok) {
       input.value = '';
+      if (overrides) { customAdd = null; renderAddProfile(); } // custom settings were for that game
       showStatus(`Added "${result.game.title}" ✓`, { progress: 1, autoHide: true });
       await refresh();
     } else {
@@ -158,7 +216,8 @@ async function addGame(text: string, profile: string | null) {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  addGame(input.value, addProfile.value || null);
+  if (customAdd) addGame(input.value, customAdd.profile, customAdd.overrides);
+  else addGame(input.value, addProfile.value || null);
 });
 
 api.onLibraryChanged(refresh);
@@ -166,11 +225,11 @@ api.onGameSettingsChanged(refresh);
 initSettings({
   onClose: () => showView('library'),
   onChange: () => {
-    fillProfileSelect(addProfile, addProfile.value || null, true);
+    renderAddProfile();
     refresh();
   },
 }).then(() => {
-  fillProfileSelect(addProfile, null, true);
+  renderAddProfile();
   refresh();
   checkForUpdates(true); // quiet: only shows a banner if there's something new
 });

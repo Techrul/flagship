@@ -1,9 +1,10 @@
+import { LIBRARY_SORTS, LibrarySort } from '../shared/library-sort';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import {
   AppSettings, BUILT_IN_PROFILES, DEFAULT_APP_SETTINGS, DEFAULT_PLAYER_SETTINGS, Profile,
-  sanitizePlayerSettings,
+  clampScale, sanitizePlayerSettings,
 } from '../shared/settings';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -21,6 +22,9 @@ interface StoredSettings {
   customProfiles: { id: string; name: string; settings: unknown }[];
   updateChannel?: 'stable' | 'beta' | null;
   autoDownloadUpdates?: boolean;
+  librarySort?: string;
+  favoritesFirst?: boolean;
+  uiScale?: number;
 }
 
 function cleanName(name: unknown, fallback: string): string {
@@ -92,6 +96,9 @@ export class SettingsStore {
       profiles,
       updateChannel: raw?.updateChannel === 'stable' || raw?.updateChannel === 'beta' ? raw.updateChannel : null,
       autoDownloadUpdates: raw?.autoDownloadUpdates === true,
+      librarySort: LIBRARY_SORTS.some((s) => s.id === raw?.librarySort) ? raw!.librarySort as LibrarySort : 'added',
+      favoritesFirst: raw?.favoritesFirst !== false,
+      uiScale: clampScale(raw?.uiScale),
     };
   }
 
@@ -107,6 +114,9 @@ export class SettingsStore {
         .map(({ id, name, settings }) => ({ id, name, settings })),
       updateChannel: this.settings.updateChannel,
       autoDownloadUpdates: this.settings.autoDownloadUpdates,
+      librarySort: this.settings.librarySort,
+      favoritesFirst: this.settings.favoritesFirst,
+      uiScale: this.settings.uiScale,
     };
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(stored, null, 2));
@@ -131,6 +141,9 @@ export class SettingsStore {
       next.updateChannel = patch.updateChannel;
     }
     if (typeof patch?.autoDownloadUpdates === 'boolean') next.autoDownloadUpdates = patch.autoDownloadUpdates;
+    if (LIBRARY_SORTS.some((s) => s.id === patch?.librarySort)) next.librarySort = patch.librarySort;
+    if (typeof patch?.favoritesFirst === 'boolean') next.favoritesFirst = patch.favoritesFirst;
+    if (typeof patch?.uiScale === 'number') next.uiScale = clampScale(patch.uiScale, next.uiScale);
     this.settings = next;
     this.write();
     return this.get();

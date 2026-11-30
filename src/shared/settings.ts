@@ -1,4 +1,5 @@
 // Settings shared by the main process, the library UI and the player.
+import type { LibrarySort } from './library-sort';
 
 /** How TurboWarp runs a game. Global defaults live in AppSettings; each game can override any of them. */
 export interface PlayerSettings {
@@ -90,6 +91,16 @@ export interface AppSettings {
   profiles: Profile[];         // built-ins first, then the user's own
   updateChannel: UpdateChannel | null; // null = follow the installed version (betas get betas)
   autoDownloadUpdates: boolean;        // off = show "update available" and wait for a click
+  librarySort: LibrarySort;
+  favoritesFirst: boolean;             // favorites pinned to the top whatever the sort
+  uiScale: number;                     // interface size, 0.5–2 (1 = 100%)
+}
+
+export const UI_SCALES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+
+export function clampScale(value: unknown, fallback = 1): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  return Math.round(Math.min(2, Math.max(0.5, n)) * 100) / 100;
 }
 
 export type UpdateChannel = 'stable' | 'beta';
@@ -108,6 +119,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   profiles: [...BUILT_IN_PROFILES],
   updateChannel: null,
   autoDownloadUpdates: false,
+  librarySort: 'added',
+  favoritesFirst: true,
+  uiScale: 1,
 };
 
 /** The profile a game uses: its own choice if it still exists, else the default, else Enhanced. */

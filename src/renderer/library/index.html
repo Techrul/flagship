@@ -41,6 +41,14 @@
     <div class="section-head">
       <h1>Library</h1>
       <span id="count" class="count"></span>
+      <div id="library-tools" class="library-tools" hidden>
+        <label class="fav-first" title="Keep favorites at the top, whatever the sort">
+          <input id="favorites-first" type="checkbox"> <span>★ Favorites first</span>
+        </label>
+        <label class="sort-pick"><span class="dim">Sort</span>
+          <select id="library-sort" aria-label="Sort games"></select>
+        </label>
+      </div>
     </div>
     <div id="grid" class="grid"></div>
     <div id="empty" class="empty" hidden>
@@ -83,6 +91,16 @@
         <div class="setting-control">
           <input id="accent-picker" type="color" value="#2ee6c8" aria-label="Accent color">
           <input id="accent-toggle" class="toggle" type="checkbox" role="switch">
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-text">
+          <div class="setting-label"><label for="ui-scale">Interface size</label></div>
+          <p class="setting-description">Makes Flagship's text and buttons bigger or smaller. Shortcuts: <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>Ctrl</kbd> <kbd>−</kbd>, and <kbd>Ctrl</kbd> <kbd>0</kbd> to reset. Games aren't affected.</p>
+        </div>
+        <div class="setting-control">
+          <select id="ui-scale"></select>
         </div>
       </div>
 
@@ -244,7 +262,7 @@
   <dialog id="game-settings" class="dialog">
     <header class="dialog-head">
       <div>
-        <p class="dialog-kicker">Game settings</p>
+        <p id="game-settings-kicker" class="dialog-kicker">Game settings</p>
         <h2 id="game-settings-title"></h2>
       </div>
       <button id="game-settings-close" class="icon-button" type="button" aria-label="Close">✕</button>
@@ -258,11 +276,14 @@
         <div class="setting-control"><select id="game-profile"></select></div>
       </div>
       <p id="game-settings-summary" class="intro"></p>
-      <p class="intro dim">Most changes apply right away, even if the game is open. Stage size, compiler, warp timer, controller, mouse lock, cloud saves and skip-click-to-play apply the next time you launch it.</p>
+      <p id="game-settings-live-note" class="intro dim">Most changes apply right away, even if the game is open. Stage size, compiler, warp timer, controller, mouse lock, cloud saves and skip-click-to-play apply the next time you launch it.</p>
       <div id="game-settings-form"></div>
     </div>
     <footer class="dialog-foot">
       <button id="game-settings-reset" class="secondary-button" type="button">Clear this game's changes</button>
+      <span class="foot-spacer"></span>
+      <button id="game-settings-cancel" class="secondary-button" type="button" hidden>Cancel</button>
+      <button id="game-settings-confirm" class="primary-button" type="button" hidden>Use these settings</button>
     </footer>
   </dialog>
 
@@ -274,6 +295,9 @@
         <span class="card-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L8.5 4.74a1 1 0 0 0-1.5.86z" /></svg></span>
         <span class="card-badge" hidden>Custom settings</span>
       </button>
+      <button class="card-fav" type="button" aria-pressed="false" title="Add to favorites">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>
+      </button>
       <div class="card-body">
         <div class="card-text">
           <h3 class="card-title"></h3>
@@ -282,6 +306,7 @@
         <button class="card-menu" title="More">⋯</button>
       </div>
       <div class="card-dropdown" hidden>
+        <button data-action="favorite">Add to favorites</button>
         <button data-action="settings">Game settings</button>
         <button data-action="scratch">View on Scratch</button>
         <button data-action="redownload">Re-download</button>

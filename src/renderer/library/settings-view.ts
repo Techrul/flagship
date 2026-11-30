@@ -3,7 +3,7 @@ import { api, Game } from '../shared/api';
 import { applyTheme } from '../shared/theme-runtime';
 import { renderSettingsForm } from './settings-form';
 import { BUILT_IN_THEMES, ThemeInfo } from '../../shared/themes';
-import { AppSettings, PlayerSettings, Profile, UpdateChannel, effectiveChannel, effectiveSettings, resolveProfile } from '../../shared/settings';
+import { AppSettings, PlayerSettings, Profile, UI_SCALES, UpdateChannel, effectiveChannel, effectiveSettings, resolveProfile } from '../../shared/settings';
 import type { UpdateState } from '../../shared/updates';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -48,6 +48,9 @@ export async function initSettings(opts: { onClose(): void; onChange(): void }):
     renderSettingsPage();
   });
 
+  $<HTMLSelectElement>('ui-scale').addEventListener('change', (event) => {
+    api.setSettings({ uiScale: Number((event.target as HTMLSelectElement).value) });
+  });
   const accentToggle = $<HTMLInputElement>('accent-toggle');
   const accentPicker = $<HTMLInputElement>('accent-picker');
   accentToggle.addEventListener('change', () => {
@@ -113,6 +116,10 @@ export async function renderSettingsPage(): Promise<void> {
   );
   // If the selected custom theme file was deleted, say so instead of silently showing OLED.
   $('theme-missing').hidden = !(current.theme.startsWith('custom:') && !customs.some((t) => t.id === current.theme));
+
+  const scale = $<HTMLSelectElement>('ui-scale');
+  const scales = UI_SCALES.includes(current.uiScale) ? UI_SCALES : [...UI_SCALES, current.uiScale].sort((a, b) => a - b);
+  scale.replaceChildren(...scales.map((s) => new Option(`${Math.round(s * 100)}%${s === 1 ? ' (default)' : ''}`, String(s), false, s === current.uiScale)));
 
   const accentToggle = $<HTMLInputElement>('accent-toggle');
   const accentPicker = $<HTMLInputElement>('accent-picker');
@@ -201,20 +208,51 @@ function initProfileButtons(): void {
 
 // ---------- Per-game dialog ----------
 
-export async function openGameSettings(game: Game): Promise<void> {
-  const dialog = $<HTMLDialogElement>('game-settings');
-  let profileChoice: string | null = game.profile;
-  let overrides: Partial<PlayerSettings> = { ...game.settings };
-  const profileSelect = $<HTMLSelectElement>('game-profile');
+export interface GameConfig {
+  profile: string | null;
+  overrides: Partial<PlayerSettings>;
+}
 
-  const save = () => api.setGameConfig(game.id, { profile: profileChoice, overrides });
+/** Settings for a game already in the library: every change saves right away. */
+export async function openGameSettings(game: Game): Promise<void> {
+  await openSettingsDialog({
+    kicker: 'Game settings',
+    title: game.title,
+    config: { profile: game.profile, overrides: game.settings },
+    save: (config) => api.setGameConfig(game.id, config).then(() => {}),
+  });
+}
+
+/** Settings for a game that's about to be added: nothing is saved; resolves with the choice, or null if cancelled. */
+export function chooseNewGameSettings(start: GameConfig, what: string): Promise<GameConfig | null> {
+  return openSettingsDialog({ kicker: 'Settings for the game you\'re adding', title: what || 'New game', config: start });
+}
+
+function openSettingsDialog(opts: {
+  kicker: string;
+  title: string;
+  config: GameConfig;
+  save?: (config: GameConfig) => Promise<void>; // live mode; without it the dialog is a draft with Cancel / Use
+}): Promise<GameConfig | null> {
+  const dialog = $<HTMLDialogElement>('game-settings');
+  const draft = !opts.save;
+  let profileChoice: string | null = opts.config.profile;
+  let overrides: Partial<PlayerSettings> = { ...opts.config.overrides };
+  const profileSelect = $<HTMLSelectElement>('game-profile');
+  const save = () => opts.save?.({ profile: profileChoice, overrides }) ?? Promise.resolve();
+
+  $('game-settings-kicker').textContent = opts.kicker;
+  $('game-settings-title').textContent = opts.title;
+  $('game-settings-live-note').hidden = draft;
+  $('game-settings-cancel').hidden = !draft;
+  $('game-settings-confirm').hidden = !draft;
+  $('game-settings-reset').textContent = draft ? 'Clear changes' : 'Clear this game\'s changes';
 
   const render = () => {
     const profile = resolveProfile(current, profileChoice);
     fillProfileSelect(profileSelect, profileChoice, true);
     const values = effectiveSettings(profile.settings, overrides);
     const overridden = new Set(Object.keys(overrides) as (keyof PlayerSettings)[]);
-    $('game-settings-title').textContent = game.title;
     $('game-settings-summary').textContent = overridden.size
       ? `${overridden.size} setting${overridden.size === 1 ? '' : 's'} changed just for this game. Everything else follows ${profile.name}.`
       : `This game follows the ${profile.name} profile. Change anything below to adjust it just for this game.`;
@@ -253,10 +291,19 @@ export async function openGameSettings(game: Game): Promise<void> {
     await save();
     render();
   };
-  $('game-settings-close').onclick = () => dialog.close();
 
-  render();
-  dialog.showModal();
+  return new Promise((resolve) => {
+    let result: GameConfig | null = null;
+    $('game-settings-close').onclick = () => dialog.close();
+    $('game-settings-cancel').onclick = () => dialog.close();
+    $('game-settings-confirm').onclick = () => {
+      result = { profile: profileChoice, overrides };
+      dialog.close();
+    };
+    dialog.addEventListener('close', () => resolve(result), { once: true }); // ✕, Cancel, Esc or confirm
+    render();
+    dialog.showModal();
+  });
 }
 
 // ---------- Updates ----------

@@ -7,7 +7,7 @@ import { downloadProject, downloadThumbnail, fetchMetadata, parseProjectInput, S
 import { runSmokeTest } from './smoke';
 import { SettingsStore } from './settings-store';
 import { CustomThemes } from './custom-themes';
-import { effectiveChannel, effectiveSettings, resolveProfile } from '../shared/settings';
+import { UI_SCALES, effectiveChannel, effectiveSettings, resolveProfile } from '../shared/settings';
 import { Updater, UpdateError, checkReleases, ReleaseCheck } from './updater';
 import { AutoUpdater, InstallInfo, currentInstall } from './auto-update';
 import { DesktopEntry } from './desktop-entry';
@@ -60,7 +60,30 @@ function createLibraryWindow(): BrowserWindow {
     return { action: 'deny' };
   });
   win.on('closed', () => { libraryWindow = null; });
+
+  // Interface size: a saved setting applied as the window's zoom. Ctrl +/−/0 and Ctrl+scroll change the
+  // setting (instead of Chromium's own zoom, which wouldn't be remembered).
+  const applyScale = () => win.webContents.setZoomFactor(settings.get().uiScale);
+  win.webContents.on('did-finish-load', applyScale);
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
+    const step = input.key === '=' || input.key === '+' ? 1 : input.key === '-' || input.key === '_' ? -1 : input.key === '0' ? 0 : null;
+    if (step === null) return;
+    event.preventDefault();
+    stepScale(step);
+  });
+  win.webContents.on('zoom-changed', (_event, direction) => stepScale(direction === 'in' ? 1 : -1));
   return win;
+}
+
+/** One step bigger (1), smaller (-1) or back to 100% (0). */
+function stepScale(step: 1 | -1 | 0): void {
+  const current = settings.get().uiScale;
+  const next = step === 0 ? 1
+    : step > 0 ? UI_SCALES.find((s) => s > current + 0.001) ?? current
+    : [...UI_SCALES].reverse().find((s) => s < current - 0.001) ?? current;
+  if (next !== current) broadcast('settings:changed', settings.update({ uiScale: next }));
+  libraryWindow?.webContents.setZoomFactor(settings.get().uiScale);
 }
 
 function openPlayer(id: string): BrowserWindow {
@@ -107,7 +130,7 @@ function openPlayer(id: string): BrowserWindow {
 function registerIpc(): void {
   ipcMain.handle('library:list', () => library.list());
 
-  ipcMain.handle('library:add', async (event, input: string, profile: string | null = null) => {
+  ipcMain.handle('library:add', async (event, input: string, profile: string | null = null, overrides: unknown = {}) => {
     const id = parseProjectInput(String(input));
     if (!id) {
       return { ok: false, error: "That doesn't look like a Scratch project link or ID." };
@@ -122,12 +145,18 @@ function registerIpc(): void {
       progress('Saving');
       const thumbnail = await downloadThumbnail(meta.thumbnailUrl);
       const { thumbnailUrl: _unused, ...rest } = meta;
-      const game = library.add(rest, project, thumbnail, typeof profile === 'string' ? profile : null);
+      const game = library.add(rest, project, thumbnail, typeof profile === 'string' ? profile : null, overrides);
       return { ok: true, game };
     } catch (error) {
       const message = error instanceof ScratchError ? error.message : `Something went wrong: ${(error as Error).message}`;
       return { ok: false, error: message };
     }
+  });
+
+  ipcMain.handle('library:favorite', (_event, id: string, favorite: boolean) => {
+    const game = library.setFavorite(String(id), favorite === true);
+    libraryWindow?.webContents.send('library:changed');
+    return game ?? null;
   });
 
   ipcMain.handle('library:remove', (_event, id: string) => {
@@ -149,6 +178,7 @@ function registerIpc(): void {
     const before = channel();
     const updated = settings.update(patch);
     broadcast('settings:changed', updated);
+    libraryWindow?.webContents.setZoomFactor(updated.uiScale);
     autoUpdate?.setAutoDownload(updated.autoDownloadUpdates);
     if (channel() !== before && autoUpdate) {
       autoUpdate.setBeta(channel() === 'beta');
