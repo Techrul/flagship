@@ -78,6 +78,10 @@ body { display: flex; flex-direction: column; }
   backdrop-filter: blur(2px);
 }
 
+/* Until the game is on screen, the overlay is solid: the empty Scratch stage is white, and 55% black over
+   white is that ugly gray. */
+.overlay.solid { background: var(--bg); backdrop-filter: none; }
+
 .loading { display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--text-dim); }
 .spinner {
   width: 34px; height: 34px;
@@ -171,3 +175,26 @@ body { display: flex; flex-direction: column; }
 .resume-button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 3px; }
 
 .error { max-width: 460px; padding: 0 24px; text-align: center; color: var(--danger); }
+
+/* ---------- quit ---------- */
+.control.quit:hover { border-color: var(--danger); color: var(--danger); }
+.paused-quit {
+  position: absolute; top: calc(100% + 14px); left: 50%; transform: translateX(-50%);
+  padding: 8px 16px; border: 1px solid var(--border); border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.paused-quit:hover { border-color: var(--danger); color: var(--danger); }
+
+/* ---------- fullscreen ---------- */
+/* The whole window goes fullscreen; the top bar hides above the screen and slides down when the mouse
+   touches the top edge (or the game is paused / not started), so Quit and friends are always reachable. */
+:root:fullscreen .controls {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  backdrop-filter: blur(8px);
+  transform: translateY(-100%);
+  transition: transform 0.2s ease;
+}
+:root:fullscreen body.show-controls .controls { transform: none; }
+:root:fullscreen .stage-wrap { flex: 1; }

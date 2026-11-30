@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, net, protocol, shell } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +13,7 @@ import { AutoUpdater, InstallInfo, currentInstall } from './auto-update';
 import { DesktopEntry } from './desktop-entry';
 import { performUninstall, uninstallPlan } from './uninstall';
 import { backupData, canGoBackTo } from './downgrade';
+import { Rgb, parseColor, themedIcon } from './theme-icon';
 
 // Serves cached thumbnails to the UI as flagship-media://thumb/<id>
 protocol.registerSchemesAsPrivileged([
@@ -36,6 +37,30 @@ const channel = () => effectiveChannel(settings.get().updateChannel, app.getVers
 let libraryWindow: BrowserWindow | null = null;
 const playerWindows = new Map<string, BrowserWindow>();
 
+// ----- app icon that follows the theme -----
+let iconAccent: Rgb | null = null; // reported by the windows once the theme is applied
+let iconCache: { key: string; image: Electron.NativeImage } | null = null;
+
+function currentIcon(): Electron.NativeImage | string {
+  if (!settings.get().themedIcon || !iconAccent) return ICON;
+  const key = iconAccent.join(',');
+  if (iconCache?.key !== key) {
+    try {
+      iconCache = { key, image: themedIcon(ICON, iconAccent) };
+    } catch {
+      return ICON;
+    }
+  }
+  return iconCache.image;
+}
+
+function refreshIcons(): void {
+  const icon = currentIcon();
+  const image = typeof icon === 'string' ? nativeImage.createFromPath(icon) : icon;
+  for (const win of BrowserWindow.getAllWindows()) win.setIcon(image);
+  if (process.platform === 'darwin') app.dock?.setIcon(image);
+}
+
 function createLibraryWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1200,
@@ -44,7 +69,7 @@ function createLibraryWindow(): BrowserWindow {
     minHeight: 480,
     backgroundColor: '#000000',
     title: 'Flagship',
-    icon: ICON,
+    icon: currentIcon(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -101,7 +126,7 @@ function openPlayer(id: string): BrowserWindow {
     height: 760,
     backgroundColor: '#000000',
     title: game.title,
-    icon: ICON,
+    icon: currentIcon(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -174,11 +199,25 @@ function registerIpc(): void {
   // ----- settings -----
   ipcMain.handle('settings:get', () => settings.get());
 
+  ipcMain.on('theme:accent', (_event, color: unknown) => {
+    const rgb = parseColor(color);
+    if (!rgb || rgb.join(',') === iconAccent?.join(',')) return;
+    iconAccent = rgb;
+    refreshIcons();
+    // Smoke test: save each generated icon so it can be looked at.
+    const icon = currentIcon();
+    if (process.env.FLAGSHIP_SMOKE && typeof icon !== 'string') {
+      fs.writeFileSync(path.join(process.env.FLAGSHIP_SMOKE, `icon-${rgb.join('-')}.png`), icon.toPNG());
+    }
+  });
+
   ipcMain.handle('settings:set', (_event, patch: unknown) => {
     const before = channel();
+    const iconBefore = settings.get().themedIcon;
     const updated = settings.update(patch);
     broadcast('settings:changed', updated);
     libraryWindow?.webContents.setZoomFactor(updated.uiScale);
+    if (updated.themedIcon !== iconBefore) refreshIcons();
     autoUpdate?.setAutoDownload(updated.autoDownloadUpdates);
     if (channel() !== before && autoUpdate) {
       autoUpdate.setBeta(channel() === 'beta');

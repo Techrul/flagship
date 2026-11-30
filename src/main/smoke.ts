@@ -61,6 +61,12 @@ export async function runSmokeTest(ctx: {
     await wait(400);
     log('add dropdown after customizing:', await js(`document.getElementById('add-profile').selectedOptions[0].textContent + ' — ' + document.getElementById('add-profile').title`));
 
+    // App icon follows the theme: switch to Midnight, then Dracula, then back.
+    for (const theme of ['midnight', 'dracula', 'oled']) {
+      await js(`window.flagship.setSettings({ theme: '${theme}' })`);
+      await wait(600);
+    }
+
     // Interface size: Ctrl + twice → 125%.
     for (let i = 0; i < 2; i++) {
       win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '=', modifiers: ['control'] });
@@ -165,7 +171,10 @@ export async function runSmokeTest(ctx: {
   // Player on Enhanced (pause button on): click-to-play screen, then pause/resume.
   ctx.library.setConfig('104', { profile: 'enhanced', overrides: {} });
   const player = ctx.openPlayer('104');
-  const pjs = (code: string) => player.webContents.executeJavaScript(code);
+  const pjs = (code: string) => player.webContents.executeJavaScript(code, true); // true = counts as a user click
+  await wait(350);
+  log('loading screen solid (no gray):', await pjs(`document.getElementById('overlay').classList.contains('solid') + ' bg=' + getComputedStyle(document.getElementById('overlay')).backgroundColor`));
+  await shot(player, 'player-loading');
   for (let i = 0; i < 60 && (await pjs(`window.__flagshipState || ''`)) !== 'ready'; i++) await wait(250);
   await wait(1500); // let the software renderer catch up before the screenshot
   log('loading spinner hidden on click-to-play screen:', await pjs(`getComputedStyle(document.getElementById('loading')).display === 'none'`));
@@ -189,6 +198,24 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('after pause:', await pjs(`window.__flagshipState`), '| vm.isPaused():', await pjs(`window.__flagshipVm.isPaused()`));
   await shot(player, 'player-paused');
+
+  // Fullscreen: the whole window, top bar visible while paused, slides in at the top edge while playing.
+  await pjs(`document.getElementById('fullscreen').click()`);
+  await wait(1200);
+  log('fullscreen:', await pjs(`!!document.fullscreenElement`), '| top bar shown while paused:', await pjs(`document.body.classList.contains('show-controls')`));
+  await shot(player, 'player-fullscreen-paused');
+  await pjs(`document.getElementById('resume').click()`);
+  await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 300 }))`);
+  await wait(1300);
+  log('fullscreen, playing, mouse in the middle → top bar shown:', await pjs(`document.body.classList.contains('show-controls')`));
+  await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 10 }))`);
+  await wait(400);
+  log('mouse at the top edge → top bar shown:', await pjs(`document.body.classList.contains('show-controls')`));
+  await shot(player, 'player-fullscreen-topbar');
+  await pjs(`document.exitFullscreen()`);
+  await wait(800);
+  await pjs(`window.__flagshipVm.setPaused(true)`);
+  await wait(300);
   log('resume button offset from stage center [x, y] px:', await centerOff('#resume'));
   const d1 = await dir();
   await wait(800);
@@ -206,6 +233,9 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('green flag while paused ->', await pjs(`window.__flagshipState`));
   await shot(player, 'player-running');
-  player.close();
+  await pjs(`document.getElementById('quit').click()`);
+  await wait(800);
+  log('Quit button closed the game window:', player.isDestroyed());
+  if (!player.isDestroyed()) player.close();
   await wait(500);
 }

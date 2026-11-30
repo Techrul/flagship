@@ -28,7 +28,7 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
   - **Vanilla**: exactly like Scratch
   - Make your own, pick any as the default, and tweak settings per game, even before it downloads (**Customize…** next to Add game)
 - **Adjustable interface size** (Settings → Appearance, or <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd>)
-- **11 built-in themes** (true-black OLED (I hate cringe gray dark mode) by default), a custom accent color, and [custom themes](#custom-themes)
+- **11 built-in themes** (true-black OLED (I hate cringe gray dark mode) by default), a custom accent color, [custom themes](#custom-themes), and an app icon that matches your theme
 - **Updates itself**, with an optional [beta channel](#beta-channel)
 - Runs on **Windows, macOS¹ and Linux**, on both x64 and ARM²
 

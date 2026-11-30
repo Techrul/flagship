@@ -38,7 +38,7 @@ export interface FlagshipApi {
   setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings> }): Promise<Game | null>;
   getEffectiveSettings(id: string): Promise<PlayerSettings>;
   getSettings(): Promise<AppSettings>;
-  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale'>>): Promise<AppSettings>;
+  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale' | 'themedIcon'>>): Promise<AppSettings>;
   createProfile(name: string, copyFrom: string): Promise<Result<string>>;
   updateProfile(id: string, patch: { name?: string; settings?: Partial<PlayerSettings> }): Promise<Result<AppSettings>>;
   deleteProfile(id: string): Promise<Result<AppSettings>>;
@@ -52,6 +52,7 @@ export interface FlagshipApi {
   getUpdateState(): Promise<UpdateState | null>;
   switchBranch(branch: 'main' | 'beta'): Promise<Result<{ from: string; to: string }>>;
   installKind(): Promise<InstallKind>;
+  reportAccent(color: string): void;
   downgrade(): Promise<Result<{ mode: 'auto' | 'manual'; version: string; backup: string; command?: string }>>;
   uninstallPlan(): Promise<UninstallPlan & { dataFolder: string }>;
   uninstall(deleteData: boolean): Promise<Result<null>>;

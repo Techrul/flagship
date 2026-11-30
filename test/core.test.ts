@@ -582,3 +582,32 @@ test('settings: sort, favorites-first and interface size are saved and validated
   assert.equal(clampScale(0.1), 0.5);
   assert.equal(clampScale(NaN), 1);
 });
+
+// ---------- app icon follows the theme ----------
+import { parseColor, recolorFlag } from '../src/main/theme-icon';
+
+test('themed icon: only the flag changes colour, edges blend', () => {
+  const order = { r: 0, g: 1, b: 2 }; // RGBA for the test
+  const px = (r: number, g: number, b: number) => [r, g, b, 255];
+  const input = new Uint8Array([
+    ...px(0x2e, 0xe6, 0xc8), // flag
+    ...px(6, 16, 20),        // dark background
+    ...px(12, 34, 38),       // lighter background (gradient)
+    ...px(240, 240, 240),    // white pole
+    ...px(26, 123, 110),     // half flag, half background (anti-aliased edge)
+  ]);
+  const out = recolorFlag(input, [167, 139, 250], order);
+  assert.deepEqual([...out.slice(0, 4)], px(167, 139, 250));
+  assert.deepEqual([...out.slice(4, 16)], [...input.slice(4, 16)]); // background + pole untouched
+  const edge = [...out.slice(16, 19)];
+  assert.ok(edge[0] > 26 && edge[1] < 123, `edge moved toward purple: ${edge}`);
+  assert.deepEqual([...input.slice(0, 3)], [0x2e, 0xe6, 0xc8]); // input not modified
+});
+
+test('themed icon: understands the colours the theme reports', () => {
+  assert.deepEqual(parseColor('#a78bfa'), [167, 139, 250]);
+  assert.deepEqual(parseColor('rgb(255, 121, 198)'), [255, 121, 198]);
+  assert.deepEqual(parseColor('rgba(250, 189, 47, 1)'), [250, 189, 47]);
+  assert.equal(parseColor('purple'), null);
+  assert.equal(parseColor(42), null);
+});

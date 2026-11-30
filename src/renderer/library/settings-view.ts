@@ -48,6 +48,9 @@ export async function initSettings(opts: { onClose(): void; onChange(): void }):
     renderSettingsPage();
   });
 
+  $<HTMLInputElement>('themed-icon').addEventListener('change', (event) => {
+    api.setSettings({ themedIcon: (event.target as HTMLInputElement).checked });
+  });
   $<HTMLSelectElement>('ui-scale').addEventListener('change', (event) => {
     api.setSettings({ uiScale: Number((event.target as HTMLSelectElement).value) });
   });
@@ -117,6 +120,7 @@ export async function renderSettingsPage(): Promise<void> {
   // If the selected custom theme file was deleted, say so instead of silently showing OLED.
   $('theme-missing').hidden = !(current.theme.startsWith('custom:') && !customs.some((t) => t.id === current.theme));
 
+  $<HTMLInputElement>('themed-icon').checked = current.themedIcon;
   const scale = $<HTMLSelectElement>('ui-scale');
   const scales = UI_SCALES.includes(current.uiScale) ? UI_SCALES : [...UI_SCALES, current.uiScale].sort((a, b) => a - b);
   scale.replaceChildren(...scales.map((s) => new Option(`${Math.round(s * 100)}%${s === 1 ? ' (default)' : ''}`, String(s), false, s === current.uiScale)));
