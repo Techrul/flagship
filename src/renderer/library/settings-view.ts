@@ -48,6 +48,11 @@ export async function initSettings(opts: { onClose(): void; onChange(): void }):
     renderSettingsPage();
   });
 
+  $('themed-icon-add-menu').addEventListener('click', async () => {
+    const res = await api.addToMenu();
+    if (!res.ok) alert(res.error);
+    renderSettingsPage(); // updates this hint and the App menu row
+  });
   $<HTMLInputElement>('themed-icon').addEventListener('change', (event) => {
     api.setSettings({ themedIcon: (event.target as HTMLInputElement).checked });
   });
@@ -121,6 +126,11 @@ export async function renderSettingsPage(): Promise<void> {
   $('theme-missing').hidden = !(current.theme.startsWith('custom:') && !customs.some((t) => t.id === current.theme));
 
   $<HTMLInputElement>('themed-icon').checked = current.themedIcon;
+  if (navigator.userAgent.includes('Linux')) {
+    api.getMenuStatus().then((res) => {
+      $('themed-icon-menu-hint').hidden = !(res.ok && res.result.supported && !res.result.installed && current.themedIcon);
+    });
+  }
   const scale = $<HTMLSelectElement>('ui-scale');
   const scales = UI_SCALES.includes(current.uiScale) ? UI_SCALES : [...UI_SCALES, current.uiScale].sort((a, b) => a - b);
   scale.replaceChildren(...scales.map((s) => new Option(`${Math.round(s * 100)}%${s === 1 ? ' (default)' : ''}`, String(s), false, s === current.uiScale)));

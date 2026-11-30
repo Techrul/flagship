@@ -111,7 +111,11 @@
       <div class="setting-row">
         <div class="setting-text">
           <div class="setting-label"><label for="themed-icon">Match app icon to theme</label></div>
-          <p class="setting-description">Colors the flag in Flagship's window and taskbar icon with your theme's accent. (Your app menu shortcut keeps the original icon.)</p>
+          <p class="setting-description">Colors the flag in Flagship's icon with your theme's accent.</p>
+          <p id="themed-icon-menu-hint" class="setting-description hint" hidden>
+            On Linux, the taskbar uses Flagship's app menu shortcut for its icon, and you haven't added one yet.
+            <button id="themed-icon-add-menu" class="link-button" type="button">Add Flagship to the app menu</button> so the taskbar icon matches too.
+          </p>
         </div>
         <div class="setting-control">
           <input id="themed-icon" class="toggle" type="checkbox" role="switch">

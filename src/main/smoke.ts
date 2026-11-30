@@ -97,6 +97,24 @@ export async function runSmokeTest(ctx: {
   await wait(800);
   log('gear x before/after opening settings:', before, await gearX());
   await shot(win, 'settings-appearance');
+  await js(`document.getElementById('themed-icon').scrollIntoView({ block: 'center' })`);
+  await wait(400);
+  log('app menu hint shown (no menu entry yet):', await js(`!document.getElementById('themed-icon-menu-hint').hidden`));
+  await shot(win, 'settings-icon');
+  if (process.env.XDG_DATA_HOME) {
+    await js(`window.flagship.setSettings({ theme: 'dracula' })`);
+    await wait(500);
+    await js(`document.getElementById('themed-icon-add-menu').click()`);
+    await wait(800);
+    const desktop = path.join(process.env.XDG_DATA_HOME, 'applications', 'flagship.desktop');
+    log('app menu entry icon:', fs.existsSync(desktop) ? /^Icon=(.*)$/m.exec(fs.readFileSync(desktop, 'utf8'))?.[1] : 'no entry');
+    await js(`window.flagship.setSettings({ theme: 'gruvbox' })`);
+    await wait(800);
+    log('after switching to Gruvbox:', /^Icon=(.*)$/m.exec(fs.readFileSync(desktop, 'utf8'))?.[1], '| hint hidden now:', await js(`document.getElementById('themed-icon-menu-hint').hidden`));
+    await js(`window.flagship.removeFromMenu()`);
+    await js(`window.flagship.setSettings({ theme: 'oled' })`);
+    await wait(400);
+  }
 
   // Profiles: duplicate Enhanced into a custom profile, rename it, turn on turbo.
   await js(`document.getElementById('profiles').scrollIntoView()`);

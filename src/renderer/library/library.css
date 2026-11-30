@@ -663,3 +663,5 @@ kbd {
 
 .foot-spacer { flex: 1; }
 .dialog-foot { display: flex; align-items: center; gap: 8px; }
+.setting-description.hint { color: var(--text); border-left: 3px solid var(--accent); padding-left: 10px; margin-top: 8px; }
+.setting-description.hint .link-button { color: var(--accent); opacity: 1; padding: 0; font: inherit; }
