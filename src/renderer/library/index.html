@@ -49,6 +49,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true" class="size-small"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
           <input id="library-scale" type="range" min="0.75" max="2" step="0.05" aria-label="Card size">
           <svg viewBox="0 0 24 24" aria-hidden="true" class="size-big"><rect x="2" y="2" width="20" height="20" rx="4"/></svg>
+          <output id="library-scale-value" class="size-value">100%</output>
         </label>
         <label class="sort-pick"><span class="dim">Sort</span>
           <select id="library-sort" aria-label="Sort games"></select>
@@ -60,8 +61,8 @@
         <h2 class="shelf-title"><span class="shelf-star">★</span> Favorites <span id="favorites-count" class="count"></span></h2>
         <div id="favorites-grid" class="grid"></div>
       </section>
-      <section class="shelf">
-        <h2 id="all-title" class="shelf-title" hidden>All games</h2>
+      <section id="other-shelf" class="shelf">
+        <h2 id="all-title" class="shelf-title" hidden>Other games <span id="other-count" class="count"></span></h2>
         <div id="grid" class="grid"></div>
       </section>
     </div>
@@ -316,7 +317,7 @@
   </dialog>
 
   <template id="card-template">
-    <article class="card">
+    <article class="card" draggable="true">
       <button class="card-art" title="Play">
         <img alt="" draggable="false">
         <span class="card-scrim"></span>

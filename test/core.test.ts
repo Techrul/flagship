@@ -552,7 +552,7 @@ test('library: custom settings picked while adding are kept, but only for new ga
 
 test('sorting: every order, with and without favorites first', () => {
   const g = (title: string, addedAt: string, lastPlayedAt: string | null, playtimeSeconds: number, favorite = false) =>
-    ({ title, addedAt, lastPlayedAt, playtimeSeconds, favorite });
+    ({ id: title, title, addedAt, lastPlayedAt, playtimeSeconds, favorite });
   const games = [
     g('banana', '2026-01-01', '2026-03-01', 50),
     g('Apple', '2026-01-03', null, 0, true),
@@ -640,4 +640,32 @@ test('settings: card size is separate from interface size', () => {
   store.update({ libraryScale: 1.6, uiScale: 0.9 });
   const again = new SettingsStore(dir).get();
   assert.deepEqual([again.libraryScale, again.uiScale], [1.6, 0.9]);
+});
+
+// ---------- custom order (drag to reorder) ----------
+import { moveInOrder } from '../src/shared/library-sort';
+
+test('custom order: moving a game before/after another', () => {
+  const order = ['1', '2', '3', '4'];
+  assert.deepEqual(moveInOrder(order, '4', '1', false), ['4', '1', '2', '3']); // to the front
+  assert.deepEqual(moveInOrder(order, '1', '4', true), ['2', '3', '4', '1']);  // to the end
+  assert.deepEqual(moveInOrder(order, '1', '3', false), ['2', '1', '3', '4']);
+  assert.deepEqual(moveInOrder(order, '3', '1', true), ['1', '3', '2', '4']);
+  assert.deepEqual(moveInOrder(order, '2', '2', true), order);                 // onto itself
+  assert.deepEqual(moveInOrder(order, '2', '99', true), order);                // unknown target
+});
+
+test('custom order: games you haven\'t placed yet come first, newest first', () => {
+  const g = (id: string, addedAt: string) => ({ id, title: id, addedAt, lastPlayedAt: null, playtimeSeconds: 0 });
+  const games = [g('10', '2026-01-01'), g('20', '2026-01-02'), g('30', '2026-01-03'), g('40', '2026-01-04'), g('50', '2026-01-05')];
+  const ids = sortGames(games, 'custom', false, ['30', '10', '20']).map((x) => x.id);
+  assert.deepEqual(ids, ['50', '40', '30', '10', '20']);
+});
+
+test('settings: custom order keeps only real game ids, once each', () => {
+  const store = new SettingsStore(fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-order-')));
+  store.update({ customOrder: ['30', '10', '30', 'evil/../x', 5, '20'] });
+  assert.deepEqual(store.get().customOrder, ['30', '10', '20']);
+  store.update({ customOrder: 'nope' }); // ignored
+  assert.deepEqual(store.get().customOrder, ['30', '10', '20']);
 });

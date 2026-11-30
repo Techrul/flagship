@@ -38,7 +38,7 @@ export interface FlagshipApi {
   setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings> }): Promise<Game | null>;
   getEffectiveSettings(id: string): Promise<PlayerSettings>;
   getSettings(): Promise<AppSettings>;
-  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale' | 'themedIcon' | 'libraryScale'>>): Promise<AppSettings>;
+  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale' | 'themedIcon' | 'libraryScale' | 'customOrder'>>): Promise<AppSettings>;
   createProfile(name: string, copyFrom: string): Promise<Result<string>>;
   updateProfile(id: string, patch: { name?: string; settings?: Partial<PlayerSettings> }): Promise<Result<AppSettings>>;
   deleteProfile(id: string): Promise<Result<AppSettings>>;

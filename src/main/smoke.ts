@@ -50,8 +50,41 @@ export async function runSmokeTest(ctx: {
       '| all games (A–Z):', await js(`[...document.querySelectorAll('#grid .card-title')].map(t => t.textContent).join(' | ')`));
     await js(`document.querySelector('.card[data-id="105"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
     await shot(win, 'library-sorted');
+
+    // Drag to reorder: a third game, dragged in front of "Another Game".
+    ctx.library.add(
+      { id: '106', title: 'Zebra Game', author: 'flagship-dev', instructions: '', description: '' },
+      { data: fs.readFileSync(fixture), type: 'sb3' },
+      process.env.FLAGSHIP_FIXTURE_THUMB ? fs.readFileSync(process.env.FLAGSHIP_FIXTURE_THUMB) : null,
+    );
+    win.webContents.send('library:changed');
+    await wait(600);
+    const otherOrder = () => js(`[...document.querySelectorAll('#grid .card-title')].map(t => t.textContent).join(' | ')`);
+    log('other games before drag (A–Z):', await otherOrder());
+    await js(`(() => {
+      const from = document.querySelector('#grid .card[data-id="106"]');
+      const to = document.querySelector('#grid .card[data-id="105"]');
+      const dt = new DataTransfer();
+      from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      const box = to.getBoundingClientRect();
+      to.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: box.left + 10, clientY: box.top + 50 }));
+      window.__dragDt = dt;
+    })()`);
+    await wait(300);
+    await shot(win, 'library-dragging');
+    await js(`(() => {
+      const to = document.querySelector('#grid .card[data-id="105"]');
+      to.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: window.__dragDt }));
+      document.querySelector('#grid .card[data-id="106"]').dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    })()`);
+    await wait(700);
+    log('after dragging Zebra in front of Another:', await otherOrder(), '| sort now:', await js(`document.getElementById('library-sort').value`),
+      '| saved order:', await js(`window.flagship.getSettings().then(s => s.customOrder.join(','))`));
+    log('favorite also listed under Other games:', await js(`!!document.querySelector('#grid .card[data-id="104"]')`));
+    ctx.library.remove('106');
     await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1.5'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
     await wait(500);
+    log('slider label:', await js(`document.getElementById('library-scale-value').textContent`));
     log('card width at 150%:', await js(`Math.round(document.querySelector('#grid .card').getBoundingClientRect().width)`), '| saved:', await js(`window.flagship.getSettings().then(s => s.libraryScale)`));
     await shot(win, 'library-cards-150');
     await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1'; r.dispatchEvent(new Event('change')); })()`);

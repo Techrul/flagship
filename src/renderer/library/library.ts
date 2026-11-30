@@ -1,6 +1,6 @@
 import { api, Game } from '../shared/api';
 import { resolveProfile } from '../../shared/settings';
-import { LIBRARY_SORTS, LibrarySort, sortGames } from '../../shared/library-sort';
+import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared/library-sort';
 import {
   GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
 } from './settings-view';
@@ -102,6 +102,7 @@ function renderCard(game: Game): HTMLElement {
   badge.title = `Profile: ${resolveProfile(settings, game.profile).name}${customCount ? `, ${customCount} setting${customCount === 1 ? '' : 's'} changed for this game` : ''}`;
 
   card.querySelector('.card-art')!.addEventListener('click', () => api.playGame(game.id));
+  enableDrag(card, game.id);
 
   const fav = card.querySelector<HTMLButtonElement>('.card-fav')!;
   const favLabel = game.favorite ? 'Remove from favorites' : 'Add to favorites';
@@ -145,7 +146,10 @@ sortSelect.addEventListener('change', () => api.setSettings({ librarySort: sortS
 // Card size: moves live while dragging, saved when let go.
 const scaleSlider = $<HTMLInputElement>('library-scale');
 const shelves = $<HTMLElement>('shelves');
-const setCardScale = (value: number) => shelves.style.setProperty('--library-scale', String(value));
+const setCardScale = (value: number) => {
+  shelves.style.setProperty('--library-scale', String(value));
+  $('library-scale-value').textContent = `${Math.round(value * 100)}%`;
+};
 scaleSlider.addEventListener('input', () => setCardScale(Number(scaleSlider.value)));
 scaleSlider.addEventListener('change', () => api.setSettings({ libraryScale: Number(scaleSlider.value) }));
 scaleSlider.addEventListener('dblclick', () => { scaleSlider.value = '1'; setCardScale(1); api.setSettings({ libraryScale: 1 }); });
@@ -155,17 +159,68 @@ async function refresh() {
   sortSelect.value = settings.librarySort;
   if (document.activeElement !== scaleSlider) scaleSlider.value = String(settings.libraryScale);
   setCardScale(settings.libraryScale);
-  const games = sortGames(await api.listGames(), settings.librarySort, false);
+  const games = sortGames(await api.listGames(), settings.librarySort, false, settings.customOrder);
   const favorites = games.filter((g) => g.favorite);
+  const others = games.filter((g) => !g.favorite);
   $('library-tools').hidden = games.length === 0;
-  // Favorites get their own shelf; "All games" (everything, like Steam) gets a heading only when there's a shelf above it.
+  // Favorites live on their own shelf only; the rest go under "Other games" (heading only when there are favorites).
   $('favorites-shelf').hidden = favorites.length === 0;
+  $('other-shelf').hidden = others.length === 0 && favorites.length > 0;
   $('all-title').hidden = favorites.length === 0;
   $('favorites-count').textContent = String(favorites.length);
+  $('other-count').textContent = String(others.length);
   $('favorites-grid').replaceChildren(...favorites.map(renderCard));
-  grid.replaceChildren(...games.map(renderCard));
+  grid.replaceChildren(...others.map(renderCard));
   empty.hidden = games.length > 0;
   count.textContent = games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : '';
+}
+
+// ---------- drag to reorder ----------
+// Dragging a card puts the library in Custom order, starting from whatever order you were looking at.
+let dragging: { id: string; shelf: Element | null } | null = null;
+
+function clearDropMarks(): void {
+  document.querySelectorAll('.card.drop-before, .card.drop-after').forEach((c) => c.classList.remove('drop-before', 'drop-after'));
+}
+
+function enableDrag(card: HTMLElement, id: string): void {
+  card.addEventListener('dragstart', (event) => {
+    dragging = { id, shelf: card.closest('.grid') };
+    event.dataTransfer!.effectAllowed = 'move';
+    event.dataTransfer!.setData('text/plain', id);
+    closeAllMenus();
+    requestAnimationFrame(() => card.classList.add('dragging'));
+  });
+  card.addEventListener('dragend', () => {
+    card.classList.remove('dragging');
+    clearDropMarks();
+    dragging = null;
+  });
+  card.addEventListener('dragover', (event) => {
+    // Only within the same shelf (moving between Favorites and Other games is what the star is for).
+    if (!dragging || dragging.id === id || card.closest('.grid') !== dragging.shelf) return;
+    event.preventDefault();
+    event.dataTransfer!.dropEffect = 'move';
+    const box = card.getBoundingClientRect();
+    const after = event.clientX > box.left + box.width / 2;
+    clearDropMarks();
+    card.classList.add(after ? 'drop-after' : 'drop-before');
+  });
+  card.addEventListener('dragleave', (event) => {
+    if (!card.contains(event.relatedTarget as Node)) card.classList.remove('drop-before', 'drop-after');
+  });
+  card.addEventListener('drop', async (event) => {
+    if (!dragging) return;
+    event.preventDefault();
+    const after = card.classList.contains('drop-after');
+    const moved = dragging.id;
+    clearDropMarks();
+    // The full order as shown right now: favorites shelf, then the rest.
+    const shown = [...document.querySelectorAll<HTMLElement>('#favorites-grid .card, #grid .card')].map((c) => c.dataset.id!);
+    const wasCustom = getSettings().librarySort === 'custom';
+    await api.setSettings({ customOrder: moveInOrder(shown, moved, id, after), librarySort: 'custom' });
+    if (!wasCustom) showStatus('Sorted by Custom now. Drag games around to arrange them.', { progress: 1, autoHide: true });
+  });
 }
 
 // ---------- adding ----------

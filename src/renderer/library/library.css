@@ -665,3 +665,13 @@ kbd {
 .dialog-foot { display: flex; align-items: center; gap: 8px; }
 .setting-description.hint { color: var(--text); border-left: 3px solid var(--accent); padding-left: 10px; margin-top: 8px; }
 .setting-description.hint .link-button { color: var(--accent); opacity: 1; padding: 0; font: inherit; }
+
+/* ---------- v0.5: card size value + drag to reorder ---------- */
+.size-value { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+.card.dragging { opacity: 0.35; }
+.card.drop-before::before, .card.drop-after::after {
+  content: ''; position: absolute; top: 4px; bottom: 4px; width: 4px; border-radius: 2px;
+  background: var(--accent); box-shadow: 0 0 12px var(--accent); pointer-events: none;
+}
+.card.drop-before::before { left: -11px; }
+.card.drop-after::after { right: -11px; }
