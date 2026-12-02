@@ -33,6 +33,108 @@ export async function runSmokeTest(ctx: {
   await shot(win, 'library');
   log('add-game profiles:', await js(`[...document.querySelectorAll('#add-profile option')].map(o => o.textContent).join(' | ')`));
 
+  if (fixture) {
+    // Favorites + sorting: a second game, star it, sort A–Z.
+    ctx.library.add(
+      { id: '105', title: 'Another Game', author: 'flagship-dev', instructions: '', description: '' },
+      { data: fs.readFileSync(fixture), type: 'sb3' },
+      process.env.FLAGSHIP_FIXTURE_THUMB ? fs.readFileSync(process.env.FLAGSHIP_FIXTURE_THUMB) : null,
+    );
+    win.webContents.send('library:changed');
+    await wait(600);
+    await js(`document.querySelector('.card[data-id="104"] .card-fav').click()`);
+    await wait(500);
+    await js(`(() => { const s = document.getElementById('library-sort'); s.value = 'title'; s.dispatchEvent(new Event('change')); })()`);
+    await wait(700);
+    log('favorites shelf:', await js(`[...document.querySelectorAll('#favorites-grid .card-title')].map(t => t.textContent).join(' | ')`),
+      '| all games (A–Z):', await js(`[...document.querySelectorAll('#grid .card-title')].map(t => t.textContent).join(' | ')`));
+    await js(`document.querySelector('.card[data-id="105"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+    await shot(win, 'library-sorted');
+
+    // Drag to reorder: a third game, dragged in front of "Another Game".
+    ctx.library.add(
+      { id: '106', title: 'Zebra Game', author: 'flagship-dev', instructions: '', description: '' },
+      { data: fs.readFileSync(fixture), type: 'sb3' },
+      process.env.FLAGSHIP_FIXTURE_THUMB ? fs.readFileSync(process.env.FLAGSHIP_FIXTURE_THUMB) : null,
+    );
+    win.webContents.send('library:changed');
+    await wait(600);
+    const otherOrder = () => js(`[...document.querySelectorAll('#grid .card-title')].map(t => t.textContent).join(' | ')`);
+    log('other games before drag (A–Z):', await otherOrder());
+    await js(`(() => {
+      const from = document.querySelector('#grid .card[data-id="106"]');
+      const to = document.querySelector('#grid .card[data-id="105"]');
+      const dt = new DataTransfer();
+      from.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      const box = to.getBoundingClientRect();
+      to.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: box.left + 10, clientY: box.top + 50 }));
+      window.__dragDt = dt;
+    })()`);
+    await wait(300);
+    await shot(win, 'library-dragging');
+    await js(`(() => {
+      const to = document.querySelector('#grid .card[data-id="105"]');
+      to.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: window.__dragDt }));
+      document.querySelector('#grid .card[data-id="106"]').dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    })()`);
+    await wait(700);
+    log('after dragging Zebra in front of Another:', await otherOrder(), '| sort now:', await js(`document.getElementById('library-sort').value`),
+      '| saved order:', await js(`window.flagship.getSettings().then(s => s.customOrder.join(','))`));
+    log('favorite also listed under Other games:', await js(`!!document.querySelector('#grid .card[data-id="104"]')`));
+    ctx.library.remove('106');
+    await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1.5'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); })()`);
+    await wait(500);
+    log('percentage box after slider:', await js(`document.getElementById('library-scale-value').value`));
+    const typeScale = async (text: string, key: string) => {
+      await js(`(() => { const b = document.getElementById('library-scale-value'); b.focus(); b.value = ${JSON.stringify(text)}; })()`);
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: key });
+      await wait(500);
+      return js(`[document.getElementById('library-scale-value').value, document.getElementById('library-scale').value, getComputedStyle(document.getElementById('shelves')).getPropertyValue('--library-scale')].join(' / ')`);
+    };
+    log('typed 175 + Enter → box / slider / applied:', await typeScale('175', 'Enter'));
+    await shot(win, 'library-typed-175');
+    log('typed 999 + Enter → capped:', await typeScale('999', 'Enter'));
+    log('typed 12 + Escape → unchanged:', await typeScale('12', 'Escape'));
+    log('saved:', await js(`window.flagship.getSettings().then(s => s.libraryScale)`));
+    await typeScale('150', 'Enter');
+    log('card width at 150%:', await js(`Math.round(document.querySelector('#grid .card').getBoundingClientRect().width)`), '| saved:', await js(`window.flagship.getSettings().then(s => s.libraryScale)`));
+    await shot(win, 'library-cards-150');
+    await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1'; r.dispatchEvent(new Event('change')); })()`);
+
+    // Custom settings while adding: Customize… → turn turbo on → Use these settings.
+    await js(`document.getElementById('add-input').value = 'https://scratch.mit.edu/projects/106'`);
+    await js(`document.getElementById('add-customize').click()`);
+    await wait(600);
+    await shot(win, 'add-customize');
+    await js(`document.getElementById('game-settings-form-turbo').click()`);
+    await wait(300);
+    await js(`document.getElementById('game-settings-confirm').click()`);
+    await wait(400);
+    log('customize button active:', await js(`document.getElementById('add-customize').classList.contains('active')`));
+    log('add dropdown after customizing:', await js(`document.getElementById('add-profile').selectedOptions[0].textContent + ' — ' + document.getElementById('add-profile').title`));
+
+    // App icon follows the theme: switch to Midnight, then Dracula, then back.
+    for (const theme of ['midnight', 'dracula', 'oled']) {
+      await js(`window.flagship.setSettings({ theme: '${theme}' })`);
+      await wait(600);
+    }
+
+    // Interface size: Ctrl + twice → 125%.
+    for (let i = 0; i < 2; i++) {
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '=', modifiers: ['control'] });
+      await wait(250);
+    }
+    await wait(500);
+    log('interface size after Ctrl+ ×2:', win.webContents.getZoomFactor());
+    await shot(win, 'library-125');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: '0', modifiers: ['control'] });
+    await wait(400);
+    log('after Ctrl+0:', win.webContents.getZoomFactor());
+    ctx.library.remove('105');
+    win.webContents.send('library:changed');
+    await wait(400);
+  }
+
   // Settings: gear position must not move when the page gets a scrollbar.
   const gearX = () => js(`document.getElementById('nav-settings').getBoundingClientRect().x`);
   const before = await gearX();
@@ -40,6 +142,24 @@ export async function runSmokeTest(ctx: {
   await wait(800);
   log('gear x before/after opening settings:', before, await gearX());
   await shot(win, 'settings-appearance');
+  await js(`document.getElementById('themed-icon').scrollIntoView({ block: 'center' })`);
+  await wait(400);
+  log('app menu hint shown (no menu entry yet):', await js(`!document.getElementById('themed-icon-menu-hint').hidden`));
+  await shot(win, 'settings-icon');
+  if (process.env.XDG_DATA_HOME) {
+    await js(`window.flagship.setSettings({ theme: 'dracula' })`);
+    await wait(500);
+    await js(`document.getElementById('themed-icon-add-menu').click()`);
+    await wait(800);
+    const desktop = path.join(process.env.XDG_DATA_HOME, 'applications', 'flagship.desktop');
+    log('app menu entry icon:', fs.existsSync(desktop) ? /^Icon=(.*)$/m.exec(fs.readFileSync(desktop, 'utf8'))?.[1] : 'no entry');
+    await js(`window.flagship.setSettings({ theme: 'gruvbox' })`);
+    await wait(800);
+    log('after switching to Gruvbox:', /^Icon=(.*)$/m.exec(fs.readFileSync(desktop, 'utf8'))?.[1], '| hint hidden now:', await js(`document.getElementById('themed-icon-menu-hint').hidden`));
+    await js(`window.flagship.removeFromMenu()`);
+    await js(`window.flagship.setSettings({ theme: 'oled' })`);
+    await wait(400);
+  }
 
   // Profiles: duplicate Enhanced into a custom profile, rename it, turn on turbo.
   await js(`document.getElementById('profiles').scrollIntoView()`);
@@ -95,6 +215,15 @@ export async function runSmokeTest(ctx: {
   await wait(600);
   log('menu after:', await js(`document.getElementById('menu-status').textContent`));
   await shot(win, 'settings-about');
+  log('channel:', await js(`document.getElementById('update-channel').value + ' | ' + document.getElementById('update-channel-hint').textContent`));
+  await js(`document.getElementById('update-channel').scrollIntoView({ block: 'center' })`);
+  await wait(200);
+  await shot(win, 'update-channel');
+  await js(`document.getElementById('uninstall-open').click()`);
+  await wait(400);
+  log('uninstall plan:', await js(`document.getElementById('uninstall-summary').textContent`));
+  await shot(win, 'uninstall-dialog');
+  await js(`document.getElementById('uninstall-cancel').click()`);
 
   // Card hover: move the real mouse over the first card's art.
   await js(`document.getElementById('nav-library').click()`);
@@ -112,7 +241,10 @@ export async function runSmokeTest(ctx: {
   // Player on Enhanced (pause button on): click-to-play screen, then pause/resume.
   ctx.library.setConfig('104', { profile: 'enhanced', overrides: {} });
   const player = ctx.openPlayer('104');
-  const pjs = (code: string) => player.webContents.executeJavaScript(code);
+  const pjs = (code: string) => player.webContents.executeJavaScript(code, true); // true = counts as a user click
+  await wait(350);
+  log('loading screen solid (no gray):', await pjs(`document.getElementById('overlay').classList.contains('solid') + ' bg=' + getComputedStyle(document.getElementById('overlay')).backgroundColor`));
+  await shot(player, 'player-loading');
   for (let i = 0; i < 60 && (await pjs(`window.__flagshipState || ''`)) !== 'ready'; i++) await wait(250);
   await wait(1500); // let the software renderer catch up before the screenshot
   log('loading spinner hidden on click-to-play screen:', await pjs(`getComputedStyle(document.getElementById('loading')).display === 'none'`));
@@ -136,6 +268,24 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('after pause:', await pjs(`window.__flagshipState`), '| vm.isPaused():', await pjs(`window.__flagshipVm.isPaused()`));
   await shot(player, 'player-paused');
+
+  // Fullscreen: the whole window, top bar visible while paused, slides in at the top edge while playing.
+  await pjs(`document.getElementById('fullscreen').click()`);
+  await wait(1200);
+  log('fullscreen:', await pjs(`!!document.fullscreenElement`), '| top bar shown while paused:', await pjs(`document.body.classList.contains('show-controls')`));
+  await shot(player, 'player-fullscreen-paused');
+  await pjs(`document.getElementById('resume').click()`);
+  await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 300 }))`);
+  await wait(1300);
+  log('fullscreen, playing, mouse in the middle → top bar shown:', await pjs(`document.body.classList.contains('show-controls')`));
+  await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 10 }))`);
+  await wait(400);
+  log('mouse at the top edge → top bar shown:', await pjs(`document.body.classList.contains('show-controls')`));
+  await shot(player, 'player-fullscreen-topbar');
+  await pjs(`document.exitFullscreen()`);
+  await wait(800);
+  await pjs(`window.__flagshipVm.setPaused(true)`);
+  await wait(300);
   log('resume button offset from stage center [x, y] px:', await centerOff('#resume'));
   const d1 = await dir();
   await wait(800);
@@ -153,6 +303,9 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('green flag while paused ->', await pjs(`window.__flagshipState`));
   await shot(player, 'player-running');
-  player.close();
+  await pjs(`document.getElementById('quit').click()`);
+  await wait(800);
+  log('Quit button closed the game window:', player.isDestroyed());
+  if (!player.isDestroyed()) player.close();
   await wait(500);
 }

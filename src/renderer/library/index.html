@@ -18,6 +18,9 @@
       <input id="add-input" type="text" autocomplete="off" spellcheck="false"
              placeholder="Paste a Scratch project link or ID…">
       <select id="add-profile" class="add-profile" title="Settings profile for this game"></select>
+      <button id="add-customize" class="add-customize" type="button" title="Customize settings for this game" aria-label="Customize settings for this game">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+      </button>
       <button id="add-button" type="submit">Add game</button>
     </form>
     <button id="nav-settings" class="icon-button" title="Settings" aria-label="Settings">
@@ -41,10 +44,36 @@
     <div class="section-head">
       <h1>Library</h1>
       <span id="count" class="count"></span>
+      <div id="library-tools" class="library-tools" hidden>
+        <label class="size-pick" title="Card size">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="size-small"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>
+          <input id="library-scale" type="range" min="0.5" max="2" step="0.05" aria-label="Card size">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="size-big"><rect x="2" y="2" width="20" height="20" rx="4"/></svg>
+        </label>
+        <label class="size-value" title="Card size: type a percentage (50–200)">
+          <input id="library-scale-value" type="text" inputmode="numeric" maxlength="4" value="100" aria-label="Card size in percent" spellcheck="false" autocomplete="off"><span>%</span>
+        </label>
+        <label class="sort-pick"><span class="dim">Sort</span>
+          <select id="library-sort" aria-label="Sort games"></select>
+        </label>
+      </div>
     </div>
-    <div id="grid" class="grid"></div>
+    <div id="shelves" class="shelves">
+      <section id="favorites-shelf" class="shelf" hidden>
+        <h2 class="shelf-title"><span class="shelf-star">★</span> Favorites <span id="favorites-count" class="count"></span></h2>
+        <div id="favorites-grid" class="grid"></div>
+      </section>
+      <section id="other-shelf" class="shelf">
+        <h2 id="all-title" class="shelf-title" hidden>Other games <span id="other-count" class="count"></span></h2>
+        <div id="grid" class="grid"></div>
+      </section>
+    </div>
     <div id="empty" class="empty" hidden>
-      <div class="empty-flag" aria-hidden="true"></div>
+      <svg class="empty-flag" viewBox="0 0 64 72" aria-hidden="true">
+        <ellipse class="empty-flag-base" cx="17" cy="66" rx="9" ry="3.5"/>
+        <rect class="empty-flag-pole" x="14" y="6" width="6" height="60" rx="3"/>
+        <path class="empty-flag-cloth" d="M20 9 L56 23.5 Q58 24.5 56 25.5 L20 40 Z"/>
+      </svg>
       <h2>Your library is empty</h2>
       <p>Paste a link like <code>scratch.mit.edu/projects/104</code> up top to add your first game.</p>
     </div>
@@ -79,6 +108,30 @@
         <div class="setting-control">
           <input id="accent-picker" type="color" value="#2ee6c8" aria-label="Accent color">
           <input id="accent-toggle" class="toggle" type="checkbox" role="switch">
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-text">
+          <div class="setting-label"><label for="themed-icon">Match app icon to theme</label></div>
+          <p class="setting-description">Colors the flag in Flagship's icon with your theme's accent.</p>
+          <p id="themed-icon-menu-hint" class="setting-description hint" hidden>
+            On Linux, the taskbar uses Flagship's app menu shortcut for its icon, and you haven't added one yet.
+            <button id="themed-icon-add-menu" class="link-button" type="button">Add Flagship to the app menu</button> so the taskbar icon matches too.
+          </p>
+        </div>
+        <div class="setting-control">
+          <input id="themed-icon" class="toggle" type="checkbox" role="switch">
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-text">
+          <div class="setting-label"><label for="ui-scale">Interface size</label></div>
+          <p class="setting-description">Makes Flagship's text and buttons bigger or smaller. Shortcuts: <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>Ctrl</kbd> <kbd>−</kbd>, and <kbd>Ctrl</kbd> <kbd>0</kbd> to reset. Games aren't affected.</p>
+        </div>
+        <div class="setting-control">
+          <select id="ui-scale"></select>
         </div>
       </div>
 
@@ -159,6 +212,46 @@
           <button id="update-apply" class="primary-button" type="button" hidden>Update &amp; restart</button>
         </div>
       </div>
+      <div id="auto-download-row" class="setting-row">
+        <div class="setting-text">
+          <div class="setting-label"><label for="update-auto-download">Download updates automatically</label></div>
+          <p class="setting-description">Off: Flagship tells you when an update is out and waits for you to click Update. On: it downloads in the background and installs when you close Flagship (handy for big picture).</p>
+        </div>
+        <div class="setting-control">
+          <input id="update-auto-download" class="toggle" type="checkbox" role="switch">
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-text">
+          <div class="setting-label"><label for="update-channel">Update channel</label></div>
+          <p id="update-channel-hint" class="setting-description"></p>
+        </div>
+        <div class="setting-control">
+          <select id="update-channel">
+            <option value="stable">Stable</option>
+            <option value="beta">Beta</option>
+            <option value="other" hidden disabled>Other branch</option>
+          </select>
+        </div>
+      </div>
+      <div id="downgrade-row" class="setting-row" hidden>
+        <div class="setting-text">
+          <div class="setting-label">Back to stable</div>
+          <p id="downgrade-hint" class="setting-description">Beta acting up? Go back to the last stable release now. Your library and settings are backed up first.</p>
+        </div>
+        <div class="setting-control">
+          <button id="downgrade" class="secondary-button" type="button">Back to stable now…</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-text">
+          <div class="setting-label">Uninstall</div>
+          <p class="setting-description">Remove Flagship from this computer. You choose whether to keep your library and notes.</p>
+        </div>
+        <div class="setting-control">
+          <button id="uninstall-open" class="secondary-button danger-text" type="button">Uninstall Flagship…</button>
+        </div>
+      </div>
       <p class="intro">
         <strong>Flagship</strong> <span id="app-version"></span> (beta) · MIT licensed · <a href="https://github.com/Techrul/flagship" target="_blank">GitHub</a><br>
         Games run on the <a href="https://turbowarp.org/" target="_blank">TurboWarp</a> player and are downloaded with sb-downloader.
@@ -167,11 +260,40 @@
     </section>
   </main>
 
+  <!-- ============ Uninstall ============ -->
+  <dialog id="uninstall-dialog" class="dialog dialog-small">
+    <header class="dialog-head">
+      <div>
+        <p class="dialog-kicker">Uninstall</p>
+        <h2>Remove Flagship?</h2>
+      </div>
+      <button id="uninstall-close" class="icon-button" type="button" aria-label="Close">✕</button>
+    </header>
+    <div class="dialog-body">
+      <p id="uninstall-summary"></p>
+      <div id="uninstall-manual-row" class="uninstall-manual" hidden>
+        <code id="uninstall-manual"></code>
+        <button id="uninstall-copy" class="secondary-button" type="button">Copy</button>
+      </div>
+      <label class="uninstall-data">
+        <input id="uninstall-delete-data" type="checkbox">
+        <span><span id="uninstall-data-label">Also delete my library, notes, saves and settings</span><br>
+          <span class="dim"><span id="uninstall-data-path"></span> · <button id="uninstall-show-data" class="link-button" type="button">open folder</button></span>
+        </span>
+      </label>
+      <p id="uninstall-error" class="status error" hidden></p>
+    </div>
+    <footer class="dialog-foot uninstall-foot">
+      <button id="uninstall-cancel" class="secondary-button" type="button">Cancel</button>
+      <button id="uninstall-confirm" class="primary-button danger-button" type="button">Uninstall</button>
+    </footer>
+  </dialog>
+
   <!-- ============ Per-game settings ============ -->
   <dialog id="game-settings" class="dialog">
     <header class="dialog-head">
       <div>
-        <p class="dialog-kicker">Game settings</p>
+        <p id="game-settings-kicker" class="dialog-kicker">Game settings</p>
         <h2 id="game-settings-title"></h2>
       </div>
       <button id="game-settings-close" class="icon-button" type="button" aria-label="Close">✕</button>
@@ -185,21 +307,27 @@
         <div class="setting-control"><select id="game-profile"></select></div>
       </div>
       <p id="game-settings-summary" class="intro"></p>
-      <p class="intro dim">Most changes apply right away, even if the game is open. Stage size, compiler, warp timer, controller, mouse lock, cloud saves and skip-click-to-play apply the next time you launch it.</p>
+      <p id="game-settings-live-note" class="intro dim">Most changes apply right away, even if the game is open. Stage size, compiler, warp timer, controller, mouse lock, cloud saves and skip-click-to-play apply the next time you launch it.</p>
       <div id="game-settings-form"></div>
     </div>
     <footer class="dialog-foot">
       <button id="game-settings-reset" class="secondary-button" type="button">Clear this game's changes</button>
+      <span class="foot-spacer"></span>
+      <button id="game-settings-cancel" class="secondary-button" type="button" hidden>Cancel</button>
+      <button id="game-settings-confirm" class="primary-button" type="button" hidden>Use these settings</button>
     </footer>
   </dialog>
 
   <template id="card-template">
-    <article class="card">
+    <article class="card" draggable="true">
       <button class="card-art" title="Play">
         <img alt="" draggable="false">
         <span class="card-scrim"></span>
         <span class="card-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L8.5 4.74a1 1 0 0 0-1.5.86z" /></svg></span>
         <span class="card-badge" hidden>Custom settings</span>
+      </button>
+      <button class="card-fav" type="button" aria-pressed="false" title="Add to favorites">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>
       </button>
       <div class="card-body">
         <div class="card-text">
@@ -209,6 +337,7 @@
         <button class="card-menu" title="More">⋯</button>
       </div>
       <div class="card-dropdown" hidden>
+        <button data-action="favorite">Add to favorites</button>
         <button data-action="settings">Game settings</button>
         <button data-action="scratch">View on Scratch</button>
         <button data-action="redownload">Re-download</button>

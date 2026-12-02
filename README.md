@@ -1,84 +1,98 @@
 # 🚩 Flagship
 
-A game launcher for Scratch games. Paste a project link, and Flagship downloads it, keeps a local copy, and plays it with [TurboWarp](https://turbowarp.org/)'s fast player — no browser tab needed.
+A game launcher for Scratch games. Paste a project link, and Flagship downloads it, keeps a local copy,
+and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser tab needed.
+
+> **Status:** early beta (v0.5). Expect things to break.
 
 > [!WARNING]
 > ## 🤖 This project is vibe-coded
 > **Almost all of Flagship's code, tests, build setup and docs were written by an AI** ([Claude](https://claude.ai)).
-> Techrul (the human here) decides what to build, tests it, reports bugs and makes the calls — but **does not write or review the code line by line.**
+> I (Techrul the human being) decide what to build, tests it, reports bugs and makes the calls, but **I do not write or review the code line by line.**
 >
-> What that means for you:
-> - It works (and has automated tests), but it hasn't had the careful human review a normal project gets. **There will be bugs**, and possibly mistakes a human programmer would have caught.
-> - Don't use it for anything important. It's a fun launcher for Scratch games, provided as-is under the [MIT license](LICENSE) with no warranty.
-> - Found a problem? [Open an issue](https://github.com/Techrul/flagship/issues). Code contributions from actual humans are very welcome.
+> - It works and has automated tests, but it hasn't had the careful human review a normal project gets. **There will be bugs.**
+> - Don't use it for anything important. It's provided as-is under the [MIT license](LICENSE), with no warranty.
+> - Found a problem? [Open an issue](https://github.com/Techrul/flagship/issues). Code from actual humans is very welcome.
 >
-> Because of this, Flagship is **not** on Flathub, which [requires disclosure of AI-generated code and lets reviewers reject it](https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy).
+> This is also why Flagship won't be on Flathub, which [lets reviewers reject AI-generated code](https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy).
 
-> **Status:** early beta (v0.4). Expect things to break.
+## Features
 
-If you'd like to get the newest builds earlier you can check out the [beta branch](https://github.com/Techrul/flagship/tree/beta). There can and will be bugs and issues so be aware.
+- **Add games** by pasting a Scratch or TurboWarp link, or just the project ID
+- **Games are saved locally**, so they keep working even if they get unshared
+- **Library** with thumbnails, playtime tracking, a **favorites** shelf, sorting (recently added/played, A–Z, most played, or drag them into your own order) and a card size slider
+- **Cloud-variable saves** are kept on your computer, per game
+- **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off
+- **Setting profiles**: every TurboWarp option (FPS, interpolation, turbo, clone limits, stage size, controller support, mouse lock…) explained in plain English
+  - **Enhanced** (default): smoother and faster than vanilla, and **almost** never breaks a game
+  - **Vanilla**: exactly like Scratch
+  - Make your own, pick any as the default, and tweak settings per game, even before it downloads (the sliders button next to Add game)
+- **Adjustable interface size** (Settings → Appearance, or <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd>)
+- **11 built-in themes** (true-black OLED (I hate cringe gray dark mode) by default), a custom accent color, [custom themes](#custom-themes), and an app icon that matches your theme
+- **Updates itself**, with an optional [beta channel](#beta-channel)
+- Runs on **Windows, macOS¹ and Linux**, on both x64 and ARM²
+
+<sub>¹ I don't own a Mac so I have not personally tested on Mac.<br>
+² I don't own an ARM PC either so I haven't personally tested it on ARM.</sub>
 
 ## Install
 
-### With a package manager (recommended — no "unknown app" warnings)
+Grab the file for your system from the [latest release](https://github.com/Techrul/flagship/releases/latest),
+or use a package manager (no "unknown app" warnings, since it downloads and checks the file instead of your browser).
 
-| System | Command |
+> [!TIP]
+> **Which file?** `x64` / `x86_64` / `amd64` are all the same thing: **almost every PC**.
+> Only pick `arm64` / `aarch64` for ARM devices like a Raspberry Pi or a Snapdragon laptop.
+
+Every release has a `SHA256SUMS.txt` if you want to check your download integrity.
+Package managers (Scoop, Homebrew, winget, AUR) go live with the first stable v0.5 release.
+
+### Windows
+
+| Way | How |
 |---|---|
-| **Windows** (winget) | `winget install Techrul.Flagship` |
-| **Windows** (Scoop) | `scoop bucket add flagship https://github.com/Techrul/flagship` then `scoop install flagship/flagship` |
-| **macOS** (Homebrew) ⚠️ untested | `brew tap techrul/flagship https://github.com/Techrul/flagship` then `brew install --cask techrul/flagship/flagship` |
-| **Arch / CachyOS / Manjaro / EndeavourOS** | See [Arch Linux](#arch-linux) below. (The AUR package is ready but waiting: [AUR registration is paused](https://archlinux.org/news/).) |
+| **Installer** | Download `…-win-x64.exe` and run it. Updates itself. |
+| **Portable** | Download `…-win-x64.zip`, unzip anywhere, run `Flagship.exe`. |
+| **Scoop** | `scoop bucket add flagship https://github.com/Techrul/flagship` then `scoop install flagship/flagship` |
+| **winget** | `soon maybe?` |
 
-> **Coming soon:** these go live with the first stable release (betas aren't published to package managers).
-> winget also waits for Microsoft to approve the first submission.
+**"Windows protected your PC"?** Flagship isn't signed with a paid certificate cause I don't got money like that. Click **More info → Run anyway**.
 
-Package managers update Flagship for you (`winget upgrade`, `scoop update`, `brew upgrade`).
+### Linux
 
-Why no warnings? Windows and macOS only warn about apps that were *downloaded by a browser*. Package managers download
-and verify the file themselves (checking its checksum), so the warning doesn't apply. The Homebrew tap is Techrul's own
-(not Homebrew's official list), so it can clear macOS's "downloaded" flag after installing — you're trusting this repo when you use it.
-
-### Or download it
-
-Grab the file for your system from the [latest release](https://github.com/Techrul/flagship/releases):
-
-| System | File | Notes |
+| Distro | Download | How |
 |---|---|---|
-| **Windows** | `Flagship-…-win-x64.exe` (or `win-arm64` for ARM laptops) | Installer. Or the `.zip` for a portable copy. |
-| **macOS** (Intel & Apple Silicon) ⚠️ untested | `Flagship-…-mac-universal.dmg` | See the Mac notes below. |
-| **Any Linux** | `Flagship-…-linux-….AppImage` | Make it executable, double-click. Works on Steam Deck too. |
-| **Debian / Ubuntu / Mint / Pop!_OS** | `Flagship-…-linux-amd64.deb` (or `arm64`) | `sudo apt install ./Flagship-….deb` |
-| **Fedora / openSUSE** | `Flagship-…-linux-x86_64.rpm` (or `aarch64`) | `sudo dnf install ./Flagship-….rpm` |
-| **Arch / CachyOS / Manjaro** | `Flagship-…-linux-x64.pacman` (or `aarch64` for ARM) | See [Arch Linux](#arch-linux) below. |
-| **Other Linux** | `Flagship-…-linux-….tar.gz` | Unpack anywhere and run `flagship`. |
+| **Any** (incl. Steam Deck) | `…-linux-x86_64.AppImage` | Make it executable, then double-click. **Recommended:** updates itself without a password. |
+| **Debian / Ubuntu / Mint** | `…-linux-amd64.deb` | `sudo apt install ./Flagship-*.deb` |
+| **Fedora / openSUSE** | `…-linux-x86_64.rpm` | `sudo dnf install ./Flagship-*.rpm` |
+| **Arch / CachyOS / Manjaro** | `…-linux-x64.pacman` | See [Arch](#arch) below |
+| **Anything else** | `…-linux-x64.tar.gz` | Unpack anywhere and run `flagship` |
 
-Downloaded copies check GitHub for new versions on launch and show a banner when one is out.
-Every release has a `SHA256SUMS.txt` if you want to verify your download.
+**AppImage doesn't open?**
+1. Make it executable: right-click → **Properties → Permissions → Is executable**, or `chmod +x Flagship-*.AppImage`.
+2. On Arch-based distros, install FUSE 2: `sudo pacman -S fuse2`.
+3. "Could not be run by the operating system" means you probably grabbed the wrong architecture. Get the `x86_64` one (or `arm64` on ARM).
+4. Still nothing? Run it from a terminal and [open an issue](https://github.com/Techrul/flagship/issues) with what it prints.
 
-**Windows:** Flagship isn't signed with a paid certificate, so SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
+#### Arch
 
-**macOS:** same reason — macOS blocks it the first time. Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. After that it opens normally.
-
-> [!CAUTION]
-> **The Mac version is untested.** I don't actually have a Mac, so no one has actually installed or played Flagship on one yet.
-> It's built automatically on GitHub's Mac machines and the automated tests pass there, but that's all.
-> The Homebrew tap's trick for skipping the "unidentified developer" block is untested too.
-> If you try it on a Mac, please [open an issue](https://github.com/Techrul/flagship/issues) saying whether it worked, even if it did.
-
-### Arch Linux
-
-Works on Arch and anything based on it (CachyOS, EndeavourOS, Manjaro, Garuda…). Until the AUR package is up, pick one:
-
-**Option 1 — prebuilt package (quickest).** Downloads the newest `.pacman` from GitHub and installs it:
+Works on Arch and anything based on it (CachyOS, EndeavourOS, Manjaro, Garuda…). The quickest way downloads the
+newest `.pacman` and installs it (works in bash, zsh and fish):
 
 ```sh
 curl -LO "$(curl -s https://api.github.com/repos/Techrul/flagship/releases/latest | grep -o 'https://[^"]*linux-x64\.pacman')"
 sudo pacman -U ./Flagship-*-linux-x64.pacman
 ```
 
-On an ARM device, change both `linux-x64` to `linux-aarch64`. (These commands work in bash, zsh and fish.)
+On ARM, change both `linux-x64` to `linux-aarch64`. Flagship updates itself after this (it asks for your password to install).
+Or use the AppImage, which updates without a password.
 
-**Option 2 — build the package yourself with `makepkg`.** Uses the same PKGBUILD that will go to the AUR, so you can read exactly what it does first:
+The AUR package (`flagship-bin`) is ready and goes up once [AUR registration](https://archlinux.org/news/) reopens.
+
+<details>
+<summary>Build the package yourself with <code>makepkg</code></summary>
+
+Uses the same PKGBUILD that will go to the AUR, so you can read it first:
 
 ```sh
 git clone https://github.com/Techrul/flagship
@@ -87,41 +101,73 @@ less PKGBUILD        # optional: have a look
 makepkg -si
 ```
 
-**Updating:** Flagship shows a banner when a new version is out. For option 1, run the same two commands again
-(delete the old `.pacman` file first so the `*` only matches the new one). For option 2, run `git pull` in the
-`flagship` folder, then `makepkg -si` again in `packaging/aur`.
+To update: `git pull`, then `makepkg -si` again in `packaging/aur`. To remove: `sudo pacman -R flagship-bin`.
 
-**Uninstalling:** `sudo pacman -R flagship` (option 1) or `sudo pacman -R flagship-bin` (option 2).
-Your library, settings and saves stay in `~/.config/Flagship`; delete that folder too if you want them gone.
+</details>
 
-**Later, from the AUR:** `yay -S flagship-bin` (or `paru -S flagship-bin`) once AUR registration reopens.
-pacman will offer to replace whichever option you used (answer yes).
+### macOS
 
-## Features
+> [!CAUTION]
+> **The Mac version is untested.** Nobody has installed or played Flagship on a Mac yet (You could be the first!).
+> It's built on GitHub's Mac machines and the automated tests pass there, but that's all.
+> If you try it, please [open an issue](https://github.com/Techrul/flagship/issues) saying whether it worked, even if it did.
 
-- Add games by pasting a Scratch or TurboWarp link, or just the project ID
-- Games are cached locally, so they keep working even if they get unshared
-- Library grid with thumbnails and playtime tracking
-- Cloud-variable saves are kept on your computer, per game
-- **Setting profiles**: every TurboWarp option (FPS, interpolation, turbo, compiler, clone limits, stage size, controller support, mouse lock…) explained in plain English, saved as named profiles
-  - **Enhanced** (default): interpolation, HQ pen, warp timer, infinite clones, no fencing, no misc limits, pause button — better than vanilla and almost never breaks a game
-  - **Vanilla**: exactly like Scratch
-  - Make as many of your own as you want, and pick any of them as the default
-- Pick a profile when adding a game, change it later, and tweak individual settings per game
-- **11 built-in themes** (true-black OLED by default), a custom accent color, and **custom themes** — drop a CSS file in the themes folder
-- **Pause button**: freezes scripts, timers and sound, then resumes exactly where you left off
-- Runs on **Windows, macOS and Linux**, on both x64 and ARM
+| Way | How |
+|---|---|
+| **Download** | `…-mac-universal.dmg` (Intel and Apple Silicon) |
+| **Homebrew** | `brew tap techrul/flagship https://github.com/Techrul/flagship` then `brew install --cask techrul/flagship/flagship` |
+
+**macOS won't open it?** Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+The Homebrew tap is this repo, not Homebrew's official list, so you're trusting this repo when you use it.
+
+## Updates
+
+Flagship checks for updates when it starts (and every few hours while open) and shows a banner when one is out.
+**Nothing downloads until you click Update**, unless you turn on **Download updates automatically** in
+Settings → Updates & about (handy for big picture).
+
+| How you installed it | Updating |
+|---|---|
+| **AppImage**, **Windows installer** | Click **Update**. It installs when you close Flagship, or click **Restart now**. |
+| **.deb / .rpm / .pacman** | Click **Update**, then **Install** (asks for your password). |
+| **winget / Scoop / Homebrew** | `winget upgrade`, `scoop update flagship` or `brew upgrade` |
+| **macOS .dmg, .zip, .tar.gz, makepkg** | The banner links to the download. (Mac self-updating needs a paid Apple certificate.) |
+| **git clone** | Click **Update now**: it pulls, rebuilds and restarts. |
+
+> [!NOTE]
+> Self-updating starts with **v0.5.0**. On v0.4.x, download v0.5.0 by hand once.
+
+### Beta channel
+
+Want changes before they're released? **Settings → Updates & about → Update channel → Beta.**
+
+- Every push to the `beta` branch is built automatically (~15 minutes) and published as a pre-release like `v0.5.1-beta.42`. Betas can be buggy.
+- Switching back to **Stable** keeps your beta until the next stable release is out.
+- Beta broken? **Back to stable now** goes straight back to the last stable release. Your library and settings are backed up first (to `backups/` in Flagship's data folder).
+- Running from a git clone? Stable = the `main` branch, Beta = `beta`. Switching changes branch and restarts.
+
+## Uninstalling
+
+**Settings → Updates & about → Uninstall Flagship…** removes it the right way for how you installed it.
+It deletes the AppImage, runs the Windows uninstaller, or removes the .deb/.rpm/.pacman package (asks for your password).
+For winget, Scoop, Homebrew and portable copies, it shows you the command or folder to remove.
+From a terminal instead: `sudo pacman -R flagship`, `sudo apt remove flagship` or `sudo dnf remove flagship`.
+
+Your library, notes and settings are kept unless you tick the box. They live in:
+`%APPDATA%\Flagship` (Windows), `~/Library/Application Support/Flagship` (Mac), `~/.config/Flagship` (Linux).
 
 ## Custom themes
 
-Settings → Appearance → **Open folder**. Copy `example.css`, rename it, change the colors, then hit **Reload**. The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any color you don't set falls back to the OLED theme.
+**Settings → Appearance → Open folder.** Copy `example.css`, rename it, change the colors, then hit **Reload**.
+The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any color you don't set falls back to the OLED theme.
 
-## Roadmap
+## Roadmap (Subject to change based on vibes)
 
 | Version | Focus |
 |---|---|
-| v0.1 – v0.3 | ✅ Library, downloader, player, settings, profiles, themes, pause button, git updater |
+| v0.1 – v0.3 | ✅ Library, downloader, player, settings, profiles, themes, pause button |
 | v0.4 | ✅ Builds for every platform, GitHub releases, package managers |
+| v0.5 | ✅ Self-updating, beta channel, uninstall button |
 | Next | Per-game notes & save-code vault, collections |
 | Then | Search Scratch, curated recommendations, studio import |
 | Then | Big picture mode, controller navigation, verified controller presets |
@@ -138,39 +184,46 @@ npm install
 npm start
 ```
 
-To open it like a normal app, go to **Settings → Updates & about → Add to app menu** (Linux and Windows). It launches your clone.
-
-A clone updates itself: when there's a new commit, a banner shows up with an **Update now** button
-(or go to Settings → Updates & about). You can also update by hand with `git pull` then `npm start`.
-
-`npm test` runs the tests, `npm run build` makes a production build, `npm run dist` builds installers for your OS into `release/`.
+- **Settings → Updates & about → Add to app menu** (Linux and Windows) lets you open your clone like a normal app.
+- The clone updates itself from the branch it's on (or `git pull` then `npm start`).
+- `npm test` runs the tests, `npm run build` makes a production build, `npm run dist` builds installers into `release/`.
 
 ## Maintainer notes
 
 <details>
-<summary>How releases and package managers work</summary>
+<summary>Releasing</summary>
 
-**Branches:** work lands on `beta`; tested work gets merged into `main`. Every push to either builds and tests all platforms (Actions tab).
+Work lands on `beta`. Tested work gets merged into `main`. Every push to either builds and tests all platforms (Actions tab).
 
-**Releasing:**
-1. Bump `version` in `package.json` (on `beta`, then merge into `main`).
-2. On GitHub: **Releases → Draft a new release**. Tag = `v` + that exact version (e.g. `v0.5.0`), target = `main` (or `beta` for a beta). Write the notes.
-3. Pick the label:
-   - **Pre-release** (use a version like `0.5.0-beta.1`) → only people already on a beta are offered it; package managers skip it.
-   - **None** → a normal release, and package managers are updated automatically.
-4. Hit **Publish release**. GitHub builds every platform (~15 min) and attaches all the files + `SHA256SUMS.txt` to it.
-   If the tag and `package.json` don't match, the build stops with an error: delete the release *and* its tag, fix it, and publish again.
+**Beta builds are automatic.** Every push to `beta` publishes a pre-release `v<next version>-beta.<run number>`.
+The next version is `package.json`'s, or one patch higher if that's already out as stable. Only the newest 3 are kept,
+and older ones (with their tags) are deleted, including any `-beta.N` pre-release made by hand.
 
-**What updates automatically on a normal (non-pre-release) release:**
+**Stable release:**
+1. Set `version` in `package.json` on `beta`, then merge `beta` into `main`.
+2. **Releases → Draft a new release.** Tag = `v` + that exact version (e.g. `v0.5.0`), target = `main`, **Pre-release unticked**.
+3. Publish. CI builds every platform (~15 min) and attaches the files, `SHA256SUMS.txt`, and the `latest*.yml` / `.blockmap`
+   files that self-updating copies need (don't delete those).
+
+If the tag and `package.json` don't match, the build stops with an error: delete the release *and* its tag, fix it, and publish again.
+
+</details>
+
+<details>
+<summary>Package managers</summary>
+
+On a stable release, CI updates these:
 
 | Package manager | How | Setup needed |
 |---|---|---|
-| Scoop | CI commits `bucket/flagship.json` to `main` | none |
-| Homebrew | CI commits `Casks/flagship.rb` to `main` | none |
-| winget | CI opens a pull request to `microsoft/winget-pkgs` | Add a `WINGET_TOKEN` repo secret: a GitHub classic token with the `public_repo` scope |
-| AUR | CI pushes `packaging/aur/PKGBUILD` to `flagship-bin` | ⏸️ AUR registration is paused (malware cleanup). When it reopens: make an [AUR account](https://aur.archlinux.org/register), add an SSH key to it, then add `AUR_SSH_PRIVATE_KEY` (the private key) and `AUR_EMAIL` repo secrets. The first upload has to be done by hand (below) unless a new stable release goes out after the secrets are added |
+| Scoop | Commits `bucket/flagship.json` to `main` | none |
+| Homebrew | Commits `Casks/flagship.rb` to `main` | none |
+| winget | Opens a PR to `microsoft/winget-pkgs` | `WINGET_TOKEN` repo secret (classic token, `public_repo` scope) |
+| AUR | Pushes `packaging/aur/PKGBUILD` to `flagship-bin` | ⏸️ AUR registration is paused. When it reopens: make an [AUR account](https://aur.archlinux.org/register), add an SSH key, then add `AUR_SSH_PRIVATE_KEY` and `AUR_EMAIL` repo secrets |
 
-Without the secrets, those two steps are skipped with a note in the run log; everything else still works.
+Without the secrets, those steps are skipped with a note in the run log.
+
+All package files are generated by `scripts/render-packages.mjs` from the release's checksums. Edit that, not the generated files.
 
 First AUR upload by hand (after a stable release, so `packaging/aur/PKGBUILD` exists on `main`):
 
@@ -182,7 +235,6 @@ makepkg -si                          # build + install it as a test
 makepkg --printsrcinfo > .SRCINFO
 git add PKGBUILD .SRCINFO && git commit -m "Initial upload" && git push
 ```
-All package files are generated by `scripts/render-packages.mjs` from the release's checksums. Edit that, not the generated files.
 
 </details>
 

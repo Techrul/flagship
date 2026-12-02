@@ -1,5 +1,6 @@
 // Applies the current theme + accent to whichever window loads this (library or player).
 import type { AppSettings } from '../../shared/settings';
+import { api } from './api';
 
 /** Picks black or white text for a given background so accent buttons stay readable. */
 export function readableTextOn(hex: string): string {
@@ -27,6 +28,7 @@ export function applyTheme(settings: Pick<AppSettings, 'theme' | 'accent'>, cach
       link.rel = 'stylesheet';
       document.head.appendChild(link);
     }
+    link.onload = reportAccent; // a custom theme's accent only exists once its CSS has loaded
     link.href = `flagship-media://theme/${encodeURIComponent(custom)}${cacheBust ? `?v=${cacheBust}` : ''}`;
   } else {
     link?.remove();
@@ -39,4 +41,17 @@ export function applyTheme(settings: Pick<AppSettings, 'theme' | 'accent'>, cach
     root.style.removeProperty('--accent');
     root.style.removeProperty('--accent-text');
   }
+  requestAnimationFrame(reportAccent);
+}
+
+/** Tells the main process the accent colour, so the app icon's flag can match it. */
+function reportAccent(): void {
+  // Let the browser resolve whatever the theme wrote (#hex, a name, hsl…) into rgb().
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--accent)';
+  probe.style.display = 'none';
+  document.body.append(probe);
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  api.reportAccent(color);
 }

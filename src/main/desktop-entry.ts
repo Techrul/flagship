@@ -1,6 +1,7 @@
 // Adds Flagship to the system app menu, launching this exact install (so the git-based updater keeps working).
 // Linux: ~/.local/share/applications/flagship.desktop   Windows: Start Menu shortcut.
 import { shell } from 'electron';
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -22,11 +23,46 @@ export interface LaunchSpec {
   iconIco: string;
 }
 
+/**
+ * KDE keeps app info (names, icons) in a cache and doesn't always notice an edited .desktop file, so its
+ * taskbar keeps the old icon. kbuildsycoca rebuilds that cache. Not KDE (or not installed)? Nothing happens.
+ */
+export function refreshDesktopDatabase(): void {
+  const tryRun = (commands: string[]) => {
+    if (!commands.length) return;
+    const child = spawn(commands[0], [], { stdio: 'ignore', detached: true });
+    child.on('error', () => tryRun(commands.slice(1))); // ENOENT: try the next one
+    child.unref();
+  };
+  tryRun(['kbuildsycoca6', 'kbuildsycoca5']);
+}
+
 export class DesktopEntry {
+  private readonly baseIconPng: string | null;
+
   constructor(
     private readonly launch: LaunchSpec | null,
     private readonly unsupportedReason = 'Your installer already added Flagship to your app menu.',
-  ) {}
+  ) {
+    this.baseIconPng = launch?.iconPng ?? null;
+  }
+
+  /**
+   * Linux: points the menu entry at a different icon file (the theme-coloured one), or back to the normal
+   * icon with null. KDE's taskbar uses this icon rather than the one the window sets, especially on Wayland.
+   * Rewrites the .desktop file only if it's installed and actually changes.
+   */
+  useIcon(png: string | null): void {
+    if (!this.launch || !this.baseIconPng || process.platform !== 'linux') return;
+    const next = png ?? this.baseIconPng;
+    if (next === this.launch.iconPng) return;
+    this.launch.iconPng = next;
+    const location = this.location();
+    if (location && fs.existsSync(location)) {
+      fs.writeFileSync(location, this.linuxEntry(), { mode: 0o755 });
+      refreshDesktopDatabase();
+    }
+  }
 
   /** A git clone: run Electron on the Flagship folder. */
   static forClone(appPath: string, electronPath: string): DesktopEntry {
@@ -93,6 +129,7 @@ export class DesktopEntry {
     fs.mkdirSync(path.dirname(location), { recursive: true });
     if (process.platform === 'linux') {
       fs.writeFileSync(location, this.linuxEntry(), { mode: 0o755 });
+      refreshDesktopDatabase();
     } else {
       const ok = shell.writeShortcutLink(location, 'replace', {
         target: this.launch.exec,

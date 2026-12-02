@@ -1,7 +1,8 @@
 import { api, Game } from '../shared/api';
 import { resolveProfile } from '../../shared/settings';
+import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared/library-sort';
 import {
-  checkForUpdates, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
+  GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
 } from './settings-view';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,7 +65,7 @@ function formatPlaytime(seconds: number): string {
 
 // ---------- grid ----------
 function closeAllMenus() {
-  grid.querySelectorAll<HTMLElement>('.card-dropdown').forEach((m) => { m.hidden = true; });
+  document.querySelectorAll<HTMLElement>('.card-dropdown').forEach((m) => { m.hidden = true; });
 }
 document.addEventListener('click', closeAllMenus);
 
@@ -101,6 +102,15 @@ function renderCard(game: Game): HTMLElement {
   badge.title = `Profile: ${resolveProfile(settings, game.profile).name}${customCount ? `, ${customCount} setting${customCount === 1 ? '' : 's'} changed for this game` : ''}`;
 
   card.querySelector('.card-art')!.addEventListener('click', () => api.playGame(game.id));
+  enableDrag(card, game.id);
+
+  const fav = card.querySelector<HTMLButtonElement>('.card-fav')!;
+  const favLabel = game.favorite ? 'Remove from favorites' : 'Add to favorites';
+  fav.setAttribute('aria-pressed', String(game.favorite));
+  fav.title = favLabel;
+  fav.setAttribute('aria-label', favLabel);
+  fav.addEventListener('click', () => api.setFavorite(game.id, !game.favorite)); // library:changed re-renders
+  card.querySelector<HTMLElement>('[data-action="favorite"]')!.textContent = favLabel;
 
   const menu = card.querySelector<HTMLElement>('.card-dropdown')!;
   card.querySelector('.card-menu')!.addEventListener('click', (event) => {
@@ -112,6 +122,7 @@ function renderCard(game: Game): HTMLElement {
 
   menu.addEventListener('click', async (event) => {
     const action = (event.target as HTMLElement).dataset.action;
+    if (action === 'favorite') api.setFavorite(game.id, !game.favorite);
     if (action === 'settings') openGameSettings(game);
     if (action === 'scratch') api.openOnScratch(game.id);
     if (action === 'redownload') await addGame(game.id, game.profile);
@@ -127,24 +138,168 @@ function renderCard(game: Game): HTMLElement {
   return card;
 }
 
+// ---------- sorting ----------
+const sortSelect = $<HTMLSelectElement>('library-sort');
+sortSelect.replaceChildren(...LIBRARY_SORTS.map((s) => new Option(s.label, s.id)));
+sortSelect.addEventListener('change', () => api.setSettings({ librarySort: sortSelect.value as LibrarySort }));
+
+// Card size: moves live while dragging, saved when let go.
+const scaleSlider = $<HTMLInputElement>('library-scale');
+const shelves = $<HTMLElement>('shelves');
+const scaleText = $<HTMLInputElement>('library-scale-value');
+const setCardScale = (value: number) => {
+  shelves.style.setProperty('--library-scale', String(value));
+  if (document.activeElement !== scaleText) scaleText.value = String(Math.round(value * 100));
+};
+
+// The percentage is also a little text box: type a number, Enter (or click away) applies, Escape cancels.
+const applyTypedScale = () => {
+  const typed = parseFloat(scaleText.value.replace(',', '.'));
+  const current = getSettings().libraryScale;
+  const value = Number.isFinite(typed) ? Math.min(200, Math.max(50, Math.round(typed))) / 100 : current;
+  scaleText.value = String(Math.round(value * 100));
+  scaleSlider.value = String(value);
+  setCardScale(value);
+  if (value !== current) api.setSettings({ libraryScale: value });
+};
+scaleText.addEventListener('focus', () => scaleText.select());
+scaleText.addEventListener('input', () => { scaleText.value = scaleText.value.replace(/[^\d.,]/g, ''); });
+scaleText.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') scaleText.blur(); // blur applies
+  if (event.key === 'Escape') {
+    scaleText.value = String(Math.round(getSettings().libraryScale * 100));
+    scaleText.blur();
+  }
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { // nudge by 5%
+    event.preventDefault();
+    const now = parseFloat(scaleText.value) || 100;
+    scaleText.value = String(Math.min(200, Math.max(50, now + (event.key === 'ArrowUp' ? 5 : -5))));
+    applyTypedScale();
+    scaleText.select();
+  }
+});
+scaleText.addEventListener('blur', applyTypedScale);
+scaleSlider.addEventListener('input', () => setCardScale(Number(scaleSlider.value)));
+scaleSlider.addEventListener('change', () => api.setSettings({ libraryScale: Number(scaleSlider.value) }));
+scaleSlider.addEventListener('dblclick', () => { scaleSlider.value = '1'; setCardScale(1); api.setSettings({ libraryScale: 1 }); });
+
 async function refresh() {
-  const games = await api.listGames();
-  grid.replaceChildren(...games.map(renderCard));
+  const settings = getSettings();
+  sortSelect.value = settings.librarySort;
+  if (document.activeElement !== scaleSlider) scaleSlider.value = String(settings.libraryScale);
+  setCardScale(settings.libraryScale);
+  const games = sortGames(await api.listGames(), settings.librarySort, false, settings.customOrder);
+  const favorites = games.filter((g) => g.favorite);
+  const others = games.filter((g) => !g.favorite);
+  $('library-tools').hidden = games.length === 0;
+  // Favorites live on their own shelf only; the rest go under "Other games" (heading only when there are favorites).
+  $('favorites-shelf').hidden = favorites.length === 0;
+  $('other-shelf').hidden = others.length === 0 && favorites.length > 0;
+  $('all-title').hidden = favorites.length === 0;
+  $('favorites-count').textContent = String(favorites.length);
+  $('other-count').textContent = String(others.length);
+  $('favorites-grid').replaceChildren(...favorites.map(renderCard));
+  grid.replaceChildren(...others.map(renderCard));
   empty.hidden = games.length > 0;
   count.textContent = games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : '';
 }
 
+// ---------- drag to reorder ----------
+// Dragging a card puts the library in Custom order, starting from whatever order you were looking at.
+let dragging: { id: string; shelf: Element | null } | null = null;
+
+function clearDropMarks(): void {
+  document.querySelectorAll('.card.drop-before, .card.drop-after').forEach((c) => c.classList.remove('drop-before', 'drop-after'));
+}
+
+function enableDrag(card: HTMLElement, id: string): void {
+  card.addEventListener('dragstart', (event) => {
+    dragging = { id, shelf: card.closest('.grid') };
+    event.dataTransfer!.effectAllowed = 'move';
+    event.dataTransfer!.setData('text/plain', id);
+    closeAllMenus();
+    requestAnimationFrame(() => card.classList.add('dragging'));
+  });
+  card.addEventListener('dragend', () => {
+    card.classList.remove('dragging');
+    clearDropMarks();
+    dragging = null;
+  });
+  card.addEventListener('dragover', (event) => {
+    // Only within the same shelf (moving between Favorites and Other games is what the star is for).
+    if (!dragging || dragging.id === id || card.closest('.grid') !== dragging.shelf) return;
+    event.preventDefault();
+    event.dataTransfer!.dropEffect = 'move';
+    const box = card.getBoundingClientRect();
+    const after = event.clientX > box.left + box.width / 2;
+    clearDropMarks();
+    card.classList.add(after ? 'drop-after' : 'drop-before');
+  });
+  card.addEventListener('dragleave', (event) => {
+    if (!card.contains(event.relatedTarget as Node)) card.classList.remove('drop-before', 'drop-after');
+  });
+  card.addEventListener('drop', async (event) => {
+    if (!dragging) return;
+    event.preventDefault();
+    const after = card.classList.contains('drop-after');
+    const moved = dragging.id;
+    clearDropMarks();
+    // The full order as shown right now: favorites shelf, then the rest.
+    const shown = [...document.querySelectorAll<HTMLElement>('#favorites-grid .card, #grid .card')].map((c) => c.dataset.id!);
+    const wasCustom = getSettings().librarySort === 'custom';
+    await api.setSettings({ customOrder: moveInOrder(shown, moved, id, after), librarySort: 'custom' });
+    if (!wasCustom) showStatus('Sorted by Custom now. Drag games around to arrange them.', { progress: 1, autoHide: true });
+  });
+}
+
 // ---------- adding ----------
+// The profile dropdown in the add bar: every profile, plus "Customize…" to pick settings before downloading.
+const CUSTOM = '__custom__';
+const customizeButton = $<HTMLButtonElement>('add-customize');
+let customAdd: GameConfig | null = null; // settings picked with Customize…, used for the next game added
+let lastProfileChoice = '';
+
+function renderAddProfile(): void {
+  fillProfileSelect(addProfile, customAdd ? customAdd.profile : (lastProfileChoice || null), true);
+  if (customAdd) {
+    const changes = Object.keys(customAdd.overrides).length;
+    const base = resolveProfile(getSettings(), customAdd.profile).name;
+    addProfile.append(new Option('⚙ Custom', CUSTOM, false, true));
+    addProfile.value = CUSTOM;
+    addProfile.title = `Custom settings for the next game: ${base}${changes ? ` + ${changes} change${changes === 1 ? '' : 's'}` : ''}`;
+  } else {
+    addProfile.title = 'Settings profile for this game';
+  }
+  customizeButton.classList.toggle('active', !!customAdd);
+  customizeButton.title = customAdd ? `${addProfile.title} (click to edit)` : 'Customize settings for this game';
+}
+
+addProfile.addEventListener('change', () => {
+  if (addProfile.value === CUSTOM) return;
+  customAdd = null; // picked a plain profile
+  lastProfileChoice = addProfile.value;
+  renderAddProfile();
+});
+
+customizeButton.addEventListener('click', async () => {
+  const start = customAdd ?? { profile: addProfile.value && addProfile.value !== CUSTOM ? addProfile.value : null, overrides: {} };
+  const projectId = input.value.match(/\d{3,12}/)?.[0];
+  const chosen = await chooseNewGameSettings(start, projectId ? `Scratch project ${projectId}` : '');
+  if (chosen) customAdd = chosen;
+  renderAddProfile(); // cancelled: back to whatever was picked before
+});
+
 let busy = false;
-async function addGame(text: string, profile: string | null) {
+async function addGame(text: string, profile: string | null, overrides?: GameConfig['overrides']) {
   if (busy || !text.trim()) return;
   busy = true;
   addButton.disabled = true;
   showStatus('Looking up project…');
   try {
-    const result = await api.addGame(text, profile);
+    const result = await api.addGame(text, profile, overrides);
     if (result.ok) {
       input.value = '';
+      if (overrides) { customAdd = null; renderAddProfile(); } // custom settings were for that game
       showStatus(`Added "${result.game.title}" ✓`, { progress: 1, autoHide: true });
       await refresh();
     } else {
@@ -158,7 +313,8 @@ async function addGame(text: string, profile: string | null) {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  addGame(input.value, addProfile.value || null);
+  if (customAdd) addGame(input.value, customAdd.profile, customAdd.overrides);
+  else addGame(input.value, addProfile.value || null);
 });
 
 api.onLibraryChanged(refresh);
@@ -166,11 +322,11 @@ api.onGameSettingsChanged(refresh);
 initSettings({
   onClose: () => showView('library'),
   onChange: () => {
-    fillProfileSelect(addProfile, addProfile.value || null, true);
+    renderAddProfile();
     refresh();
   },
 }).then(() => {
-  fillProfileSelect(addProfile, null, true);
+  renderAddProfile();
   refresh();
   checkForUpdates(true); // quiet: only shows a banner if there's something new
 });

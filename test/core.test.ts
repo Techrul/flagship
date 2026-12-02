@@ -377,3 +377,295 @@ test('package files: betas skip the AUR, missing files fail loudly', () => {
   assert.throws(() => renderPkgbuild('0.5.0-beta.1', {}, 'a', 'b'), /cannot contain/);
   assert.throws(() => renderAll('0.4.0', {}, repoFiles), /no entry for Flagship-0\.4\.0-win-x64\.zip/);
 });
+
+// ---------- how this copy was installed (decides how it updates) ----------
+import { detectInstall } from '../src/main/auto-update';
+
+test('install detection picks the right update method', () => {
+  const base = { isPackaged: true, resourcesPath: '/opt/Flagship/resources', exists: () => false, read: () => '' };
+  const linux = { ...base, platform: 'linux' as const, execPath: '/opt/Flagship/flagship' };
+  assert.equal(detectInstall({ ...linux, isPackaged: false }).kind, 'git');
+  assert.equal(detectInstall({ ...linux, appImage: '/home/me/Flagship.AppImage' }).kind, 'appimage');
+  for (const type of ['pacman', 'deb', 'rpm']) {
+    const info = detectInstall({ ...linux, exists: () => true, read: () => `${type}\n` });
+    assert.deepEqual([info.kind, info.packageType], ['system', type]);
+  }
+  const aur = detectInstall({ ...linux, execPath: '/opt/flagship/flagship' });
+  assert.equal(aur.kind, 'manual');
+  assert.match(aur.hint!, /AUR/);
+  assert.match(detectInstall(linux).hint!, /tar\.gz/);
+
+  const win = { ...base, platform: 'win32' as const, execPath: 'C:\\Users\\me\\AppData\\Local\\Programs\\Flagship\\Flagship.exe' };
+  assert.equal(detectInstall({ ...win, exists: (p) => p.endsWith('Uninstall Flagship.exe') }).kind, 'nsis');
+  assert.match(detectInstall(win).hint!, /Portable/);
+  assert.match(detectInstall({ ...win, execPath: 'C:\\Users\\me\\scoop\\apps\\flagship\\current\\Flagship.exe', exists: () => true }).hint!, /scoop update/);
+
+  const mac = detectInstall({ ...base, platform: 'darwin', execPath: '/Applications/Flagship.app/Contents/MacOS/Flagship' });
+  assert.equal(mac.kind, 'manual');
+});
+
+// ---------- uninstall button ----------
+import { uninstallPlan } from '../src/main/uninstall';
+
+test('uninstall plan matches how Flagship was installed', () => {
+  const pac = uninstallPlan({ kind: 'system', packageType: 'pacman' }, 'linux', '/opt/Flagship');
+  assert.deepEqual(pac.command, ['pkexec', 'pacman', '-R', '--noconfirm', 'flagship']);
+  assert.equal(pac.manual, 'sudo pacman -R --noconfirm flagship');
+  assert.deepEqual(uninstallPlan({ kind: 'system', packageType: 'deb' }, 'linux', '').command, ['pkexec', 'dpkg', '-r', 'flagship']);
+  assert.deepEqual(uninstallPlan({ kind: 'system', packageType: 'rpm' }, 'linux', '').command, ['pkexec', 'rpm', '-e', 'flagship']);
+  assert.deepEqual(uninstallPlan({ kind: 'manual', packageType: 'aur' }, 'linux', '').command?.slice(-1), ['flagship-bin']);
+  assert.equal(uninstallPlan({ kind: 'appimage' }, 'linux', '/home/me/Flagship.AppImage').deleteFile, '/home/me/Flagship.AppImage');
+  assert.equal(uninstallPlan({ kind: 'nsis' }, 'win32', 'C:\\F\\Uninstall Flagship.exe').uninstaller, 'C:\\F\\Uninstall Flagship.exe');
+  assert.equal(uninstallPlan({ kind: 'manual', packageType: 'scoop' }, 'win32', '').manual, 'scoop uninstall flagship');
+  assert.equal(uninstallPlan({ kind: 'manual' }, 'darwin', '').manual, 'brew uninstall --cask flagship');
+  for (const p of [uninstallPlan({ kind: 'git' }, 'linux', '/src/flagship'), uninstallPlan({ kind: 'manual', packageType: 'zip' }, 'win32', 'C:\\F')]) {
+    assert.equal(p.mode, 'manual');
+  }
+});
+
+// ---------- update channel ----------
+import { effectiveChannel } from '../src/shared/settings';
+
+test('update channel: saved, validated, and defaults to the installed version', () => {
+  assert.equal(effectiveChannel(null, '0.5.0'), 'stable');
+  assert.equal(effectiveChannel(null, '0.5.1-beta.4'), 'beta');
+  assert.equal(effectiveChannel('stable', '0.5.1-beta.4'), 'stable');
+  assert.equal(effectiveChannel('beta', '0.5.0'), 'beta');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-chan-'));
+  const store = new SettingsStore(dir);
+  assert.equal(store.get().updateChannel, null);
+  store.update({ updateChannel: 'beta' });
+  store.update({ updateChannel: 'nightly' }); // ignored
+  assert.equal(new SettingsStore(dir).get().updateChannel, 'beta');
+  store.update({ updateChannel: null });
+  assert.equal(new SettingsStore(dir).get().updateChannel, null);
+});
+
+test('update channel: beta sees pre-releases, stable never does', () => {
+  const rel = (tag: string, prerelease: boolean) => ({ tag_name: tag, html_url: '', draft: false, prerelease });
+  const releases = [rel('v0.5.0', false), rel('v0.5.1-beta.7', true)];
+  assert.equal(pickLatestRelease(releases, '0.5.0', true)?.tag_name, 'v0.5.1-beta.7');
+  assert.equal(pickLatestRelease(releases, '0.5.0', false)?.tag_name, 'v0.5.0');
+  assert.equal(pickLatestRelease(releases, '0.5.1-beta.3', false)?.tag_name, 'v0.5.0'); // switched back to stable
+  assert.equal(pickLatestRelease(releases, '0.5.0')?.tag_name, 'v0.5.0'); // old behaviour without a choice
+});
+
+test('updater: a clone switches between main and beta', async () => {
+  const { dev, user } = makeRepos(); // user starts on beta
+  git(dev, 'checkout', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(dev, 'stable-only.txt'), 'main');
+  git(dev, 'add', '-A'); git(dev, 'commit', '-q', '-m', 'main'); git(dev, 'push', '-q', '-u', 'origin', 'main');
+
+  const updater = new Updater(user);
+  const stages: string[] = [];
+  await updater.switchBranch('main', (s) => stages.push(s));
+  assert.equal(git(user, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+  assert.equal(git(user, 'rev-parse', '--abbrev-ref', '@{u}'), 'origin/main'); // future updates follow main
+  assert.ok(fs.existsSync(path.join(user, 'stable-only.txt')));
+  assert.equal(fs.readFileSync(path.join(user, 'built.txt'), 'utf8'), 'yes');
+  assert.deepEqual(stages, ['Downloading the main branch', 'Rebuilding']);
+
+  // ...and back to beta (local branch already exists), picking up new beta commits
+  git(dev, 'checkout', '-q', 'beta');
+  fs.writeFileSync(path.join(dev, 'beta-feature.txt'), 'b');
+  git(dev, 'add', '-A'); git(dev, 'commit', '-q', '-m', 'beta stuff'); git(dev, 'push', '-q');
+  await updater.switchBranch('beta', () => {});
+  assert.equal(git(user, 'rev-parse', '--abbrev-ref', 'HEAD'), 'beta');
+  assert.ok(fs.existsSync(path.join(user, 'beta-feature.txt')));
+  assert.ok(!fs.existsSync(path.join(user, 'stable-only.txt')));
+  const info = await updater.check();
+  assert.ok(info.supported && info.kind === 'git' && info.behind === 0 && info.branch === 'beta');
+
+  await assert.rejects(updater.switchBranch('../evil', () => {}), /branch name/);
+});
+
+// ---------- back to stable ----------
+import { backupData, canGoBackTo } from '../src/main/downgrade';
+
+test('back to stable: never to a version that can\'t update itself', () => {
+  assert.equal(canGoBackTo('0.4.0'), false);
+  assert.equal(canGoBackTo('0.5.0'), true);
+  assert.equal(canGoBackTo('1.2.0'), true);
+});
+
+test('back to stable: backs up settings, library and themes, not games or caches', () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-data-'));
+  const put = (rel: string, body = 'x') => {
+    fs.mkdirSync(path.dirname(path.join(data, rel)), { recursive: true });
+    fs.writeFileSync(path.join(data, rel), body);
+  };
+  put('settings.json', '{"theme":"x"}');
+  put('library/library.json', '[]');
+  put('library/abc123/config.json', '{}');
+  put('library/abc123/game.sb3');
+  put('library/abc123/thumb.png');
+  put('themes/neon.css');
+  put('Cache/data_0');
+  put('Local Storage/leveldb/000003.log');
+  put('backups/old/settings.json');
+
+  const dest = backupData(data, 'before-v0.5.1-beta.2-to-v0.5.0', new Date('2026-11-29T10:20:30Z'));
+  assert.equal(path.basename(dest), '2026-11-29-10-20-30-before-v0.5.1-beta.2-to-v0.5.0');
+  const files: string[] = [];
+  const walk = (d: string) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) =>
+    e.isDirectory() ? walk(path.join(d, e.name)) : files.push(path.relative(dest, path.join(d, e.name)).split(path.sep).join('/')));
+  walk(dest);
+  assert.deepEqual(files.sort(), ['library/abc123/config.json', 'library/library.json', 'settings.json', 'themes/neon.css']);
+  assert.equal(fs.readFileSync(path.join(dest, 'settings.json'), 'utf8'), '{"theme":"x"}');
+});
+
+test('auto-download setting: off by default, saved when changed', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-autodl-'));
+  const store = new SettingsStore(dir);
+  assert.equal(store.get().autoDownloadUpdates, false);
+  store.update({ autoDownloadUpdates: 'yes' }); // ignored
+  assert.equal(store.get().autoDownloadUpdates, false);
+  store.update({ autoDownloadUpdates: true });
+  assert.equal(new SettingsStore(dir).get().autoDownloadUpdates, true);
+});
+
+// ---------- favorites, sorting, custom settings when adding, interface size ----------
+import { sortGames } from '../src/shared/library-sort';
+import { clampScale } from '../src/shared/settings';
+
+test('library: favorites persist and survive a re-download', () => {
+  const lib = tempLibrary();
+  lib.add(meta, project, null);
+  assert.equal(lib.get('104')!.favorite, false);
+  lib.setFavorite('104', true);
+  lib.add({ ...meta, title: 'Test v2' }, project, null); // re-download
+  const reloaded = new Library(lib.root).get('104')!;
+  assert.equal(reloaded.favorite, true);
+  assert.equal(reloaded.title, 'Test v2');
+});
+
+test('library: custom settings picked while adding are kept, but only for new games', () => {
+  const lib = tempLibrary();
+  lib.add(meta, project, null, 'vanilla', { framerate: 60, turbo: true, bogus: 1 });
+  assert.deepEqual(new Library(lib.root).get('104')!.settings, { framerate: 60, turbo: true });
+  assert.equal(lib.get('104')!.profile, 'vanilla');
+  lib.add(meta, project, null, 'enhanced', { framerate: 30 }); // re-download keeps what the game had
+  assert.deepEqual(lib.get('104')!.settings, { framerate: 60, turbo: true });
+  assert.equal(lib.get('104')!.profile, 'vanilla');
+});
+
+test('sorting: every order, with and without favorites first', () => {
+  const g = (title: string, addedAt: string, lastPlayedAt: string | null, playtimeSeconds: number, favorite = false) =>
+    ({ id: title, title, addedAt, lastPlayedAt, playtimeSeconds, favorite });
+  const games = [
+    g('banana', '2026-01-01', '2026-03-01', 50),
+    g('Apple', '2026-01-03', null, 0, true),
+    g('cherry 10', '2026-01-02', '2026-02-01', 500),
+    g('Cherry 2', '2026-01-04', null, 0),
+  ];
+  const names = (sort: Parameters<typeof sortGames>[1], fav = false) => sortGames(games, sort, fav).map((x) => x.title);
+  assert.deepEqual(names('added'), ['Cherry 2', 'Apple', 'cherry 10', 'banana']);
+  assert.deepEqual(names('played'), ['banana', 'cherry 10', 'Cherry 2', 'Apple']); // never-played last, newest first
+  assert.deepEqual(names('title'), ['Apple', 'banana', 'Cherry 2', 'cherry 10']);   // case-insensitive, 2 before 10
+  assert.deepEqual(names('title-desc'), ['cherry 10', 'Cherry 2', 'banana', 'Apple']);
+  assert.deepEqual(names('playtime'), ['cherry 10', 'banana', 'Apple', 'Cherry 2']);
+  assert.deepEqual(names('playtime', true), ['Apple', 'cherry 10', 'banana', 'Cherry 2']);
+  assert.equal(games[0].title, 'banana'); // doesn't reorder the original
+});
+
+test('settings: sort, favorites-first and interface size are saved and validated', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-view-'));
+  const store = new SettingsStore(dir);
+  assert.deepEqual([store.get().librarySort, store.get().favoritesFirst, store.get().uiScale], ['added', true, 1]);
+  store.update({ librarySort: 'title', favoritesFirst: false, uiScale: 1.25 });
+  store.update({ librarySort: 'random', uiScale: 'big' }); // ignored
+  const again = new SettingsStore(dir).get();
+  assert.deepEqual([again.librarySort, again.favoritesFirst, again.uiScale], ['title', false, 1.25]);
+  store.update({ uiScale: 9 });
+  assert.equal(store.get().uiScale, 2);
+  assert.equal(clampScale(0.1), 0.5);
+  assert.equal(clampScale(NaN), 1);
+});
+
+// ---------- app icon follows the theme ----------
+import { parseColor, recolorFlag } from '../src/main/theme-icon';
+
+test('themed icon: only the flag changes colour, edges blend', () => {
+  const order = { r: 0, g: 1, b: 2 }; // RGBA for the test
+  const px = (r: number, g: number, b: number) => [r, g, b, 255];
+  const input = new Uint8Array([
+    ...px(0x2e, 0xe6, 0xc8), // flag
+    ...px(6, 16, 20),        // dark background
+    ...px(12, 34, 38),       // lighter background (gradient)
+    ...px(240, 240, 240),    // white pole
+    ...px(26, 123, 110),     // half flag, half background (anti-aliased edge)
+  ]);
+  const out = recolorFlag(input, [167, 139, 250], order);
+  assert.deepEqual([...out.slice(0, 4)], px(167, 139, 250));
+  assert.deepEqual([...out.slice(4, 16)], [...input.slice(4, 16)]); // background + pole untouched
+  const edge = [...out.slice(16, 19)];
+  assert.ok(edge[0] > 26 && edge[1] < 123, `edge moved toward purple: ${edge}`);
+  assert.deepEqual([...input.slice(0, 3)], [0x2e, 0xe6, 0xc8]); // input not modified
+});
+
+test('themed icon: understands the colours the theme reports', () => {
+  assert.deepEqual(parseColor('#a78bfa'), [167, 139, 250]);
+  assert.deepEqual(parseColor('rgb(255, 121, 198)'), [255, 121, 198]);
+  assert.deepEqual(parseColor('rgba(250, 189, 47, 1)'), [250, 189, 47]);
+  assert.equal(parseColor('purple'), null);
+  assert.equal(parseColor(42), null);
+});
+
+test('app menu: icon follows the theme and goes back to normal', { skip: process.platform !== 'linux' }, () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-xdg-'));
+  const old = process.env.XDG_DATA_HOME;
+  process.env.XDG_DATA_HOME = home;
+  try {
+    const entry = DesktopEntry.forClone('/src/flagship', '/usr/bin/electron');
+    const file = path.join(home, 'applications', 'flagship.desktop');
+    entry.useIcon('/data/icons/flagship-a78bfa.png'); // not installed yet: nothing written...
+    assert.ok(!fs.existsSync(file));
+    entry.install();                                 // ...but installing uses the themed icon
+    assert.match(fs.readFileSync(file, 'utf8'), /^Icon=\/data\/icons\/flagship-a78bfa\.png$/m);
+    entry.useIcon('/data/icons/flagship-ff79c6.png'); // theme changed: rewritten
+    assert.match(fs.readFileSync(file, 'utf8'), /^Icon=\/data\/icons\/flagship-ff79c6\.png$/m);
+    entry.useIcon(null);                              // toggle off: original icon
+    assert.match(fs.readFileSync(file, 'utf8'), /^Icon=\/src\/flagship\/assets\/icon\.png$/m);
+    assert.ok(entry.status().supported && !(entry.status() as { stale: boolean }).stale);
+  } finally {
+    if (old === undefined) delete process.env.XDG_DATA_HOME; else process.env.XDG_DATA_HOME = old;
+  }
+});
+
+test('settings: card size is separate from interface size', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-cards-'));
+  const store = new SettingsStore(dir);
+  assert.equal(store.get().libraryScale, 1);
+  store.update({ libraryScale: 1.6, uiScale: 0.9 });
+  const again = new SettingsStore(dir).get();
+  assert.deepEqual([again.libraryScale, again.uiScale], [1.6, 0.9]);
+});
+
+// ---------- custom order (drag to reorder) ----------
+import { moveInOrder } from '../src/shared/library-sort';
+
+test('custom order: moving a game before/after another', () => {
+  const order = ['1', '2', '3', '4'];
+  assert.deepEqual(moveInOrder(order, '4', '1', false), ['4', '1', '2', '3']); // to the front
+  assert.deepEqual(moveInOrder(order, '1', '4', true), ['2', '3', '4', '1']);  // to the end
+  assert.deepEqual(moveInOrder(order, '1', '3', false), ['2', '1', '3', '4']);
+  assert.deepEqual(moveInOrder(order, '3', '1', true), ['1', '3', '2', '4']);
+  assert.deepEqual(moveInOrder(order, '2', '2', true), order);                 // onto itself
+  assert.deepEqual(moveInOrder(order, '2', '99', true), order);                // unknown target
+});
+
+test('custom order: games you haven\'t placed yet come first, newest first', () => {
+  const g = (id: string, addedAt: string) => ({ id, title: id, addedAt, lastPlayedAt: null, playtimeSeconds: 0 });
+  const games = [g('10', '2026-01-01'), g('20', '2026-01-02'), g('30', '2026-01-03'), g('40', '2026-01-04'), g('50', '2026-01-05')];
+  const ids = sortGames(games, 'custom', false, ['30', '10', '20']).map((x) => x.id);
+  assert.deepEqual(ids, ['50', '40', '30', '10', '20']);
+});
+
+test('settings: custom order keeps only real game ids, once each', () => {
+  const store = new SettingsStore(fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-order-')));
+  store.update({ customOrder: ['30', '10', '30', 'evil/../x', 5, '20'] });
+  assert.deepEqual(store.get().customOrder, ['30', '10', '20']);
+  store.update({ customOrder: 'nope' }); // ignored
+  assert.deepEqual(store.get().customOrder, ['30', '10', '20']);
+});

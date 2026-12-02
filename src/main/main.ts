@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, net, protocol, shell } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -7,9 +7,13 @@ import { downloadProject, downloadThumbnail, fetchMetadata, parseProjectInput, S
 import { runSmokeTest } from './smoke';
 import { SettingsStore } from './settings-store';
 import { CustomThemes } from './custom-themes';
-import { effectiveSettings, resolveProfile } from '../shared/settings';
-import { Updater, UpdateError, checkReleases } from './updater';
+import { UI_SCALES, effectiveChannel, effectiveSettings, resolveProfile } from '../shared/settings';
+import { Updater, UpdateError, checkReleases, ReleaseCheck } from './updater';
+import { AutoUpdater, InstallInfo, currentInstall } from './auto-update';
 import { DesktopEntry } from './desktop-entry';
+import { performUninstall, uninstallPlan } from './uninstall';
+import { backupData, canGoBackTo } from './downgrade';
+import { Rgb, parseColor, themedIcon } from './theme-icon';
 
 // Serves cached thumbnails to the UI as flagship-media://thumb/<id>
 protocol.registerSchemesAsPrivileged([
@@ -27,8 +31,51 @@ const ICON = path.join(app.getAppPath(), 'assets', 'icon.png');
 // Windows groups taskbar windows by this id; it must match the Start Menu shortcut.
 if (process.platform === 'win32') app.setAppUserModelId('com.techrul.flagship');
 let updating = false;
+let install: InstallInfo;
+let autoUpdate: AutoUpdater | null = null;
+const channel = () => effectiveChannel(settings.get().updateChannel, app.getVersion()); // set for appimage / nsis / system installs
 let libraryWindow: BrowserWindow | null = null;
 const playerWindows = new Map<string, BrowserWindow>();
+
+// ----- app icon that follows the theme -----
+let iconAccent: Rgb | null = null; // reported by the windows once the theme is applied
+let iconCache: { key: string; image: Electron.NativeImage } | null = null;
+
+function currentIcon(): Electron.NativeImage | string {
+  if (!settings.get().themedIcon || !iconAccent) return ICON;
+  const key = iconAccent.join(',');
+  if (iconCache?.key !== key) {
+    try {
+      iconCache = { key, image: themedIcon(ICON, iconAccent) };
+    } catch {
+      return ICON;
+    }
+  }
+  return iconCache.image;
+}
+
+function refreshIcons(): void {
+  const icon = currentIcon();
+  const image = typeof icon === 'string' ? nativeImage.createFromPath(icon) : icon;
+  for (const win of BrowserWindow.getAllWindows()) win.setIcon(image);
+  if (process.platform === 'darwin') app.dock?.setIcon(image);
+  if (process.platform === 'linux') themeMenuIcon(typeof icon === 'string' ? null : icon);
+}
+
+/** Linux: a theme-coloured icon file for Flagship's own app menu entry (named by colour so KDE notices). */
+function themeMenuIcon(image: Electron.NativeImage | null): void {
+  if (!desktopEntry) return;
+  try {
+    const dir = path.join(app.getPath('userData'), 'icons');
+    const name = image && iconAccent ? `flagship-${iconAccent.map((c) => c.toString(16).padStart(2, '0')).join('')}.png` : null;
+    fs.mkdirSync(dir, { recursive: true });
+    for (const old of fs.readdirSync(dir)) if (old !== name) fs.rmSync(path.join(dir, old), { force: true });
+    if (image && name) fs.writeFileSync(path.join(dir, name), image.toPNG());
+    desktopEntry.useIcon(name ? path.join(dir, name) : null);
+  } catch {
+    // The menu just keeps the normal icon.
+  }
+}
 
 function createLibraryWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -38,7 +85,7 @@ function createLibraryWindow(): BrowserWindow {
     minHeight: 480,
     backgroundColor: '#000000',
     title: 'Flagship',
-    icon: ICON,
+    icon: currentIcon(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -54,7 +101,30 @@ function createLibraryWindow(): BrowserWindow {
     return { action: 'deny' };
   });
   win.on('closed', () => { libraryWindow = null; });
+
+  // Interface size: a saved setting applied as the window's zoom. Ctrl +/−/0 and Ctrl+scroll change the
+  // setting (instead of Chromium's own zoom, which wouldn't be remembered).
+  const applyScale = () => win.webContents.setZoomFactor(settings.get().uiScale);
+  win.webContents.on('did-finish-load', applyScale);
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt) return;
+    const step = input.key === '=' || input.key === '+' ? 1 : input.key === '-' || input.key === '_' ? -1 : input.key === '0' ? 0 : null;
+    if (step === null) return;
+    event.preventDefault();
+    stepScale(step);
+  });
+  win.webContents.on('zoom-changed', (_event, direction) => stepScale(direction === 'in' ? 1 : -1));
   return win;
+}
+
+/** One step bigger (1), smaller (-1) or back to 100% (0). */
+function stepScale(step: 1 | -1 | 0): void {
+  const current = settings.get().uiScale;
+  const next = step === 0 ? 1
+    : step > 0 ? UI_SCALES.find((s) => s > current + 0.001) ?? current
+    : [...UI_SCALES].reverse().find((s) => s < current - 0.001) ?? current;
+  if (next !== current) broadcast('settings:changed', settings.update({ uiScale: next }));
+  libraryWindow?.webContents.setZoomFactor(settings.get().uiScale);
 }
 
 function openPlayer(id: string): BrowserWindow {
@@ -72,7 +142,7 @@ function openPlayer(id: string): BrowserWindow {
     height: 760,
     backgroundColor: '#000000',
     title: game.title,
-    icon: ICON,
+    icon: currentIcon(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -101,7 +171,7 @@ function openPlayer(id: string): BrowserWindow {
 function registerIpc(): void {
   ipcMain.handle('library:list', () => library.list());
 
-  ipcMain.handle('library:add', async (event, input: string, profile: string | null = null) => {
+  ipcMain.handle('library:add', async (event, input: string, profile: string | null = null, overrides: unknown = {}) => {
     const id = parseProjectInput(String(input));
     if (!id) {
       return { ok: false, error: "That doesn't look like a Scratch project link or ID." };
@@ -116,12 +186,18 @@ function registerIpc(): void {
       progress('Saving');
       const thumbnail = await downloadThumbnail(meta.thumbnailUrl);
       const { thumbnailUrl: _unused, ...rest } = meta;
-      const game = library.add(rest, project, thumbnail, typeof profile === 'string' ? profile : null);
+      const game = library.add(rest, project, thumbnail, typeof profile === 'string' ? profile : null, overrides);
       return { ok: true, game };
     } catch (error) {
       const message = error instanceof ScratchError ? error.message : `Something went wrong: ${(error as Error).message}`;
       return { ok: false, error: message };
     }
+  });
+
+  ipcMain.handle('library:favorite', (_event, id: string, favorite: boolean) => {
+    const game = library.setFavorite(String(id), favorite === true);
+    libraryWindow?.webContents.send('library:changed');
+    return game ?? null;
   });
 
   ipcMain.handle('library:remove', (_event, id: string) => {
@@ -139,9 +215,30 @@ function registerIpc(): void {
   // ----- settings -----
   ipcMain.handle('settings:get', () => settings.get());
 
+  ipcMain.on('theme:accent', (_event, color: unknown) => {
+    const rgb = parseColor(color);
+    if (!rgb || rgb.join(',') === iconAccent?.join(',')) return;
+    iconAccent = rgb;
+    refreshIcons();
+    // Smoke test: save each generated icon so it can be looked at.
+    const icon = currentIcon();
+    if (process.env.FLAGSHIP_SMOKE && typeof icon !== 'string') {
+      fs.writeFileSync(path.join(process.env.FLAGSHIP_SMOKE, `icon-${rgb.join('-')}.png`), icon.toPNG());
+    }
+  });
+
   ipcMain.handle('settings:set', (_event, patch: unknown) => {
+    const before = channel();
+    const iconBefore = settings.get().themedIcon;
     const updated = settings.update(patch);
     broadcast('settings:changed', updated);
+    libraryWindow?.webContents.setZoomFactor(updated.uiScale);
+    if (updated.themedIcon !== iconBefore) refreshIcons();
+    autoUpdate?.setAutoDownload(updated.autoDownloadUpdates);
+    if (channel() !== before && autoUpdate) {
+      autoUpdate.setBeta(channel() === 'beta');
+      autoUpdate.check().catch(() => {}); // state arrives via updates:state
+    }
     return updated;
   });
 
@@ -176,14 +273,16 @@ function registerIpc(): void {
   });
 
   // ----- updates -----
-  // Clones update through git; installed builds (installer, AppImage, packages) check GitHub Releases.
+  // git clone → git updater · AppImage / Windows installer / .pacman .deb .rpm → electron-updater
+  // everything else → check GitHub Releases and say how to update that install.
   let lastReleaseUrl: string | null = null;
   ipcMain.handle('updates:check', async () => {
     try {
-      if (app.isPackaged) {
-        const result = await checkReleases(app.getVersion());
+      if (autoUpdate) return { ok: true, result: { supported: true, kind: 'auto', state: await autoUpdate.check() } };
+      if (install.kind === 'manual') {
+        const result = await checkReleases(app.getVersion(), undefined, undefined, channel() === 'beta');
         lastReleaseUrl = result.url;
-        return { ok: true, result };
+        return { ok: true, result: { ...result, hint: install.hint } };
       }
       return { ok: true, result: await updater.check() };
     } catch (error) {
@@ -191,10 +290,69 @@ function registerIpc(): void {
     }
   });
 
+  ipcMain.handle('updates:state', () => autoUpdate?.snapshot ?? null);
+
+  // Git clones: the update channel is the branch (main = stable, beta = beta).
+  ipcMain.handle('updates:switch-branch', async (event, branch: unknown) => {
+    if (install.kind !== 'git') return { ok: false, error: 'Only copies running from git can switch branches.' };
+    if (branch !== 'main' && branch !== 'beta') return { ok: false, error: 'Unknown branch.' };
+    if (updating) return { ok: false, error: 'An update is already running.' };
+    updating = true;
+    try {
+      const result = await updater.switchBranch(branch, (stage) => event.sender.send('updates:progress', stage));
+      event.sender.send('updates:progress', 'Restarting');
+      setTimeout(() => { app.relaunch(); app.exit(0); }, 800);
+      return { ok: true, result };
+    } catch (error) {
+      return { ok: false, error: error instanceof UpdateError ? error.message : `Switching failed: ${(error as Error).message}` };
+    } finally {
+      updating = false;
+    }
+  });
+  ipcMain.handle('updates:install-kind', () => install.kind);
+
+  // "Back to stable now" (beta builds only): back up the data, switch to Stable, install the last stable release.
+  ipcMain.handle('updates:downgrade', async () => {
+    const current = app.getVersion();
+    if (install.kind === 'git') return { ok: false, error: 'Pick Stable under Update channel to switch to the main branch.' };
+    if (!current.includes('-')) return { ok: false, error: "You're already on a stable release." };
+    let stable: ReleaseCheck;
+    try {
+      stable = await checkReleases(current, undefined, undefined, false);
+    } catch (error) {
+      return { ok: false, error: `Couldn't find the last stable release: ${(error as Error).message}` };
+    }
+    if (!canGoBackTo(stable.latest)) {
+      return { ok: false, error: `The last stable release (v${stable.latest}) can't update itself, so going back to it would leave you stuck on it. This works once v0.5.0 is released. If you really need it, it's at ${stable.url}` };
+    }
+    const backup = backupData(app.getPath('userData'), `before-v${current}-to-v${stable.latest}`);
+    broadcast('settings:changed', settings.update({ updateChannel: 'stable' }));
+
+    if (autoUpdate && install.packageType !== 'rpm') {
+      autoUpdate.downgradeToStable().catch(() => {}); // progress arrives via updates:state
+      return { ok: true, result: { mode: 'auto', version: stable.latest, backup } };
+    }
+    // .rpm (dnf/zypper won't install an older package for us), portable copies, Scoop, Homebrew…: point to it.
+    await shell.openExternal(stable.url);
+    const rpmArch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+    const command = install.packageType === 'rpm'
+      ? `sudo rpm -Uvh --oldpackage ~/Downloads/Flagship-${stable.latest}-linux-${rpmArch}.rpm`
+      : undefined;
+    return { ok: true, result: { mode: 'manual', version: stable.latest, backup, command } };
+  });
+
   ipcMain.handle('updates:apply', async (event) => {
     if (updating) return { ok: false, error: 'An update is already running.' };
-    if (app.isPackaged) {
-      // Installed builds: open the release page. Package managers (AUR, winget…) update on their own.
+    if (autoUpdate) {
+      // First click downloads (progress via updates:state); once it's downloaded, the next one installs.
+      if (autoUpdate.snapshot.phase === 'available') {
+        autoUpdate.download();
+        return { ok: true, result: { downloading: true } };
+      }
+      autoUpdate.installNow(); // quits, installs (system packages ask for your password), reopens
+      return { ok: true, result: { installing: true } };
+    }
+    if (install.kind === 'manual') {
       await shell.openExternal(lastReleaseUrl ?? 'https://github.com/Techrul/flagship/releases');
       return { ok: true, result: { opened: true } };
     }
@@ -221,6 +379,28 @@ function registerIpc(): void {
       return { ok: false, error: `Couldn't change the app menu shortcut: ${(error as Error).message}` };
     }
   };
+  // ----- uninstall -----
+  const planUninstall = () => {
+    const exeDir = path.dirname(process.execPath);
+    const self =
+      install.kind === 'appimage' ? process.env.APPIMAGE! :
+      install.kind === 'nsis' ? path.join(exeDir, 'Uninstall Flagship.exe') :
+      install.kind === 'git' ? app.getAppPath() :
+      exeDir;
+    return { ...uninstallPlan(install, process.platform, self), dataFolder: app.getPath('userData') };
+  };
+  ipcMain.handle('uninstall:plan', () => planUninstall());
+  ipcMain.handle('uninstall:run', async (_event, deleteData: boolean) => {
+    const error = await performUninstall(planUninstall(), Boolean(deleteData), () => desktopEntry.remove());
+    return error ? { ok: false, error } : { ok: true, result: null };
+  });
+  // Testing only: uninstall right away ("keep" or "delete-data").
+  if (process.env.FLAGSHIP_UNINSTALL_NOW) {
+    performUninstall(planUninstall(), process.env.FLAGSHIP_UNINSTALL_NOW === 'delete-data', () => desktopEntry.remove())
+      .then((error) => { if (error) { console.error('[uninstall]', error); app.exit(1); } });
+  }
+  ipcMain.handle('uninstall:show-data', () => shell.openPath(app.getPath('userData')));
+
   ipcMain.handle('menu:status', () => menuAction(() => desktopEntry.status()));
   ipcMain.handle('menu:install', () => menuAction(() => desktopEntry.install()));
   ipcMain.handle('menu:remove', () => menuAction(() => desktopEntry.remove()));
@@ -276,6 +456,19 @@ app.whenReady().then(async () => {
   settings = new SettingsStore(app.getPath('userData'));
   customThemes = new CustomThemes(path.join(app.getPath('userData'), 'themes'));
   updater = new Updater(app.getAppPath());
+  install = currentInstall();
+  if (install.kind === 'appimage' || install.kind === 'nsis' || install.kind === 'system') {
+    autoUpdate = new AutoUpdater(install, (state) => {
+      broadcast('updates:state', state);
+      if (state.phase !== 'downloading') console.log('[updater] phase:', state.phase, state.version ?? '');
+      // Testing only: quit as soon as an update is downloaded, which triggers the install-on-quit.
+      if (process.env.FLAGSHIP_QUIT_WHEN_UPDATE_READY && state.phase === 'ready') app.quit();
+    });
+  }
+  autoUpdate?.setBeta(channel() === 'beta');
+  autoUpdate?.setAutoDownload(settings.get().autoDownloadUpdates || Boolean(process.env.FLAGSHIP_QUIT_WHEN_UPDATE_READY));
+  // Testing only: run "Back to stable now" against FLAGSHIP_UPDATE_FEED (skips the GitHub lookup and backup).
+  if (process.env.FLAGSHIP_DOWNGRADE_NOW && autoUpdate) app.whenReady().then(() => autoUpdate!.downgradeToStable());
   desktopEntry = createDesktopEntry();
   registerIpc();
   registerMediaProtocol();

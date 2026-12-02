@@ -15,7 +15,6 @@ const loading = $<HTMLDivElement>('loading');
 const loadingText = $<HTMLSpanElement>('loading-text');
 const playButton = document.querySelector<HTMLButtonElement>('.click-to-play')!;
 const errorText = $<HTMLParagraphElement>('error');
-const stageWrap = $<HTMLDivElement>('stage-wrap');
 
 function showError(message: string) {
   state(`error: ${message}`);
@@ -109,6 +108,7 @@ async function main() {
     if (started) return;
     started = true;
     overlay.hidden = true;
+    overlay.classList.remove('solid');
     playButton.hidden = true;
     pauseButton.disabled = false;
     document.removeEventListener('keydown', startKeys);
@@ -139,6 +139,8 @@ async function main() {
     if (started) vm.setPaused(!vm.isPaused());
   });
   $('resume').addEventListener('click', () => vm.setPaused(false));
+  $('quit').addEventListener('click', () => window.close());
+  $('paused-quit').addEventListener('click', () => window.close());
 
   if (settings.autoplay) {
     start();
@@ -146,6 +148,7 @@ async function main() {
     // Browsers only allow sound after a click, so wait for one before starting, like Scratch does.
     state('ready');
     loading.hidden = true;
+    overlay.classList.remove('solid'); // the game's first frame shows, dimmed, behind Click to play
     playButton.hidden = false;
     playButton.addEventListener('click', start, { once: true });
     document.addEventListener('keydown', startKeys); // Enter/Space also start, without a focus box
@@ -162,17 +165,42 @@ async function main() {
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen();
-    else stageWrap.requestFullscreen();
+    else document.documentElement.requestFullscreen(); // whole window, so the top bar can slide in
   };
+
+  // Fullscreen top bar: shows near the top edge, while paused, and before the game starts.
+  let hideControls: number | undefined;
+  const revealControls = (show: boolean) => {
+    window.clearTimeout(hideControls);
+    if (show) document.body.classList.add('show-controls');
+    else hideControls = window.setTimeout(() => {
+      if (!started || vm.isPaused() || document.querySelector('.controls:hover')) return;
+      document.body.classList.remove('show-controls');
+    }, 900);
+  };
+  document.addEventListener('mousemove', (event) => {
+    if (document.fullscreenElement) revealControls(event.clientY < 56 || !!document.querySelector('.controls:hover'));
+  });
+  vm.runtime.on('RUNTIME_PAUSED', () => revealControls(true));
+  vm.runtime.on('RUNTIME_UNPAUSED', () => revealControls(false));
   $('fullscreen').addEventListener('click', toggleFullscreen);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'F11') {
       event.preventDefault();
       toggleFullscreen();
     }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
+      event.preventDefault();
+      window.close();
+    }
   });
   // Scaffolding only re-measures on window resize; fullscreen changes need a nudge.
-  document.addEventListener('fullscreenchange', () => scaffolding.relayout());
+  document.addEventListener('fullscreenchange', () => {
+    revealControls(!!document.fullscreenElement && (!started || vm.isPaused()));
+    if (!document.fullscreenElement) document.body.classList.remove('show-controls');
+    $('fullscreen').textContent = document.fullscreenElement ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+    scaffolding.relayout();
+  });
 }
 
 main().catch((error) => showError(`Something went wrong: ${(error as Error).message}`));

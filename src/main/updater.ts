@@ -7,7 +7,8 @@ import * as path from 'node:path';
 export type UpdateCheck =
   | { supported: false; reason: string }
   | { supported: true; kind: 'git'; branch: string; upstream: string; current: string; behind: number; latestMessage: string | null }
-  | ReleaseCheck;
+  | (ReleaseCheck & { hint?: string })
+  | { supported: true; kind: 'auto'; state: import('../shared/updates').UpdateState };
 
 export class UpdateError extends Error {}
 
@@ -97,6 +98,41 @@ export class Updater {
     } catch (error) {
       throw new UpdateError(`Downloading the update failed. ${(error as any).detail ?? ''}`.trim());
     }
+    return this.finish(from, onStage);
+  }
+
+  /** Moves this clone to another branch (main = stable, beta = beta), then rebuilds like an update. */
+  async switchBranch(branch: string, onStage: (stage: string) => void): Promise<{ from: string; to: string }> {
+    if (!/^[A-Za-z0-9][\w.-]*(?:\/[\w.-]+)*$/.test(branch) || branch.includes('..')) throw new UpdateError('That branch name doesn\'t look right.');
+    await this.clearLocalChanges();
+    const from = await this.git(['rev-parse', 'HEAD']);
+    let remote = 'origin';
+    try {
+      remote = (await this.git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])).split('/')[0] || 'origin';
+    } catch { /* no upstream: use origin */ }
+
+    onStage(`Downloading the ${branch} branch`);
+    try {
+      await this.git(['fetch', '--quiet', remote, branch], 120_000);
+    } catch (error) {
+      throw new UpdateError(`Couldn't download the ${branch} branch. ${(error as any).detail ?? ''}`.trim());
+    }
+    const hasLocal = await this.git(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(() => true, () => false);
+    try {
+      if (hasLocal) {
+        await this.git(['checkout', '--quiet', branch]);
+        await this.git(['merge', '--ff-only', '--quiet', `${remote}/${branch}`]);
+      } else {
+        await this.git(['checkout', '--quiet', '-b', branch, '--track', `${remote}/${branch}`]);
+      }
+    } catch (error) {
+      throw new UpdateError(`Switching to ${branch} failed (does your local ${branch} branch have its own commits?). ${(error as any).detail ?? ''}`.trim());
+    }
+    return this.finish(from, onStage);
+  }
+
+  /** After the code changed: install new dependencies if needed, then rebuild. */
+  private async finish(from: string, onStage: (stage: string) => void): Promise<{ from: string; to: string }> {
     const to = await this.git(['rev-parse', 'HEAD']);
     const changed = (await this.git(['diff', '--name-only', from, to])).split('\n');
 
@@ -173,8 +209,8 @@ export function compareVersions(a: string, b: string): number {
 interface GitHubRelease { tag_name: string; html_url: string; draft: boolean; prerelease: boolean }
 
 /** Picks the newest release this user should see. Beta users see betas; stable users only stable. */
-export function pickLatestRelease(releases: GitHubRelease[], current: string): GitHubRelease | null {
-  const wantPrereleases = (parseVersion(current)?.pre.length ?? 0) > 0;
+export function pickLatestRelease(releases: GitHubRelease[], current: string, includePrereleases?: boolean): GitHubRelease | null {
+  const wantPrereleases = includePrereleases ?? (parseVersion(current)?.pre.length ?? 0) > 0;
   const candidates = releases.filter((r) => !r.draft && parseVersion(r.tag_name) && (wantPrereleases || !r.prerelease));
   candidates.sort((a, b) => compareVersions(b.tag_name, a.tag_name));
   return candidates[0] ?? null;
@@ -194,7 +230,7 @@ export function releasesFromAtom(xml: string, repo: string): GitHubRelease[] {
   }));
 }
 
-export async function checkReleases(current: string, repo = 'Techrul/flagship', fetchImpl: FetchLike = fetch): Promise<ReleaseCheck> {
+export async function checkReleases(current: string, repo = 'Techrul/flagship', fetchImpl: FetchLike = fetch, includePrereleases?: boolean): Promise<ReleaseCheck> {
   const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'Flagship-update-check' };
   let releases: GitHubRelease[] | null = null;
   try {
@@ -216,7 +252,7 @@ export async function checkReleases(current: string, repo = 'Techrul/flagship', 
       throw new UpdateError("Couldn't reach GitHub to check for updates. Try again later.");
     }
   }
-  const latest = pickLatestRelease(releases, current);
+  const latest = pickLatestRelease(releases, current, includePrereleases);
   const latestVersion = latest ? latest.tag_name.replace(/^v/, '') : current;
   return {
     supported: true,

@@ -1,4 +1,5 @@
 // Settings shared by the main process, the library UI and the player.
+import type { LibrarySort } from './library-sort';
 
 /** How TurboWarp runs a game. Global defaults live in AppSettings; each game can override any of them. */
 export interface PlayerSettings {
@@ -88,6 +89,28 @@ export interface AppSettings {
   username: string;            // what the Scratch "username" block returns
   defaultProfile: string;      // profile id used by games that don't pick one
   profiles: Profile[];         // built-ins first, then the user's own
+  updateChannel: UpdateChannel | null; // null = follow the installed version (betas get betas)
+  autoDownloadUpdates: boolean;        // off = show "update available" and wait for a click
+  librarySort: LibrarySort;
+  favoritesFirst: boolean;             // favorites pinned to the top whatever the sort
+  uiScale: number;                     // interface size, 0.5–2 (1 = 100%)
+  themedIcon: boolean;                 // recolour the app icon's flag to the theme accent
+  libraryScale: number;                // size of the game cards, 0.5–2, separate from uiScale
+  customOrder: string[];               // game ids, for the Custom (drag to reorder) sort
+}
+
+export const UI_SCALES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+
+export function clampScale(value: unknown, fallback = 1): number {
+  const n = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  return Math.round(Math.min(2, Math.max(0.5, n)) * 100) / 100;
+}
+
+export type UpdateChannel = 'stable' | 'beta';
+
+/** The channel actually used: the user's choice, else beta if this copy is a beta ("0.5.1-beta.3"). */
+export function effectiveChannel(choice: UpdateChannel | null, version: string): UpdateChannel {
+  return choice ?? (version.includes('-') ? 'beta' : 'stable');
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -97,6 +120,14 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   username: '',
   defaultProfile: 'enhanced',
   profiles: [...BUILT_IN_PROFILES],
+  updateChannel: null,
+  autoDownloadUpdates: false,
+  librarySort: 'added',
+  favoritesFirst: true,
+  uiScale: 1,
+  themedIcon: true,
+  libraryScale: 1,
+  customOrder: [],
 };
 
 /** The profile a game uses: its own choice if it still exists, else the default, else Enhanced. */

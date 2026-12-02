@@ -279,15 +279,12 @@ main { padding: 24px 28px 48px; }
 .empty { margin: 12vh auto 0; max-width: 420px; text-align: center; color: var(--text-dim); }
 .empty h2 { color: var(--text); margin: 18px 0 8px; font-size: 20px; }
 .empty code { color: var(--accent); }
-.empty-flag {
-  margin: 0 auto;
-  width: 0;
-  height: 0;
-  border-top: 26px solid transparent;
-  border-bottom: 26px solid transparent;
-  border-left: 60px solid var(--accent);
-  opacity: 0.8;
-}
+/* The Flagship flag from the app icon; pole + base in the text colour, cloth in the theme accent. */
+.empty-flag { display: block; width: 72px; height: 81px; margin: 0 auto; }
+.empty-flag-pole,
+.empty-flag-base { fill: var(--text); opacity: 0.85; }
+.empty-flag-base { opacity: 0.35; }
+.empty-flag-cloth { fill: var(--accent); stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
 
 .card-badge {
   position: absolute;
@@ -596,3 +593,95 @@ input[type="color"]:disabled { opacity: 0.35; cursor: default; }
   border-radius: 9px;
   min-width: 200px;
 }
+
+/* ---------- v0.5: uninstall ---------- */
+.dialog-small { width: min(520px, 92vw); }
+.uninstall-manual { display: flex; gap: 8px; align-items: center; margin: 8px 0 14px; }
+.uninstall-manual code {
+  flex: 1; padding: 8px 10px; border-radius: 8px; background: var(--surface-hover);
+  font-size: 13px; overflow-wrap: anywhere; user-select: all;
+}
+.uninstall-data { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; cursor: pointer; line-height: 1.45; }
+.uninstall-data input { margin-top: 4px; accent-color: var(--danger); }
+.uninstall-data .dim { color: var(--text-dim); font-size: 13px; overflow-wrap: anywhere; }
+.uninstall-foot { gap: 8px; }
+.danger-button { background: var(--danger); color: #fff; }
+
+/* ---------- v0.5: shortcuts ---------- */
+kbd {
+  display: inline-block; padding: 0 5px; border-radius: 4px; border: 1px solid var(--border);
+  background: var(--surface-hover); font: 600 11px/1.6 inherit; color: var(--text);
+}
+
+/* ---------- v0.5: sorting, favorites, card size ---------- */
+.library-tools { margin-left: auto; display: flex; align-items: center; gap: 18px; font-size: 13px; }
+.library-tools select {
+  padding: 6px 10px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); color: var(--text); outline: none; cursor: pointer;
+}
+.library-tools select:hover, .library-tools select:focus { border-color: var(--accent); }
+.sort-pick, .size-pick { display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
+.size-pick svg { fill: var(--text-dim); }
+.size-pick .size-small { width: 12px; height: 12px; }
+.size-pick .size-big { width: 17px; height: 17px; }
+.size-pick input { width: 110px; accent-color: var(--accent); cursor: pointer; }
+
+/* Shelves: Favorites on top, then All games. The card size slider zooms just the cards. */
+.shelves { --library-scale: 1; }
+.shelves .grid { zoom: var(--library-scale); }
+.shelf + .shelf { margin-top: 28px; }
+.shelf-title {
+  display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-dim);
+}
+.shelf-star { color: #ffc83d; }
+.shelf-title .count { text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+/* Customize button next to the profile picker */
+.add-form .add-customize {
+  padding: 0; font-weight: normal;
+  display: grid; place-items: center; width: 42px; flex-shrink: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  color: var(--text-dim); cursor: pointer;
+}
+.add-form .add-customize svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.add-form .add-customize:hover { color: var(--text); border-color: var(--accent); }
+.add-form .add-customize.active { color: var(--accent); border-color: var(--accent); }
+
+.card-fav {
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  width: 32px; height: 32px; display: grid; place-items: center;
+  border: none; border-radius: 50%; cursor: pointer;
+  background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(4px);
+  opacity: 0; transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.card-fav svg { width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linejoin: round; }
+.card:hover .card-fav, .card-fav:focus-visible { opacity: 1; }
+.card-fav:hover { transform: scale(1.1); }
+.card-fav[aria-pressed="true"] { opacity: 1; }
+.card-fav[aria-pressed="true"] svg { fill: #ffc83d; stroke: #ffc83d; }
+
+.foot-spacer { flex: 1; }
+.dialog-foot { display: flex; align-items: center; gap: 8px; }
+.setting-description.hint { color: var(--text); border-left: 3px solid var(--accent); padding-left: 10px; margin-top: 8px; }
+.setting-description.hint .link-button { color: var(--accent); opacity: 1; padding: 0; font: inherit; }
+
+/* ---------- v0.5: card size value + drag to reorder ---------- */
+.size-value {
+  display: flex; align-items: center; padding: 4px 8px 4px 4px; margin-left: -8px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-dim); cursor: text;
+  font-variant-numeric: tabular-nums;
+}
+.size-value:hover { color: var(--text); }
+.size-value:focus-within { border-color: var(--accent); background: var(--surface); color: var(--text); }
+.size-value input {
+  width: 3.2ch; padding: 0; border: none; background: transparent; color: inherit;
+  font: inherit; text-align: right; outline: none;
+}
+.card.dragging { opacity: 0.35; }
+.card.drop-before::before, .card.drop-after::after {
+  content: ''; position: absolute; top: 4px; bottom: 4px; width: 4px; border-radius: 2px;
+  background: var(--accent); box-shadow: 0 0 12px var(--accent); pointer-events: none;
+}
+.card.drop-before::before { left: -11px; }
+.card.drop-after::after { right: -11px; }

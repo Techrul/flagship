@@ -1,12 +1,19 @@
+import { LIBRARY_SORTS, LibrarySort } from '../shared/library-sort';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import {
   AppSettings, BUILT_IN_PROFILES, DEFAULT_APP_SETTINGS, DEFAULT_PLAYER_SETTINGS, Profile,
-  sanitizePlayerSettings,
+  clampScale, sanitizePlayerSettings,
 } from '../shared/settings';
 
 const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Game ids only (Scratch project ids), no repeats, a sane length. */
+function cleanOrder(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((id): id is string => typeof id === 'string' && /^\d{1,12}$/.test(id)))].slice(0, 10000);
+}
 const THEME_ID = /^(?:[a-z0-9-]{1,40}|custom:[\w .-]{1,80}\.css)$/i;
 const PROFILE_ID = /^[a-z0-9-]{1,40}$/;
 const MAX_PROFILES = 50;
@@ -19,6 +26,14 @@ interface StoredSettings {
   username: string;
   defaultProfile: string;
   customProfiles: { id: string; name: string; settings: unknown }[];
+  updateChannel?: 'stable' | 'beta' | null;
+  autoDownloadUpdates?: boolean;
+  librarySort?: string;
+  favoritesFirst?: boolean;
+  uiScale?: number;
+  themedIcon?: boolean;
+  libraryScale?: number;
+  customOrder?: unknown;
 }
 
 function cleanName(name: unknown, fallback: string): string {
@@ -88,6 +103,14 @@ export class SettingsStore {
       username: typeof raw?.username === 'string' ? raw.username.slice(0, 32) : '',
       defaultProfile: profiles.some((p) => p.id === raw?.defaultProfile) ? raw.defaultProfile : 'enhanced',
       profiles,
+      updateChannel: raw?.updateChannel === 'stable' || raw?.updateChannel === 'beta' ? raw.updateChannel : null,
+      autoDownloadUpdates: raw?.autoDownloadUpdates === true,
+      librarySort: LIBRARY_SORTS.some((s) => s.id === raw?.librarySort) ? raw!.librarySort as LibrarySort : 'added',
+      favoritesFirst: raw?.favoritesFirst !== false,
+      uiScale: clampScale(raw?.uiScale),
+      themedIcon: raw?.themedIcon !== false,
+      libraryScale: clampScale(raw?.libraryScale),
+      customOrder: cleanOrder(raw?.customOrder),
     };
   }
 
@@ -101,6 +124,14 @@ export class SettingsStore {
       customProfiles: this.settings.profiles
         .filter((p) => !p.builtIn)
         .map(({ id, name, settings }) => ({ id, name, settings })),
+      updateChannel: this.settings.updateChannel,
+      autoDownloadUpdates: this.settings.autoDownloadUpdates,
+      librarySort: this.settings.librarySort,
+      favoritesFirst: this.settings.favoritesFirst,
+      uiScale: this.settings.uiScale,
+      themedIcon: this.settings.themedIcon,
+      libraryScale: this.settings.libraryScale,
+      customOrder: this.settings.customOrder,
     };
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(stored, null, 2));
@@ -121,6 +152,16 @@ export class SettingsStore {
     if (typeof patch?.defaultProfile === 'string' && next.profiles.some((p) => p.id === patch.defaultProfile)) {
       next.defaultProfile = patch.defaultProfile;
     }
+    if (patch?.updateChannel === 'stable' || patch?.updateChannel === 'beta' || patch?.updateChannel === null) {
+      next.updateChannel = patch.updateChannel;
+    }
+    if (typeof patch?.autoDownloadUpdates === 'boolean') next.autoDownloadUpdates = patch.autoDownloadUpdates;
+    if (LIBRARY_SORTS.some((s) => s.id === patch?.librarySort)) next.librarySort = patch.librarySort;
+    if (typeof patch?.favoritesFirst === 'boolean') next.favoritesFirst = patch.favoritesFirst;
+    if (Array.isArray(patch?.customOrder)) next.customOrder = cleanOrder(patch.customOrder);
+    if (typeof patch?.libraryScale === 'number') next.libraryScale = clampScale(patch.libraryScale, next.libraryScale);
+    if (typeof patch?.themedIcon === 'boolean') next.themedIcon = patch.themedIcon;
+    if (typeof patch?.uiScale === 'number') next.uiScale = clampScale(patch.uiScale, next.uiScale);
     this.settings = next;
     this.write();
     return this.get();

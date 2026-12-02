@@ -1,6 +1,7 @@
 // Types for window.flagship (see src/main/preload.ts).
 import type { AppSettings, PlayerSettings } from '../../shared/settings';
 import type { UpdateCheck } from '../../main/updater';
+import type { InstallKind, UninstallPlan, UpdateState } from '../../shared/updates';
 import type { MenuStatus } from '../../main/desktop-entry';
 import type { CustomThemeInfo } from '../../shared/themes';
 
@@ -18,6 +19,7 @@ export interface Game {
   notes: string;
   profile: string | null;
   settings: Partial<PlayerSettings>;
+  favorite: boolean;
 }
 
 export type Result<T> = { ok: true; result: T } | { ok: false; error: string };
@@ -26,7 +28,8 @@ export type AddResult = { ok: true; game: Game } | { ok: false; error: string };
 
 export interface FlagshipApi {
   listGames(): Promise<Game[]>;
-  addGame(input: string, profile: string | null): Promise<AddResult>;
+  addGame(input: string, profile: string | null, overrides?: Partial<PlayerSettings>): Promise<AddResult>;
+  setFavorite(id: string, favorite: boolean): Promise<Game | null>;
   removeGame(id: string): Promise<void>;
   playGame(id: string): Promise<void>;
   getGame(id: string): Promise<Game | null>;
@@ -35,17 +38,26 @@ export interface FlagshipApi {
   setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings> }): Promise<Game | null>;
   getEffectiveSettings(id: string): Promise<PlayerSettings>;
   getSettings(): Promise<AppSettings>;
-  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile'>>): Promise<AppSettings>;
+  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale' | 'themedIcon' | 'libraryScale' | 'customOrder'>>): Promise<AppSettings>;
   createProfile(name: string, copyFrom: string): Promise<Result<string>>;
   updateProfile(id: string, patch: { name?: string; settings?: Partial<PlayerSettings> }): Promise<Result<AppSettings>>;
   deleteProfile(id: string): Promise<Result<AppSettings>>;
   checkForUpdates(): Promise<Result<UpdateCheck>>;
-  applyUpdate(): Promise<Result<{ from: string; to: string } | { opened: true }>>;
+  applyUpdate(): Promise<Result<{ from: string; to: string } | { opened: true } | { installing: true } | { downloading: true }>>;
   getVersion(): Promise<string>;
   getMenuStatus(): Promise<Result<MenuStatus>>;
   addToMenu(): Promise<Result<MenuStatus>>;
   removeFromMenu(): Promise<Result<MenuStatus>>;
   onUpdateProgress(callback: (stage: string) => void): void;
+  getUpdateState(): Promise<UpdateState | null>;
+  switchBranch(branch: 'main' | 'beta'): Promise<Result<{ from: string; to: string }>>;
+  installKind(): Promise<InstallKind>;
+  reportAccent(color: string): void;
+  downgrade(): Promise<Result<{ mode: 'auto' | 'manual'; version: string; backup: string; command?: string }>>;
+  uninstallPlan(): Promise<UninstallPlan & { dataFolder: string }>;
+  uninstall(deleteData: boolean): Promise<Result<null>>;
+  showDataFolder(): Promise<string>;
+  onUpdateState(callback: (state: UpdateState) => void): void;
   listCustomThemes(): Promise<CustomThemeInfo[]>;
   openThemesFolder(): Promise<void>;
   onAddProgress(callback: (p: { id: string; stage: string; fraction: number }) => void): void;
