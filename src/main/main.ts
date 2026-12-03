@@ -465,6 +465,9 @@ app.whenReady().then(async () => {
       if (process.env.FLAGSHIP_QUIT_WHEN_UPDATE_READY && state.phase === 'ready') app.quit();
     });
   }
+  // A beta build follows the beta channel by default. Save that as a real choice, so updating to a stable
+  // release (which beats its own betas) doesn't quietly drop you off the beta channel.
+  if (settings.get().updateChannel === null && app.getVersion().includes('-')) settings.update({ updateChannel: 'beta' });
   autoUpdate?.setBeta(channel() === 'beta');
   autoUpdate?.setAutoDownload(settings.get().autoDownloadUpdates || Boolean(process.env.FLAGSHIP_QUIT_WHEN_UPDATE_READY));
   // Testing only: run "Back to stable now" against FLAGSHIP_UPDATE_FEED (skips the GitHub lookup and backup).
