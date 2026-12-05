@@ -196,9 +196,13 @@ npm start
 The Store's game list lives in its own repo, **[Techrul/flagship-store](https://github.com/Techrul/flagship-store)**,
 so changing it never needs a Flagship release. Flagship only downloads its `store.json`.
 
-To add or remove a game: in that repo, **Actions → Add to Store → Run workflow**, then enter the project ID and tick
-Verified / Recommended (or paste the line from Flagship's *Add to Store…* once it exists, which includes the game's preset).
-Only the repo owner can run it, and issues are off there, so nobody else can change the Store.
+**Adding a game from Flagship:** turn on **Settings → Updates & about → Store curator tools**, tune the game until it
+plays well, then **⋯ → Add to Store…**: tick Verified / Recommended, add tags and a note, and click **Copy & open the form**.
+Paste the line into the first box of the form that opens and click **Run workflow**. The game's settings become its Store preset.
+
+You can also use the forms directly in that repo: **Actions → Add to Store** (project ID, tags, note, profile, FPS,
+interpolation, controller) or **Actions → Remove from Store**. Only the repo owner can run them, so nobody else can
+change the Store.
 
 </details>
 

@@ -685,3 +685,17 @@ kbd {
 }
 .card.drop-before::before { left: -11px; }
 .card.drop-after::after { right: -11px; }
+
+/* ---------- Store curator tools ---------- */
+.store-form { display: flex; flex-direction: column; gap: 14px; }
+.store-checks { display: flex; gap: 22px; flex-wrap: wrap; }
+.store-checks label, .store-check-wide { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.store-checks input, .store-check-wide input { accent-color: var(--accent); margin: 0; }
+.store-field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+.store-field .dim, .store-check-wide .dim { font-weight: 400; font-size: 12px; }
+.store-field input {
+  padding: 9px 12px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); color: var(--text); font: inherit; font-weight: 400; outline: none;
+}
+.store-field input:focus { border-color: var(--accent); }
+.store-how { font-size: 13px; margin: 0; }

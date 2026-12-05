@@ -101,6 +101,25 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'library-cards-150');
     await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1'; r.dispatchEvent(new Event('change')); })()`);
 
+    // Store curator tools: hidden until turned on; the dialog checks tags as you type.
+    log('Add to Store hidden by default:', await js(`document.querySelector('.card[data-id="104"] [data-action="store"]').hidden`));
+    await js(`window.flagship.setSettings({ storeCurator: true })`);
+    await wait(600);
+    log('…and shown with curator tools on:', await js(`!document.querySelector('.card[data-id="104"] [data-action="store"]').hidden`));
+    await js(`document.querySelector('.card[data-id="104"] [data-action="store"]').click()`);
+    await wait(400);
+    await js(`(() => { const t = document.getElementById('store-tags'); t.value = 'Platformer, b@d'; t.dispatchEvent(new Event('input')); })()`);
+    await wait(200);
+    log('bad tag → button disabled:', await js(`document.getElementById('store-copy').disabled + ' | ' + document.getElementById('store-error').textContent`));
+    await js(`(() => { const t = document.getElementById('store-tags'); t.value = 'platformer, controller'; t.dispatchEvent(new Event('input'));
+      const n = document.getElementById('store-note'); n.value = 'Great with a controller'; n.dispatchEvent(new Event('input'));
+      document.getElementById('store-recommended').checked = true; })()`);
+    await wait(300);
+    await shot(win, 'store-dialog');
+    await js(`document.getElementById('store-cancel').click()`);
+    await js(`window.flagship.setSettings({ storeCurator: false })`);
+    await wait(300);
+
     // Custom settings while adding: Customize… → turn turbo on → Use these settings.
     await js(`document.getElementById('add-input').value = 'https://scratch.mit.edu/projects/106'`);
     await js(`document.getElementById('add-customize').click()`);

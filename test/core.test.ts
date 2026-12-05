@@ -669,3 +669,35 @@ test('settings: custom order keeps only real game ids, once each', () => {
   store.update({ customOrder: 'nope' }); // ignored
   assert.deepEqual(store.get().customOrder, ['30', '10', '20']);
 });
+
+// ---------- Store curator tools ----------
+import { parseStoreTags, storeEntryLine, storePreset } from '../src/shared/store-entry';
+import { DEFAULT_APP_SETTINGS as APP_DEFAULTS } from '../src/shared/settings';
+
+test('store entry: preset is a built-in profile plus only what differs', () => {
+  const app = { ...APP_DEFAULTS };
+  assert.deepEqual(storePreset({ profile: 'enhanced', settings: {} }, app), { profile: 'enhanced' });
+  assert.deepEqual(storePreset({ profile: 'vanilla', settings: { framerate: 60 } }, app), { profile: 'vanilla', settings: { framerate: 60 } });
+  // An override that matches the profile anyway isn't a change.
+  const enhancedFps = storePreset({ profile: 'enhanced', settings: {} }, app);
+  assert.equal(enhancedFps.settings, undefined);
+  // A custom profile only exists on this computer: described as Enhanced + differences.
+  const custom = { ...app, profiles: [...app.profiles, { id: 'mine', name: 'Mine', builtIn: false, description: '', settings: { ...app.profiles[1].settings, turbo: true } }] };
+  const p = storePreset({ profile: 'mine', settings: {} }, custom as typeof app);
+  assert.equal(p.profile, 'enhanced');
+  assert.equal(p.settings?.turbo, true);
+});
+
+test('store entry: the pasteable line, and the same checks as the Store', () => {
+  const game = { id: '10128407', profile: 'vanilla', settings: { framerate: 60 } };
+  const line = storeEntryLine(game, APP_DEFAULTS, { verified: true, recommended: false, tags: 'Platformer, controller', note: ' Works\ngreat ', includeSettings: true });
+  assert.deepEqual(JSON.parse(line), {
+    id: '10128407', verified: true, recommended: false, tags: ['platformer', 'controller'], note: 'Works great',
+    preset: { profile: 'vanilla', settings: { framerate: 60 } },
+  });
+  assert.equal(JSON.parse(storeEntryLine(game, APP_DEFAULTS, { verified: true, recommended: true, tags: '', note: '', includeSettings: false })).preset, undefined);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { verified: false, recommended: false, tags: '', note: '', includeSettings: true }), /Tick Verified/);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { verified: true, recommended: false, tags: '<b>', note: '', includeSettings: true }), /isn't a valid tag/);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { verified: true, recommended: false, tags: '', note: 'x'.repeat(201), includeSettings: true }), /too long/);
+  assert.deepEqual(parseStoreTags('a, A ,b c'), [['a', 'b-c'], null]);
+});

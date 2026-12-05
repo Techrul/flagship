@@ -48,6 +48,13 @@ export async function initSettings(opts: { onClose(): void; onChange(): void }):
     renderSettingsPage();
   });
 
+  $<HTMLInputElement>('store-curator').addEventListener('change', (event) => {
+    api.setSettings({ storeCurator: (event.target as HTMLInputElement).checked }); // library re-renders on settings change
+  });
+  $('store-repo-link').addEventListener('click', (event) => {
+    event.preventDefault();
+    api.openStore('repo');
+  });
   $('themed-icon-add-menu').addEventListener('click', async () => {
     const res = await api.addToMenu();
     if (!res.ok) alert(res.error);
@@ -126,6 +133,7 @@ export async function renderSettingsPage(): Promise<void> {
   $('theme-missing').hidden = !(current.theme.startsWith('custom:') && !customs.some((t) => t.id === current.theme));
 
   $<HTMLInputElement>('themed-icon').checked = current.themedIcon;
+  $<HTMLInputElement>('store-curator').checked = current.storeCurator;
   if (navigator.userAgent.includes('Linux')) {
     api.getMenuStatus().then((res) => {
       $('themed-icon-menu-hint').hidden = !(res.ok && res.result.supported && !res.result.installed && current.themedIcon);

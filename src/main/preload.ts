@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('flagship', {
   listGames: () => ipcRenderer.invoke('library:list'),
   addGame: (input: string, profile: string | null, overrides?: unknown) => ipcRenderer.invoke('library:add', input, profile, overrides ?? {}),
   setFavorite: (id: string, favorite: boolean) => ipcRenderer.invoke('library:favorite', id, favorite),
+  openStore: (which: 'repo' | 'form') => ipcRenderer.invoke('store:open', which),
   removeGame: (id: string) => ipcRenderer.invoke('library:remove', id),
   playGame: (id: string) => ipcRenderer.invoke('game:play', id),
   getGame: (id: string) => ipcRenderer.invoke('game:get', id),

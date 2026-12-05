@@ -14,6 +14,7 @@ import { DesktopEntry } from './desktop-entry';
 import { performUninstall, uninstallPlan } from './uninstall';
 import { backupData, canGoBackTo } from './downgrade';
 import { Rgb, parseColor, themedIcon } from './theme-icon';
+import { STORE_ADD_FORM, STORE_REPO } from '../shared/store-entry';
 
 // Serves cached thumbnails to the UI as flagship-media://thumb/<id>
 protocol.registerSchemesAsPrivileged([
@@ -193,6 +194,9 @@ function registerIpc(): void {
       return { ok: false, error: message };
     }
   });
+
+  // Store curator tools: opens the Store repo or its Add to Store form. Fixed addresses, so nothing else can be opened this way.
+  ipcMain.handle('store:open', (_event, which: unknown) => shell.openExternal(which === 'form' ? STORE_ADD_FORM : STORE_REPO));
 
   ipcMain.handle('library:favorite', (_event, id: string, favorite: boolean) => {
     const game = library.setFavorite(String(id), favorite === true);

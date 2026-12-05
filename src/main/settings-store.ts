@@ -34,6 +34,7 @@ interface StoredSettings {
   themedIcon?: boolean;
   libraryScale?: number;
   customOrder?: unknown;
+  storeCurator?: boolean;
 }
 
 function cleanName(name: unknown, fallback: string): string {
@@ -111,6 +112,7 @@ export class SettingsStore {
       themedIcon: raw?.themedIcon !== false,
       libraryScale: clampScale(raw?.libraryScale),
       customOrder: cleanOrder(raw?.customOrder),
+      storeCurator: raw?.storeCurator === true,
     };
   }
 
@@ -132,6 +134,7 @@ export class SettingsStore {
       themedIcon: this.settings.themedIcon,
       libraryScale: this.settings.libraryScale,
       customOrder: this.settings.customOrder,
+      storeCurator: this.settings.storeCurator,
     };
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(stored, null, 2));
@@ -158,6 +161,7 @@ export class SettingsStore {
     if (typeof patch?.autoDownloadUpdates === 'boolean') next.autoDownloadUpdates = patch.autoDownloadUpdates;
     if (LIBRARY_SORTS.some((s) => s.id === patch?.librarySort)) next.librarySort = patch.librarySort;
     if (typeof patch?.favoritesFirst === 'boolean') next.favoritesFirst = patch.favoritesFirst;
+    if (typeof patch?.storeCurator === 'boolean') next.storeCurator = patch.storeCurator;
     if (Array.isArray(patch?.customOrder)) next.customOrder = cleanOrder(patch.customOrder);
     if (typeof patch?.libraryScale === 'number') next.libraryScale = clampScale(patch.libraryScale, next.libraryScale);
     if (typeof patch?.themedIcon === 'boolean') next.themedIcon = patch.themedIcon;

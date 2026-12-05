@@ -97,6 +97,7 @@ export interface AppSettings {
   themedIcon: boolean;                 // recolour the app icon's flag to the theme accent
   libraryScale: number;                // size of the game cards, 0.5–2, separate from uiScale
   customOrder: string[];               // game ids, for the Custom (drag to reorder) sort
+  storeCurator: boolean;               // shows "Add to Store…" (for whoever runs the Flagship Store)
 }
 
 export const UI_SCALES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -128,6 +129,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   themedIcon: true,
   libraryScale: 1,
   customOrder: [],
+  storeCurator: false,
 };
 
 /** The profile a game uses: its own choice if it still exists, else the default, else Enhanced. */

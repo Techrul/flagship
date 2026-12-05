@@ -1,6 +1,7 @@
 import { api, Game } from '../shared/api';
 import { resolveProfile } from '../../shared/settings';
 import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared/library-sort';
+import { initStoreCurator, openAddToStore } from './store-curator';
 import {
   GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
 } from './settings-view';
@@ -111,6 +112,7 @@ function renderCard(game: Game): HTMLElement {
   fav.setAttribute('aria-label', favLabel);
   fav.addEventListener('click', () => api.setFavorite(game.id, !game.favorite)); // library:changed re-renders
   card.querySelector<HTMLElement>('[data-action="favorite"]')!.textContent = favLabel;
+  card.querySelector<HTMLElement>('[data-action="store"]')!.hidden = !getSettings().storeCurator;
 
   const menu = card.querySelector<HTMLElement>('.card-dropdown')!;
   card.querySelector('.card-menu')!.addEventListener('click', (event) => {
@@ -123,6 +125,7 @@ function renderCard(game: Game): HTMLElement {
   menu.addEventListener('click', async (event) => {
     const action = (event.target as HTMLElement).dataset.action;
     if (action === 'favorite') api.setFavorite(game.id, !game.favorite);
+    if (action === 'store') openAddToStore(game);
     if (action === 'settings') openGameSettings(game);
     if (action === 'scratch') api.openOnScratch(game.id);
     if (action === 'redownload') await addGame(game.id, game.profile);
@@ -319,6 +322,7 @@ form.addEventListener('submit', (event) => {
 
 api.onLibraryChanged(refresh);
 api.onGameSettingsChanged(refresh);
+initStoreCurator();
 initSettings({
   onClose: () => showView('library'),
   onChange: () => {
