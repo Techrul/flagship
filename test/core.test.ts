@@ -762,3 +762,66 @@ test('store: caches, works offline, and thumbnails only come from Scratch', asyn
   await client.thumbnail('5'); // cached: no download
   assert.equal(asked.length, before);
 });
+
+// ---------- Store front page: rotation and browsing ----------
+import { browse, dayNumber, newInStore, recommendedThisWeek, seededShuffle, spotlight, tagCounts, tagShelvesThisWeek, weekNumber } from '../src/shared/store-browse';
+import type { StoreData, StoreGame } from '../src/shared/store';
+
+function sampleStore(n: number, recommended: number): StoreData {
+  const games: Record<string, StoreGame> = {};
+  const ids: string[] = [];
+  for (let i = 1; i <= n; i++) {
+    const id = String(1000 + i);
+    ids.push(id);
+    games[id] = {
+      id, title: `Game ${i}`, author: i % 2 ? 'alice' : 'Bob', note: i === 3 ? 'Very cozy dungeon' : '',
+      tags: [i % 3 === 0 ? 'cozy' : 'platformer', ...(i % 4 === 0 ? ['controller'] : [])],
+      loves: i * 10, favorites: i, views: (n - i) * 100, verified: i !== n, recommended: i <= recommended,
+      unavailable: false, preset: null,
+    };
+  }
+  return { verified: ids.filter((id) => games[id].verified), recommended: ids.filter((id) => games[id].recommended), games };
+}
+
+test('store rotation: stable within a day/week, changes over time, everyone gets every pick', () => {
+  const data = sampleStore(20, 12);
+  const monday = Date.UTC(2026, 11, 7, 9); // Mon 7 Dec 2026
+  assert.equal(weekNumber(monday), weekNumber(Date.UTC(2026, 11, 13, 23))); // same week through Sunday
+  assert.notEqual(weekNumber(monday), weekNumber(Date.UTC(2026, 11, 14, 0)));
+  assert.equal(spotlight(data, monday)!.id, spotlight(data, monday + 3600_000)!.id); // same all day
+  // 12 recommended games → 12 different spotlights over 12 days
+  const startDay = Math.ceil(dayNumber(Date.UTC(2026, 0, 1)) / 12) * 12; // start of a 12-day round
+  const seen = new Set(Array.from({ length: 12 }, (_, i) => spotlight(data, (startDay + i) * 86400000 + 1)!.id));
+  assert.equal(seen.size, 12, 'every recommended game gets one day per round, no repeats');
+  const thisWeek = recommendedThisWeek(data, monday).map((g) => g.id);
+  assert.equal(thisWeek.length, 8);
+  assert.deepEqual(recommendedThisWeek(data, monday + 2 * 86400000).map((g) => g.id), thisWeek);
+  assert.notDeepEqual(recommendedThisWeek(data, monday + 7 * 86400000).map((g) => g.id), thisWeek);
+  assert.ok(!recommendedThisWeek(data, monday, 8, thisWeek[0]).some((g) => g.id === thisWeek[0])); // spotlight not repeated
+  assert.deepEqual(seededShuffle([1, 2, 3, 4], 5), seededShuffle([1, 2, 3, 4], 5));
+});
+
+test('store front page: tags, tag shelves, new in store, tiny stores', () => {
+  const data = sampleStore(20, 12);
+  const counts = tagCounts(data);
+  assert.deepEqual(counts.map((c) => c.tag), ['platformer', 'cozy', 'controller']);
+  const shelves = tagShelvesThisWeek(data, Date.UTC(2026, 11, 7), 2, 3);
+  assert.equal(shelves.length, 2);
+  for (const shelf of shelves) assert.ok(shelf.games.every((g) => g.tags.includes(shelf.tag)));
+  assert.deepEqual(newInStore(data, 3).map((g) => g.id), ['1001', '1002', '1003']);
+  const one = sampleStore(1, 1);
+  assert.equal(spotlight(one, Date.now())!.id, '1001');
+  assert.deepEqual(tagShelvesThisWeek(one, Date.now()), []); // not enough games for a tag shelf
+  assert.equal(spotlight({ verified: [], recommended: [], games: {} }, Date.now()), null);
+});
+
+test('store browse: search every word, tag filter, verified only, sorts', () => {
+  const data = sampleStore(20, 12);
+  assert.deepEqual(browse(data, { query: 'COZY dungeon', tag: null, verifiedOnly: false, sort: 'loves' }).map((g) => g.id), ['1003']);
+  assert.ok(browse(data, { query: 'bob', tag: 'cozy', verifiedOnly: false, sort: 'loves' }).every((g) => g.author === 'Bob' && g.tags.includes('cozy')));
+  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: true, sort: 'loves' }).length, 19);
+  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'loves' })[0].id, '1020');
+  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'views' })[0].id, '1001');
+  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'title' })[1].title, 'Game 2'); // 2 before 10
+  assert.deepEqual(browse(data, { query: 'nothing matches this', tag: null, verifiedOnly: false, sort: 'loves' }), []);
+});

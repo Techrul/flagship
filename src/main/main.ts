@@ -40,6 +40,18 @@ const channel = () => effectiveChannel(settings.get().updateChannel, app.getVers
 let libraryWindow: BrowserWindow | null = null;
 const playerWindows = new Map<string, BrowserWindow>();
 
+/** How the Store downloads. Smoke test only: a local sample Store (FLAGSHIP_STORE_FIXTURE folder) instead of GitHub. */
+function storeFetch(): ConstructorParameters<typeof StoreClient>[1] {
+  const fixture = process.env.FLAGSHIP_SMOKE && process.env.FLAGSHIP_STORE_FIXTURE;
+  if (!fixture) return (url, init) => net.fetch(url, init);
+  return async (url) => {
+    const thumb = /\/project\/(\d+)_480x360\.png$/.exec(url);
+    const file = thumb ? path.join(fixture, 'thumbs', `${thumb[1]}.png`) : path.join(fixture, 'store.json');
+    if (!fs.existsSync(file)) return new Response('', { status: 404 });
+    return new Response(fs.readFileSync(file));
+  };
+}
+
 // ----- app icon that follows the theme -----
 let iconAccent: Rgb | null = null; // reported by the windows once the theme is applied
 let iconCache: { key: string; image: Electron.NativeImage } | null = null;
@@ -468,7 +480,7 @@ app.whenReady().then(async () => {
   library = new Library(path.join(app.getPath('userData'), 'library'));
   settings = new SettingsStore(app.getPath('userData'));
   customThemes = new CustomThemes(path.join(app.getPath('userData'), 'themes'));
-  store = new StoreClient(path.join(app.getPath('userData'), 'store-cache'), (url, init) => net.fetch(url, init));
+  store = new StoreClient(path.join(app.getPath('userData'), 'store-cache'), storeFetch());
   updater = new Updater(app.getAppPath());
   install = currentInstall();
   if (install.kind === 'appimage' || install.kind === 'nsis' || install.kind === 'system') {

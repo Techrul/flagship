@@ -86,15 +86,53 @@
   <!-- ============ Settings ============ -->
   <!-- ============ Store ============ -->
   <main id="store-view" hidden>
-    <div class="section-head">
+    <div class="store-top">
       <h1>Store</h1>
-      <span id="store-count" class="count"></span>
-      <div class="library-tools">
-        <span id="store-status" class="dim"></span>
-        <button id="store-refresh" class="secondary-button small-button" type="button" title="Check for new games">↻ Refresh</button>
-      </div>
+      <form id="store-search-form" class="store-search" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input id="store-search" type="search" placeholder="Search games, creators, tags…" autocomplete="off" spellcheck="false" aria-label="Search the Store">
+      </form>
+      <span id="store-status" class="dim"></span>
+      <button id="store-refresh" class="icon-button" type="button" title="Check for new games" aria-label="Refresh">↻</button>
     </div>
-    <div id="store-shelves" class="shelves"></div>
+
+    <!-- Front page -->
+    <div id="store-home">
+      <section id="store-hero" class="hero" hidden>
+        <div class="hero-bg" aria-hidden="true"></div>
+        <button class="hero-art" type="button" title="Details"><img alt="" draggable="false"></button>
+        <div class="hero-info">
+          <p class="hero-kicker">🌟 Today's spotlight</p>
+          <h2 class="hero-title"></h2>
+          <p class="hero-author"></p>
+          <p class="hero-note"></p>
+          <div class="store-tags hero-tags"></div>
+          <p class="hero-stats"></p>
+          <div class="hero-actions">
+            <button class="store-add hero-add" type="button"></button>
+            <button class="hero-more secondary-button" type="button">Details</button>
+          </div>
+        </div>
+      </section>
+      <div id="store-rows"></div>
+    </div>
+
+    <!-- Browse: every game, searchable -->
+    <div id="store-browse" hidden>
+      <div class="browse-head">
+        <button id="browse-back" class="secondary-button small-button" type="button">← Store</button>
+        <h2 id="browse-title">All games</h2>
+        <span id="browse-count" class="count"></span>
+        <div class="library-tools">
+          <label class="browse-verified"><input id="browse-verified" type="checkbox"> <span>✅ Verified only</span></label>
+          <label class="sort-pick"><span class="dim">Sort</span><select id="browse-sort" aria-label="Sort"></select></label>
+        </div>
+      </div>
+      <div id="browse-tags" class="tag-chips"></div>
+      <div id="browse-grid" class="store-grid"></div>
+      <p id="browse-none" class="empty-small" hidden>No games match that. Try fewer words, or another tag.</p>
+    </div>
+
     <div id="store-empty" class="empty" hidden>
       <svg class="empty-flag" viewBox="0 0 64 72" aria-hidden="true">
         <ellipse class="empty-flag-base" cx="17" cy="66" rx="9" ry="3.5"/>
@@ -387,25 +425,62 @@
   </dialog>
 
   <template id="store-card-template">
-    <article class="card store-card">
-      <div class="card-art store-art">
+    <article class="scard">
+      <button class="scard-art" type="button" title="Details">
         <img alt="" draggable="false" loading="lazy">
-        <span class="store-badge" hidden>✅ Verified</span>
-      </div>
-      <div class="card-body store-body">
-        <div class="card-text">
-          <h3 class="card-title"></h3>
-          <p class="card-meta"></p>
-          <p class="store-note" hidden></p>
+        <span class="scard-loves"></span>
+        <span class="scard-verified" title="Verified: tested, works well" hidden>✅</span>
+      </button>
+      <div class="scard-body">
+        <h3 class="scard-title"></h3>
+        <p class="scard-author"></p>
+        <div class="scard-foot">
           <div class="store-tags"></div>
+          <button class="scard-add" type="button"></button>
         </div>
-      </div>
-      <div class="store-actions">
-        <button class="store-add" type="button">Add to library</button>
-        <button class="store-scratch link-button" type="button" title="View on Scratch">Scratch ↗</button>
       </div>
     </article>
   </template>
+
+  <template id="store-row-template">
+    <section class="srow">
+      <div class="srow-head">
+        <h2 class="srow-title"></h2>
+        <p class="srow-sub dim"></p>
+        <button class="srow-all link-button" type="button" hidden>See all →</button>
+        <div class="srow-arrows">
+          <button class="srow-left icon-button" type="button" aria-label="Scroll left">‹</button>
+          <button class="srow-right icon-button" type="button" aria-label="Scroll right">›</button>
+        </div>
+      </div>
+      <div class="srow-track"></div>
+    </section>
+  </template>
+
+  <dialog id="store-details" class="dialog store-details">
+    <div class="details-hero">
+      <img id="details-img" alt="" draggable="false">
+      <button id="details-close" class="icon-button" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p id="details-badges" class="hero-kicker"></p>
+      <h2 id="details-title"></h2>
+      <p id="details-author" class="dim"></p>
+      <p id="details-note" class="hero-note"></p>
+      <div id="details-tags" class="store-tags"></div>
+      <div class="details-stats">
+        <div><b id="details-loves"></b><span>loves</span></div>
+        <div><b id="details-favorites"></b><span>favorites</span></div>
+        <div><b id="details-views"></b><span>views</span></div>
+      </div>
+      <p id="details-preset" class="dim"></p>
+    </div>
+    <footer class="dialog-foot">
+      <button id="details-scratch" class="secondary-button" type="button">View on Scratch ↗</button>
+      <span class="foot-spacer"></span>
+      <button id="details-add" class="store-add" type="button"></button>
+    </footer>
+  </dialog>
 
   <template id="card-template">
     <article class="card" draggable="true">

@@ -1,8 +1,12 @@
-// The Store page: shelves of verified and recommended games from Techrul/flagship-store.
-// Everything shown here came from the internet, so it's only ever put on the page as text (never as HTML).
+// The Store: a front page (daily spotlight, weekly recommended mix, tag shelves, new games, the Verified
+// "folder") and a Browse page with search, tags and sorting. Data comes from Techrul/flagship-store.
+// Everything shown here came from the internet, so it only ever goes onto the page as text, never as HTML.
 import { api } from '../shared/api';
 import type { StoreGame, StoreResult } from '../../shared/store';
 import type { PlayerSettings } from '../../shared/settings';
+import {
+  BROWSE_SORTS, BrowseOptions, BrowseSort, browse, newInStore, recommendedThisWeek, spotlight, tagCounts, tagShelvesThisWeek,
+} from '../../shared/store-browse';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -14,92 +18,269 @@ export interface StoreViewHooks {
 
 let hooks: StoreViewHooks;
 let last: StoreResult | null = null;
+let owned = new Set<string>();
+let mode: 'home' | 'browse' = 'home';
+const options: BrowseOptions = { query: '', tag: null, verifiedOnly: false, sort: 'loves' };
 const adding = new Set<string>();
 
-const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '')}k` : String(n));
+const thumb = (id: string) => `flagship-media://store-thumb/${id}`;
+const compact = (n: number) =>
+  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+  : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '')}k` : String(n);
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function renderCard(game: StoreGame, owned: boolean): HTMLElement {
-  const card = ($<HTMLTemplateElement>('store-card-template').content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
-  card.dataset.id = game.id;
-  const img = card.querySelector('img')!;
-  img.src = `flagship-media://store-thumb/${game.id}`;
-  img.addEventListener('error', () => img.classList.add('missing'));
-  card.querySelector<HTMLElement>('.store-badge')!.hidden = !game.verified;
-  card.querySelector('.card-title')!.textContent = game.title;
-  card.querySelector<HTMLElement>('.card-title')!.title = game.title;
-  card.querySelector('.card-meta')!.textContent =
-    [game.author && `by ${game.author}`, game.loves && `♥ ${compact(game.loves)}`].filter(Boolean).join(' · ');
-  const note = card.querySelector<HTMLElement>('.store-note')!;
-  note.textContent = game.note;
-  note.hidden = !game.note;
-  card.querySelector('.store-tags')!.replaceChildren(...game.tags.map((tag) => {
+function tagChips(container: Element, tags: string[]): void {
+  container.replaceChildren(...tags.map((tag) => {
     const chip = document.createElement('span');
     chip.textContent = tag;
     return chip;
   }));
+}
 
-  const button = card.querySelector<HTMLButtonElement>('.store-add')!;
+/** The Add / Play / Adding… / Unavailable button, shared by cards, the spotlight and details. */
+function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { add: string; play: string }): void {
+  const fresh = button.cloneNode(false) as HTMLButtonElement; // drop old listeners
+  button.replaceWith(fresh);
+  fresh.classList.remove('owned');
+  fresh.disabled = false;
   if (game.unavailable) {
-    button.textContent = 'Unavailable on Scratch';
-    button.disabled = true;
-  } else if (owned) {
-    button.textContent = '▶ Play';
-    button.classList.add('owned');
-    button.title = 'Already in your library';
-    button.addEventListener('click', () => api.playGame(game.id));
+    fresh.textContent = 'Unavailable';
+    fresh.title = 'This game is no longer shared on Scratch';
+    fresh.disabled = true;
+  } else if (owned.has(game.id)) {
+    fresh.textContent = labels.play;
+    fresh.title = 'In your library';
+    fresh.classList.add('owned');
+    fresh.addEventListener('click', (event) => { event.stopPropagation(); api.playGame(game.id); });
   } else if (adding.has(game.id)) {
-    button.textContent = 'Adding…';
-    button.disabled = true;
+    fresh.textContent = 'Adding…';
+    fresh.disabled = true;
   } else {
-    button.textContent = 'Add to library';
-    button.title = game.preset ? 'Adds it with settings tuned for this game' : 'Adds it with your default settings';
-    button.addEventListener('click', async () => {
+    fresh.textContent = labels.add;
+    fresh.title = game.preset ? 'Adds it with settings tuned for this game' : 'Adds it with your default settings';
+    fresh.addEventListener('click', async (event) => {
+      event.stopPropagation();
       adding.add(game.id);
-      button.textContent = 'Adding…';
-      button.disabled = true;
+      render();
+      if ($<HTMLDialogElement>('store-details').open) openDetails(game);
       try {
         await hooks.addGame(game.id, game.preset?.profile ?? null, game.preset?.settings ?? {});
       } finally {
         adding.delete(game.id);
-        await render(); // turns into ▶ Play once it's in the library
+        await refreshOwned();
+        render();
+        if ($<HTMLDialogElement>('store-details').open) openDetails(game);
       }
     });
   }
-  card.querySelector('.store-scratch')!.addEventListener('click', () => api.openOnScratch(game.id));
+}
+
+function renderCard(game: StoreGame): HTMLElement {
+  const card = ($<HTMLTemplateElement>('store-card-template').content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
+  card.dataset.id = game.id;
+  const img = card.querySelector('img')!;
+  img.src = thumb(game.id);
+  img.addEventListener('error', () => img.classList.add('missing'));
+  card.querySelector('.scard-loves')!.textContent = `♥ ${compact(game.loves)}`;
+  card.querySelector<HTMLElement>('.scard-verified')!.hidden = !game.verified;
+  card.querySelector('.scard-title')!.textContent = game.title;
+  card.querySelector<HTMLElement>('.scard-title')!.title = game.title;
+  card.querySelector('.scard-author')!.textContent = game.author ? `by ${game.author}` : '';
+  tagChips(card.querySelector('.store-tags')!, game.tags.slice(0, 3));
+  setupAddButton(card.querySelector<HTMLButtonElement>('.scard-add')!, game, { add: '+ Add', play: '▶ Play' });
+  card.querySelector('.scard-art')!.addEventListener('click', () => openDetails(game));
   return card;
 }
 
-function shelf(title: string, ids: string[], result: StoreResult, owned: Set<string>): HTMLElement | null {
-  const games = ids.map((id) => result.data.games[id]).filter((g): g is StoreGame => !!g);
+function row(title: string, sub: string, games: StoreGame[], seeAll?: () => void): HTMLElement | null {
   if (!games.length) return null;
-  const section = document.createElement('section');
-  section.className = 'shelf';
-  const heading = document.createElement('h2');
-  heading.className = 'shelf-title';
-  heading.textContent = title;
-  const grid = document.createElement('div');
-  grid.className = 'grid';
-  grid.append(...games.map((g) => renderCard(g, owned.has(g.id))));
-  section.append(heading, grid);
+  const section = ($<HTMLTemplateElement>('store-row-template').content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
+  section.querySelector('.srow-title')!.textContent = title;
+  section.querySelector('.srow-sub')!.textContent = sub;
+  const all = section.querySelector<HTMLButtonElement>('.srow-all')!;
+  if (seeAll) {
+    all.hidden = false;
+    all.addEventListener('click', seeAll);
+  }
+  const track = section.querySelector<HTMLElement>('.srow-track')!;
+  track.append(...games.map(renderCard));
+  const step = () => track.clientWidth * 0.8;
+  section.querySelector('.srow-left')!.addEventListener('click', () => track.scrollBy({ left: -step() }));
+  section.querySelector('.srow-right')!.addEventListener('click', () => track.scrollBy({ left: step() }));
+  // Arrows only when there's something to scroll to.
+  requestAnimationFrame(() => {
+    section.querySelector<HTMLElement>('.srow-arrows')!.hidden = track.scrollWidth <= track.clientWidth + 4;
+  });
   return section;
 }
 
-async function render(): Promise<void> {
+function renderHero(game: StoreGame | null): void {
+  const hero = $('store-hero');
+  hero.hidden = !game;
+  if (!game) return;
+  hero.querySelector<HTMLElement>('.hero-bg')!.style.backgroundImage = `url("${thumb(game.id)}")`;
+  hero.querySelector<HTMLImageElement>('.hero-art img')!.src = thumb(game.id);
+  hero.querySelector('.hero-title')!.textContent = game.title;
+  hero.querySelector('.hero-author')!.textContent =
+    [game.author && `by ${game.author}`, game.verified && '✅ Verified'].filter(Boolean).join(' · ');
+  const note = hero.querySelector<HTMLElement>('.hero-note')!;
+  note.textContent = game.note;
+  note.hidden = !game.note;
+  tagChips(hero.querySelector('.hero-tags')!, game.tags);
+  hero.querySelector('.hero-stats')!.textContent =
+    `♥ ${compact(game.loves)} loves · ★ ${compact(game.favorites)} favorites · 👁 ${compact(game.views)} views`;
+  setupAddButton(hero.querySelector<HTMLButtonElement>('.hero-add')!, game, { add: 'Add to library', play: '▶ Play' });
+  hero.querySelector<HTMLButtonElement>('.hero-more')!.onclick = () => openDetails(game);
+  hero.querySelector<HTMLButtonElement>('.hero-art')!.onclick = () => openDetails(game);
+}
+
+function folderTile(count: number): HTMLElement {
+  const folder = document.createElement('button');
+  folder.type = 'button';
+  folder.className = 'folder-tile';
+  const icon = document.createElement('span');
+  icon.className = 'folder-icon';
+  icon.textContent = '✅';
+  const text = document.createElement('span');
+  text.className = 'folder-text';
+  const b = document.createElement('b');
+  b.textContent = `Verified games (${count})`;
+  const s = document.createElement('span');
+  s.textContent = 'Every game tested in Flagship, with settings tuned for it.';
+  text.append(b, s);
+  const go = document.createElement('span');
+  go.className = 'folder-go';
+  go.textContent = 'Browse all →';
+  folder.append(icon, text, go);
+  folder.addEventListener('click', () => openBrowse({ verifiedOnly: true, tag: null, query: '' }));
+  return folder;
+}
+
+function tagSection(tags: { tag: string; count: number }[]): HTMLElement | null {
+  if (!tags.length) return null;
+  const section = document.createElement('section');
+  section.className = 'srow';
+  const head = document.createElement('div');
+  head.className = 'srow-head';
+  const h = document.createElement('h2');
+  h.className = 'srow-title';
+  h.textContent = '🏷️ Browse by tag';
+  head.append(h);
+  const chips = document.createElement('div');
+  chips.className = 'tag-chips';
+  chips.append(...tags.slice(0, 24).map(({ tag, count }) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'tag-chip';
+    const n = document.createElement('b');
+    n.textContent = String(count);
+    chip.append(tag, ' ', n);
+    chip.addEventListener('click', () => openBrowse({ tag, verifiedOnly: false, query: '' }));
+    return chip;
+  }));
+  section.append(head, chips);
+  return section;
+}
+
+function renderHome(): void {
+  const data = last!.data;
+  const now = Date.now();
+  const spot = spotlight(data, now);
+  renderHero(spot);
+  const verifiedCount = data.verified.filter((id) => data.games[id] && !data.games[id].unavailable).length;
+  const rows: (HTMLElement | null)[] = [
+    row('⭐ Recommended this week', data.recommended.length > 8 ? 'A new mix every Monday' : '', recommendedThisWeek(data, now, 8, spot?.id)),
+    folderTile(verifiedCount),
+    row('🆕 New in the Store', '', newInStore(data, 12), () => openBrowse({ sort: 'newest', verifiedOnly: false, tag: null, query: '' })),
+    tagSection(tagCounts(data)),
+    ...tagShelvesThisWeek(data, now, 2, 3).map(({ tag, games }) =>
+      row(`🎮 ${tag[0].toUpperCase()}${tag.slice(1)}`, 'Picked this week', games, () => openBrowse({ tag, verifiedOnly: false, query: '' }))),
+  ];
+  $('store-rows').replaceChildren(...rows.filter((r): r is HTMLElement => !!r));
+}
+
+function renderBrowse(): void {
+  const data = last!.data;
+  const results = browse(data, options);
+  $('browse-title').textContent = options.query ? `Results for "${options.query}"`
+    : options.tag ? `Tagged "${options.tag}"` : options.verifiedOnly ? 'Verified games' : 'All games';
+  $('browse-count').textContent = plural(results.length, 'game');
+  $<HTMLInputElement>('browse-verified').checked = options.verifiedOnly;
+  $<HTMLSelectElement>('browse-sort').value = options.sort;
+  $('browse-tags').replaceChildren(...[{ tag: null as string | null, count: 0 }, ...tagCounts(data)].map(({ tag, count }) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `tag-chip${options.tag === tag ? ' active' : ''}`;
+    chip.append(tag ?? 'All tags');
+    if (tag) {
+      const n = document.createElement('b');
+      n.textContent = String(count);
+      chip.append(' ', n);
+    }
+    chip.addEventListener('click', () => { options.tag = options.tag === tag ? null : tag; render(); });
+    return chip;
+  }));
+  $('browse-grid').replaceChildren(...results.map(renderCard));
+  $('browse-none').hidden = results.length > 0;
+}
+
+function render(): void {
   if (!last) return;
-  const owned = await hooks.libraryIds();
-  const shelves = [
-    shelf('⭐ Recommended', last.data.recommended, last, owned),
-    shelf('✅ Verified', last.data.verified, last, owned),
-  ].filter((s): s is HTMLElement => !!s);
-  $('store-shelves').replaceChildren(...shelves);
   const total = Object.keys(last.data.games).length;
-  $('store-count').textContent = total ? `${total} game${total === 1 ? '' : 's'}` : '';
-  $('store-empty').hidden = shelves.length > 0;
-  $('store-empty-title').textContent = last.error && !total ? "Can't reach the Store" : 'The Store is empty';
-  $('store-empty-text').textContent = last.error && !total
-    ? `${last.error} Check your connection and try Refresh.`
+  const empty = total === 0;
+  $('store-empty').hidden = !empty;
+  $('store-home').hidden = empty || mode !== 'home';
+  $('store-browse').hidden = empty || mode !== 'browse';
+  $('store-empty-title').textContent = last.error && empty ? "Can't reach the Store" : 'The Store is empty';
+  $('store-empty-text').textContent = last.error && empty
+    ? `${last.error} Check your connection and try ↻.`
     : 'No games here yet. Check back soon!';
-  $('store-status').textContent = last.offline && total ? 'Offline: showing the last saved Store' : '';
+  $('store-status').textContent = last.offline && !empty ? 'Offline: showing the last saved Store' : '';
+  if (empty) return;
+  if (mode === 'home') renderHome();
+  else renderBrowse();
+}
+
+function openBrowse(next: Partial<BrowseOptions>): void {
+  Object.assign(options, next);
+  if (next.query === '') $<HTMLInputElement>('store-search').value = '';
+  mode = 'browse';
+  render();
+  window.scrollTo(0, 0);
+}
+
+function backToStore(): void {
+  mode = 'home';
+  options.query = '';
+  options.tag = null;
+  $<HTMLInputElement>('store-search').value = '';
+  render();
+  window.scrollTo(0, 0);
+}
+
+function openDetails(game: StoreGame): void {
+  const dialog = $<HTMLDialogElement>('store-details');
+  $<HTMLImageElement>('details-img').src = thumb(game.id);
+  $('details-badges').textContent = [game.verified && '✅ Verified', game.recommended && '⭐ Recommended'].filter(Boolean).join('   ');
+  $('details-title').textContent = game.title;
+  $('details-author').textContent = game.author ? `by ${game.author}` : '';
+  $('details-note').textContent = game.note;
+  $('details-note').hidden = !game.note;
+  tagChips($('details-tags'), game.tags);
+  $('details-loves').textContent = game.loves.toLocaleString();
+  $('details-favorites').textContent = game.favorites.toLocaleString();
+  $('details-views').textContent = game.views.toLocaleString();
+  const changes = Object.keys(game.preset?.settings ?? {}).length;
+  $('details-preset').textContent = game.preset
+    ? `Comes with settings tuned for it: ${game.preset.profile === 'vanilla' ? 'Vanilla' : 'Enhanced'}${changes ? ` + ${plural(changes, 'change')}` : ''}.`
+    : 'Uses your default settings.';
+  setupAddButton($<HTMLButtonElement>('details-add'), game, { add: 'Add to library', play: '▶ Play' });
+  $('details-scratch').onclick = () => api.openOnScratch(game.id);
+  if (!dialog.open) dialog.showModal();
+}
+
+async function refreshOwned(): Promise<void> {
+  owned = await hooks.libraryIds();
 }
 
 /** Shows the Store, downloading a fresh copy if the saved one is old (or `force`). */
@@ -108,8 +289,8 @@ export async function showStore(force = false): Promise<void> {
   refresh.disabled = true;
   if (!last) $('store-status').textContent = 'Loading…';
   try {
-    last = await api.getStore(force);
-    await render();
+    [last] = await Promise.all([api.getStore(force), refreshOwned()]);
+    render();
   } finally {
     refresh.disabled = false;
   }
@@ -118,5 +299,30 @@ export async function showStore(force = false): Promise<void> {
 export function initStoreView(h: StoreViewHooks): void {
   hooks = h;
   $('store-refresh').addEventListener('click', () => showStore(true));
-  api.onLibraryChanged(() => { if (!$('store-view').hidden) render(); });
+  $<HTMLSelectElement>('browse-sort').replaceChildren(...BROWSE_SORTS.map((s) => new Option(s.label, s.id)));
+  $('browse-sort').addEventListener('change', () => { options.sort = $<HTMLSelectElement>('browse-sort').value as BrowseSort; render(); });
+  $('browse-verified').addEventListener('change', () => { options.verifiedOnly = $<HTMLInputElement>('browse-verified').checked; render(); });
+  $('browse-back').addEventListener('click', backToStore);
+
+  // Search: results appear as you type; clearing the box (or Escape) goes back to the front page.
+  const search = $<HTMLInputElement>('store-search');
+  search.addEventListener('input', () => {
+    options.query = search.value.trim();
+    if (options.query) openBrowse({ query: options.query, verifiedOnly: mode === 'browse' ? options.verifiedOnly : false });
+    else if (mode === 'browse') render();
+  });
+  search.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && search.value) { event.stopPropagation(); backToStore(); }
+  });
+  $('store-search-form').addEventListener('submit', (event) => event.preventDefault());
+
+  const details = $<HTMLDialogElement>('store-details');
+  $('details-close').addEventListener('click', () => details.close());
+  details.addEventListener('click', (event) => { if (event.target === details) details.close(); }); // click outside
+
+  api.onLibraryChanged(async () => {
+    if ($('store-view').hidden) return;
+    await refreshOwned();
+    render();
+  });
 }

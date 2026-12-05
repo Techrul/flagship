@@ -160,13 +160,36 @@ export async function runSmokeTest(ctx: {
   await js(`document.getElementById('nav-settings').click()`);
   await wait(800);
   log('gear x before/after opening settings:', before, await gearX());
-  // The Store tab, with the real store.json from GitHub.
+  // The Store tab (real store.json from GitHub, or the sample Store with FLAGSHIP_STORE_FIXTURE).
   await js(`document.getElementById('tab-store').click()`);
-  for (let i = 0; i < 30 && !(await js(`!!document.querySelector('#store-shelves .store-card') || !document.getElementById('store-empty').hidden`)); i++) await wait(300);
+  for (let i = 0; i < 30 && !(await js(`!!document.querySelector('#store-view .scard') || !document.getElementById('store-empty').hidden`)); i++) await wait(300);
   await wait(1500); // thumbnails
-  log('store:', await js(`document.getElementById('store-count').textContent + ' | ' + [...document.querySelectorAll('#store-shelves .shelf-title')].map(h => h.textContent).join(', ') + ' | ' + [...document.querySelectorAll('#store-shelves .card-title')].map(t => t.textContent).join(', ') + ' | status: ' + document.getElementById('store-status').textContent + ' | empty: ' + document.getElementById('store-empty-text').textContent`));
-  log('store thumbnail loaded:', await js(`(() => { const i = document.querySelector('#store-shelves img'); return i ? i.complete && i.naturalWidth > 0 : 'no card'; })()`));
+  log('store front page:', await js(`[document.querySelector('#store-hero .hero-title')?.textContent, ...[...document.querySelectorAll('#store-rows .srow-title, #store-rows .folder-text b')].map(h => h.textContent)].join(' | ')`));
+  log('store thumbnail loaded:', await js(`(() => { const i = document.querySelector('#store-view .scard img'); return i ? i.complete && i.naturalWidth > 0 : 'no card'; })()`));
   await shot(win, 'store');
+  await js(`window.scrollTo(0, 650)`);
+  await wait(400);
+  await shot(win, 'store-scrolled');
+  await js(`window.scrollTo(0, 0)`);
+  // Search as you type → Browse with results
+  await js(`(() => { const s = document.getElementById('store-search'); s.value = 'cozy'; s.dispatchEvent(new Event('input')); })()`);
+  await wait(500);
+  log('search "cozy":', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`));
+  await shot(win, 'store-search');
+  await js(`document.getElementById('browse-back').click()`);
+  await wait(300);
+  // The Verified folder
+  await js(`document.querySelector('.folder-tile')?.click()`);
+  await wait(500);
+  log('verified folder:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent + ' · verified only: ' + document.getElementById('browse-verified').checked`));
+  await shot(win, 'store-browse');
+  // Details
+  await js(`document.querySelector('#browse-grid .scard-art')?.click()`);
+  await wait(500);
+  log('details:', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-preset').textContent`));
+  await shot(win, 'store-details');
+  await js(`document.getElementById('details-close').click()`);
+  await js(`document.getElementById('browse-back').click()`);
   await js(`document.getElementById('tab-library').click()`);
   await wait(300);
   await js(`document.getElementById('themed-icon').scrollIntoView({ block: 'center' })`);
