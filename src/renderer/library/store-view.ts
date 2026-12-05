@@ -5,7 +5,8 @@ import { api } from '../shared/api';
 import type { StoreGame, StoreResult } from '../../shared/store';
 import type { PlayerSettings } from '../../shared/settings';
 import {
-  BROWSE_SORTS, BrowseOptions, BrowseSort, browse, newInStore, recommendedThisWeek, spotlight, tagCounts, tagShelvesThisWeek,
+  BROWSE_SORTS, BrowseOptions, BrowseSort, browse, dayNumber, newInStore, recommendedThisWeek, seededShuffle, spotlight, tagCounts,
+  tagShelvesThisWeek,
 } from '../../shared/store-browse';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -134,7 +135,50 @@ function renderHero(game: StoreGame | null): void {
     `♥ ${compact(game.loves)} loves · ★ ${compact(game.favorites)} favorites · 👁 ${compact(game.views)} views`;
   setupAddButton(hero.querySelector<HTMLButtonElement>('.hero-add')!, game, { add: 'Add to library', play: '▶ Play' });
   hero.querySelector<HTMLButtonElement>('.hero-more')!.onclick = () => openDetails(game);
+  renderHeroSide(game);
   hero.querySelector<HTMLButtonElement>('.hero-art')!.onclick = () => openDetails(game);
+}
+
+/** "Also worth a look": up to 4 other picks beside the spotlight (wide windows only), changing daily with it. */
+function renderHeroSide(spot: StoreGame): void {
+  const data = last!.data;
+  const now = Date.now();
+  // Prefer verified games that aren't already in the Recommended row below (a different set each day), and
+  // only fall back to that row when the Store is small.
+  const inRow = new Set(recommendedThisWeek(data, now, 8, spot.id).map((g) => g.id));
+  const others = seededShuffle(data.verified, dayNumber(now)).filter((id) => !inRow.has(id));
+  const seen = new Set([spot.id]);
+  const picks: StoreGame[] = [];
+  for (const id of [...others, ...inRow]) {
+    const g = data.games[id];
+    if (picks.length === 4) break;
+    if (!g || g.unavailable || seen.has(id)) continue;
+    seen.add(id);
+    picks.push(g);
+  }
+  const side = $('store-hero').querySelector<HTMLElement>('.hero-side')!;
+  side.hidden = picks.length === 0;
+  side.querySelector('.hero-side-list')!.replaceChildren(...picks.map((g) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'side-item';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.addEventListener('error', () => img.classList.add('missing'));
+    img.src = thumb(g.id);
+    const text = document.createElement('span');
+    text.className = 'side-text';
+    const title = document.createElement('b');
+    title.textContent = g.title;
+    const meta = document.createElement('span');
+    meta.textContent = [g.author && `by ${g.author}`, `♥ ${compact(g.loves)}`].filter(Boolean).join(' · ');
+    text.append(title, meta);
+    item.append(img, text);
+    item.title = g.title;
+    item.addEventListener('click', () => openDetails(g));
+    return item;
+  }));
 }
 
 function folderTile(count: number): HTMLElement {

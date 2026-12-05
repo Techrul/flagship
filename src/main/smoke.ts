@@ -167,6 +167,12 @@ export async function runSmokeTest(ctx: {
   log('store front page:', await js(`[document.querySelector('#store-hero .hero-title')?.textContent, ...[...document.querySelectorAll('#store-rows .srow-title, #store-rows .folder-text b')].map(h => h.textContent)].join(' | ')`));
   log('store thumbnail loaded:', await js(`(() => { const i = document.querySelector('#store-view .scard img'); return i ? i.complete && i.naturalWidth > 0 : 'no card'; })()`));
   await shot(win, 'store');
+  const [w0, h0] = win.getSize();
+  win.setSize(1900, 900);
+  await wait(800);
+  await shot(win, 'store-wide');
+  win.setSize(w0, h0);
+  await wait(400);
   await js(`window.scrollTo(0, 650)`);
   await wait(400);
   await shot(win, 'store-scrolled');
