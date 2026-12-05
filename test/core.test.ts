@@ -703,7 +703,7 @@ test('store entry: the pasteable line, and the same checks as the Store', () => 
 });
 
 // ---------- the Store page's data ----------
-import { StoreClient, parseStore, STORE_JSON_URL } from '../src/main/store';
+import { StoreClient, parseStore, STORE_API_URL, STORE_JSON_URL } from '../src/main/store';
 
 test('store: only clean data gets through', () => {
   const data = parseStore({
@@ -737,7 +737,7 @@ test('store: caches, works offline, and thumbnails only come from Scratch', asyn
   const fetchImpl = async (url: string) => {
     asked.push(url);
     if (!online) throw new Error('offline');
-    if (url === STORE_JSON_URL) return { ok: true, status: 200, json: async () => ({ verified: ['5'], recommended: [], games: { 5: { title: 'Five', verified: true } } }), arrayBuffer: async () => new ArrayBuffer(0) };
+    if (url === STORE_JSON_URL || url === STORE_API_URL) return { ok: true, status: 200, json: async () => ({ verified: ['5'], recommended: [], games: { 5: { title: 'Five', verified: true } } }), arrayBuffer: async () => new ArrayBuffer(0) };
     return { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => new Uint8Array([137, 80, 78, 71]).buffer };
   };
   const client = new StoreClient(dir, fetchImpl);
@@ -745,7 +745,7 @@ test('store: caches, works offline, and thumbnails only come from Scratch', asyn
   assert.equal(first.data.games['5'].title, 'Five');
   assert.equal(first.offline, false);
   await client.get(); // fresh enough: no second download
-  assert.equal(asked.filter((u) => u === STORE_JSON_URL).length, 1);
+  assert.equal(asked.filter((u) => u === STORE_API_URL || u === STORE_JSON_URL).length, 1);
 
   online = false;
   const offline = await new StoreClient(dir, fetchImpl).get(true); // new start, no internet: the saved copy
@@ -824,4 +824,48 @@ test('store browse: search every word, tag filter, verified only, sorts', () => 
   assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'views' })[0].id, '1001');
   assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'title' })[1].title, 'Game 2'); // 2 before 10
   assert.deepEqual(browse(data, { query: 'nothing matches this', tag: null, verifiedOnly: false, sort: 'loves' }), []);
+});
+
+test('store: GitHub API first (fresh), cached address when the hourly limit is hit, API again after the reset', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-api-'));
+  const asked: string[] = [];
+  let apiState: 'ok' | 'limited' | 'down' = 'ok';
+  const resetAt = Math.floor(Date.now() / 1000) + 3600;
+  const store = (title: string) => ({ verified: ['5'], recommended: [], games: { 5: { title, verified: true } } });
+  const fetchImpl = async (url: string, init?: { headers?: Record<string, string> }) => {
+    asked.push(url);
+    const empty = { arrayBuffer: async () => new ArrayBuffer(0), headers: { get: () => null } };
+    if (url === STORE_API_URL) {
+      assert.equal(init?.headers?.accept, 'application/vnd.github.raw+json');
+      if (apiState === 'down') throw new Error('unreachable');
+      if (apiState === 'limited') {
+        return { ...empty, ok: false, status: 403, json: async () => ({ message: 'API rate limit exceeded' }),
+          headers: { get: (h: string) => (h === 'x-ratelimit-reset' ? String(resetAt) : null) } };
+      }
+      return { ...empty, ok: true, status: 200, json: async () => store('From the API') };
+    }
+    if (url === STORE_JSON_URL) return { ...empty, ok: true, status: 200, json: async () => store('From the cached file') };
+    return { ...empty, ok: false, status: 404, json: async () => ({}) };
+  };
+  const client = new StoreClient(dir, fetchImpl);
+
+  assert.equal((await client.get(true)).data.games['5'].title, 'From the API');
+  assert.equal(client.lastSource, 'api');
+
+  apiState = 'limited';
+  assert.equal((await client.get(true)).data.games['5'].title, 'From the cached file');
+  assert.deepEqual(asked.slice(-2), [STORE_API_URL, STORE_JSON_URL]);
+
+  // Until the reset, the API isn't even asked.
+  apiState = 'ok';
+  await client.get(true);
+  assert.deepEqual(asked.slice(-1), [STORE_JSON_URL]);
+  assert.equal(client.lastSource, 'raw');
+
+  // API unreachable (not limited): falls back, and tries the API again next time.
+  const other = new StoreClient(fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-api2-')), fetchImpl);
+  apiState = 'down';
+  assert.equal((await other.get(true)).data.games['5'].title, 'From the cached file');
+  apiState = 'ok';
+  assert.equal((await other.get(true)).data.games['5'].title, 'From the API');
 });

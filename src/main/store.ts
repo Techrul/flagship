@@ -5,12 +5,16 @@ import * as path from 'node:path';
 import { sanitizePlayerSettings } from '../shared/settings';
 import type { StoreData, StoreGame, StoreResult } from '../shared/store';
 
+// Always fresh, but GitHub allows 60 of these an hour per internet connection without an account.
+export const STORE_API_URL = 'https://api.github.com/repos/Techrul/flagship-store/contents/store.json?ref=main';
+// No limit, but GitHub caches it for up to 5 minutes. Used when the API says no.
 export const STORE_JSON_URL = 'https://raw.githubusercontent.com/Techrul/flagship-store/main/store.json';
 const REFRESH_AFTER_MS = 10 * 60 * 1000; // GitHub caches the file for ~5 minutes anyway
 const ID = /^\d{1,12}$/;
 
 type FetchLike = (url: string, init?: { headers?: Record<string, string> }) => Promise<{
   ok: boolean; status: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer>;
+  headers?: { get(name: string): string | null };
 }>;
 
 const text = (value: unknown, max: number): string =>
@@ -53,6 +57,9 @@ export function parseStore(raw: unknown): StoreData {
 export class StoreClient {
   private memory: { data: StoreData; fetchedAt: number } | null = null;
   private inflight: Promise<StoreResult> | null = null;
+  private apiBlockedUntil = 0; // GitHub's hourly API limit was hit: skip the API until it resets
+  /** Where the last download came from (for tests and troubleshooting). */
+  lastSource: 'api' | 'raw' | null = null;
 
   constructor(private readonly dir: string, private readonly fetchImpl: FetchLike) {}
 
@@ -79,11 +86,36 @@ export class StoreClient {
     return this.inflight;
   }
 
+  /** The newest store.json: GitHub's API first (always fresh), the cached file address if the API says no. */
+  private async fetchStoreJson(): Promise<unknown> {
+    if (Date.now() >= this.apiBlockedUntil) {
+      try {
+        const res = await this.fetchImpl(STORE_API_URL, {
+          headers: { accept: 'application/vnd.github.raw+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'Flagship' },
+        });
+        if (res.ok) {
+          this.lastSource = 'api';
+          return await res.json();
+        }
+        if (res.status === 403 || res.status === 429) {
+          // Out of free requests: GitHub says when they come back (seconds since 1970). Default to an hour.
+          const reset = Number(res.headers?.get('x-ratelimit-reset')) * 1000;
+          const retryAfter = Number(res.headers?.get('retry-after')) * 1000;
+          this.apiBlockedUntil = reset > Date.now() ? reset : Date.now() + (retryAfter > 0 ? retryAfter : 60 * 60 * 1000);
+        }
+      } catch {
+        // API unreachable: try the other address below.
+      }
+    }
+    const res = await this.fetchImpl(STORE_JSON_URL, { headers: { 'cache-control': 'no-cache' } });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+    this.lastSource = 'raw';
+    return res.json();
+  }
+
   private async download(): Promise<StoreResult> {
     try {
-      const res = await this.fetchImpl(STORE_JSON_URL, { headers: { 'cache-control': 'no-cache' } });
-      if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-      const data = parseStore(await res.json());
+      const data = parseStore(await this.fetchStoreJson());
       const fetchedAt = Date.now();
       this.memory = { data, fetchedAt };
       fs.mkdirSync(this.dir, { recursive: true });
