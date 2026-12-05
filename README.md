@@ -20,6 +20,7 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 
 - **Add games** by pasting a Scratch or TurboWarp link, or just the project ID
 - **Games are saved locally**, so they keep working even if they get unshared
+- **Store** with verified and recommended games: one click adds a game with settings tuned for it (list kept in [flagship-store](https://github.com/Techrul/flagship-store))
 - **Library** with thumbnails, playtime tracking, a **favorites** shelf, sorting (recently added/played, A–Z, most played, or drag them into your own order) and a card size slider
 - **Cloud-variable saves** are kept on your computer, per game
 - **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off

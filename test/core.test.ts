@@ -701,3 +701,64 @@ test('store entry: the pasteable line, and the same checks as the Store', () => 
   assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { verified: true, recommended: false, tags: '', note: 'x'.repeat(201), includeSettings: true }), /too long/);
   assert.deepEqual(parseStoreTags('a, A ,b c'), [['a', 'b-c'], null]);
 });
+
+// ---------- the Store page's data ----------
+import { StoreClient, parseStore, STORE_JSON_URL } from '../src/main/store';
+
+test('store: only clean data gets through', () => {
+  const data = parseStore({
+    verified: ['536697778', '999', 'evil', '536697778'],
+    recommended: ['536697778'],
+    games: {
+      536697778: {
+        title: "Kiki's Micro Dungeon\u0000", author: 'Henry_da_Cat', note: 'Cozy<b>!</b>', tags: ['cozy', 'Bad Tag', '2d'],
+        stats: { loves: 3795.7, favorites: -3, views: 'lots' }, verified: true, recommended: true,
+        preset: { profile: 'enhanced', settings: { framerate: 60, notASetting: 1, turbo: 'yes' } },
+        thumbnail: 'https://evil.example/x.png',
+      },
+      'not-an-id': { title: 'nope' },
+    },
+  });
+  assert.deepEqual(data.verified, ['536697778']); // unknown, bad and repeated IDs dropped
+  const g = data.games['536697778'];
+  assert.equal(g.title, "Kiki's Micro Dungeon");
+  assert.equal(g.note, 'Cozy<b>!</b>'); // kept as text; the page shows it as text, never HTML
+  assert.deepEqual(g.tags, ['cozy', '2d']);
+  assert.deepEqual([g.loves, g.favorites, g.views], [3795, 0, 0]);
+  assert.deepEqual(g.preset, { profile: 'enhanced', settings: { framerate: 60 } });
+  assert.equal(Object.keys(data.games).length, 1);
+  assert.deepEqual(parseStore('garbage'), { verified: [], recommended: [], games: {} });
+});
+
+test('store: caches, works offline, and thumbnails only come from Scratch', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-'));
+  const asked: string[] = [];
+  let online = true;
+  const fetchImpl = async (url: string) => {
+    asked.push(url);
+    if (!online) throw new Error('offline');
+    if (url === STORE_JSON_URL) return { ok: true, status: 200, json: async () => ({ verified: ['5'], recommended: [], games: { 5: { title: 'Five', verified: true } } }), arrayBuffer: async () => new ArrayBuffer(0) };
+    return { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => new Uint8Array([137, 80, 78, 71]).buffer };
+  };
+  const client = new StoreClient(dir, fetchImpl);
+  const first = await client.get();
+  assert.equal(first.data.games['5'].title, 'Five');
+  assert.equal(first.offline, false);
+  await client.get(); // fresh enough: no second download
+  assert.equal(asked.filter((u) => u === STORE_JSON_URL).length, 1);
+
+  online = false;
+  const offline = await new StoreClient(dir, fetchImpl).get(true); // new start, no internet: the saved copy
+  assert.equal(offline.offline, true);
+  assert.equal(offline.data.games['5'].title, 'Five');
+  assert.match(offline.error!, /Couldn't reach the Store/);
+
+  online = true;
+  const file = await client.thumbnail('5');
+  assert.ok(file && fs.existsSync(file));
+  assert.equal(asked.at(-1), 'https://cdn2.scratch.mit.edu/get_image/project/5_480x360.png');
+  assert.equal(await client.thumbnail('../../etc/passwd'), null);
+  const before = asked.length;
+  await client.thumbnail('5'); // cached: no download
+  assert.equal(asked.length, before);
+});

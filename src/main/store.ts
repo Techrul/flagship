@@ -1,0 +1,119 @@
+// The Store: downloads the game list from Techrul/flagship-store, checks every field, and keeps a copy so the
+// Store still works offline. Flagship only downloads here; nothing is sent back.
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { sanitizePlayerSettings } from '../shared/settings';
+import type { StoreData, StoreGame, StoreResult } from '../shared/store';
+
+export const STORE_JSON_URL = 'https://raw.githubusercontent.com/Techrul/flagship-store/main/store.json';
+const REFRESH_AFTER_MS = 10 * 60 * 1000; // GitHub caches the file for ~5 minutes anyway
+const ID = /^\d{1,12}$/;
+
+type FetchLike = (url: string, init?: { headers?: Record<string, string> }) => Promise<{
+  ok: boolean; status: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer>;
+}>;
+
+const text = (value: unknown, max: number): string =>
+  typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '';
+const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0);
+
+/** Turns whatever came from the internet into clean Store data. Bad games are dropped, not trusted. */
+export function parseStore(raw: unknown): StoreData {
+  const data = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const gamesIn = (data.games && typeof data.games === 'object' ? data.games : {}) as Record<string, unknown>;
+  const games: Record<string, StoreGame> = {};
+  for (const [id, value] of Object.entries(gamesIn)) {
+    if (!ID.test(id) || !value || typeof value !== 'object') continue;
+    const g = value as Record<string, unknown>;
+    const stats = (g.stats && typeof g.stats === 'object' ? g.stats : {}) as Record<string, unknown>;
+    const presetIn = (g.preset && typeof g.preset === 'object' ? g.preset : null) as Record<string, unknown> | null;
+    const profile = presetIn?.profile === 'vanilla' ? 'vanilla' : presetIn?.profile === 'enhanced' ? 'enhanced' : null;
+    games[id] = {
+      id,
+      title: text(g.title, 200) || `Project ${id}`,
+      author: text(g.author, 60),
+      note: text(g.note, 200),
+      tags: Array.isArray(g.tags) ? g.tags.filter((t): t is string => typeof t === 'string' && /^[a-z0-9][a-z0-9-]{0,23}$/.test(t)).slice(0, 8) : [],
+      loves: count(stats.loves),
+      favorites: count(stats.favorites),
+      views: count(stats.views),
+      verified: g.verified === true,
+      recommended: g.recommended === true,
+      unavailable: g.unavailable === true,
+      preset: presetIn
+        ? { profile: profile ?? 'enhanced', settings: sanitizePlayerSettings(presetIn.settings, true) }
+        : null,
+    };
+  }
+  const list = (value: unknown) =>
+    Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string' && id in games))] : [];
+  return { verified: list(data.verified), recommended: list(data.recommended), games };
+}
+
+export class StoreClient {
+  private memory: { data: StoreData; fetchedAt: number } | null = null;
+  private inflight: Promise<StoreResult> | null = null;
+
+  constructor(private readonly dir: string, private readonly fetchImpl: FetchLike) {}
+
+  private get cacheFile(): string {
+    return path.join(this.dir, 'store.json');
+  }
+
+  private readCache(): { data: StoreData; fetchedAt: number } | null {
+    try {
+      const saved = JSON.parse(fs.readFileSync(this.cacheFile, 'utf8'));
+      return { data: parseStore(saved.data), fetchedAt: Number(saved.fetchedAt) || 0 };
+    } catch {
+      return null;
+    }
+  }
+
+  /** The Store. Fresh if possible; the saved copy (with an error message) if GitHub can't be reached. */
+  get(force = false): Promise<StoreResult> {
+    this.memory ??= this.readCache();
+    if (!force && this.memory && Date.now() - this.memory.fetchedAt < REFRESH_AFTER_MS) {
+      return Promise.resolve({ data: this.memory.data, fetchedAt: this.memory.fetchedAt, offline: false, error: null });
+    }
+    this.inflight ??= this.download().finally(() => { this.inflight = null; });
+    return this.inflight;
+  }
+
+  private async download(): Promise<StoreResult> {
+    try {
+      const res = await this.fetchImpl(STORE_JSON_URL, { headers: { 'cache-control': 'no-cache' } });
+      if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+      const data = parseStore(await res.json());
+      const fetchedAt = Date.now();
+      this.memory = { data, fetchedAt };
+      fs.mkdirSync(this.dir, { recursive: true });
+      fs.writeFileSync(this.cacheFile, JSON.stringify({ fetchedAt, data }));
+      return { data, fetchedAt, offline: false, error: null };
+    } catch (error) {
+      const message = `Couldn't reach the Store (${(error as Error).message}).`;
+      if (this.memory) return { data: this.memory.data, fetchedAt: this.memory.fetchedAt, offline: true, error: message };
+      return { data: { verified: [], recommended: [], games: {} }, fetchedAt: 0, offline: true, error: message };
+    }
+  }
+
+  /**
+   * A game's thumbnail as a local file, downloaded from Scratch once and kept. The address is built from the ID
+   * here (never taken from store.json), so the Store can't point Flagship at anything else.
+   */
+  async thumbnail(id: string): Promise<string | null> {
+    if (!ID.test(id)) return null;
+    const file = path.join(this.dir, 'thumbs', `${id}.png`);
+    if (fs.existsSync(file)) return file;
+    try {
+      const res = await this.fetchImpl(`https://cdn2.scratch.mit.edu/get_image/project/${id}_480x360.png`);
+      if (!res.ok) return null;
+      const bytes = Buffer.from(await res.arrayBuffer());
+      if (bytes.length > 5 * 1024 * 1024) return null;
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, bytes);
+      return file;
+    } catch {
+      return null;
+    }
+  }
+}

@@ -14,6 +14,10 @@
       <span class="brand-flag" aria-hidden="true"></span>
       <span class="brand-name">Flagship</span>
     </button>
+    <nav class="tabs" aria-label="Sections">
+      <button id="tab-library" class="tab active" type="button">Library</button>
+      <button id="tab-store" class="tab" type="button">Store</button>
+    </nav>
     <form id="add-form" class="add-form">
       <input id="add-input" type="text" autocomplete="off" spellcheck="false"
              placeholder="Paste a Scratch project link or ID…">
@@ -80,6 +84,28 @@
   </main>
 
   <!-- ============ Settings ============ -->
+  <!-- ============ Store ============ -->
+  <main id="store-view" hidden>
+    <div class="section-head">
+      <h1>Store</h1>
+      <span id="store-count" class="count"></span>
+      <div class="library-tools">
+        <span id="store-status" class="dim"></span>
+        <button id="store-refresh" class="secondary-button small-button" type="button" title="Check for new games">↻ Refresh</button>
+      </div>
+    </div>
+    <div id="store-shelves" class="shelves"></div>
+    <div id="store-empty" class="empty" hidden>
+      <svg class="empty-flag" viewBox="0 0 64 72" aria-hidden="true">
+        <ellipse class="empty-flag-base" cx="17" cy="66" rx="9" ry="3.5"/>
+        <rect class="empty-flag-pole" x="14" y="6" width="6" height="60" rx="3"/>
+        <path class="empty-flag-cloth" d="M20 9 L56 23.5 Q58 24.5 56 25.5 L20 40 Z"/>
+      </svg>
+      <h2 id="store-empty-title">The Store is empty</h2>
+      <p id="store-empty-text">No games here yet. Check back soon!</p>
+    </div>
+  </main>
+
   <main id="settings-view" class="settings-page" hidden>
     <div class="section-head settings-head">
       <h1>Settings</h1>
@@ -359,6 +385,27 @@
       <button id="game-settings-confirm" class="primary-button" type="button" hidden>Use these settings</button>
     </footer>
   </dialog>
+
+  <template id="store-card-template">
+    <article class="card store-card">
+      <div class="card-art store-art">
+        <img alt="" draggable="false" loading="lazy">
+        <span class="store-badge" hidden>✅ Verified</span>
+      </div>
+      <div class="card-body store-body">
+        <div class="card-text">
+          <h3 class="card-title"></h3>
+          <p class="card-meta"></p>
+          <p class="store-note" hidden></p>
+          <div class="store-tags"></div>
+        </div>
+      </div>
+      <div class="store-actions">
+        <button class="store-add" type="button">Add to library</button>
+        <button class="store-scratch link-button" type="button" title="View on Scratch">Scratch ↗</button>
+      </div>
+    </article>
+  </template>
 
   <template id="card-template">
     <article class="card" draggable="true">

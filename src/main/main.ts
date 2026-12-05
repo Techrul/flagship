@@ -15,6 +15,7 @@ import { performUninstall, uninstallPlan } from './uninstall';
 import { backupData, canGoBackTo } from './downgrade';
 import { Rgb, parseColor, themedIcon } from './theme-icon';
 import { STORE_ADD_FORM, STORE_REPO } from '../shared/store-entry';
+import { StoreClient } from './store';
 
 // Serves cached thumbnails to the UI as flagship-media://thumb/<id>
 protocol.registerSchemesAsPrivileged([
@@ -25,6 +26,7 @@ const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
 let library: Library;
 let settings: SettingsStore;
 let customThemes: CustomThemes;
+let store: StoreClient;
 let updater: Updater;
 let desktopEntry: DesktopEntry;
 const ICON = path.join(app.getAppPath(), 'assets', 'icon.png');
@@ -196,6 +198,7 @@ function registerIpc(): void {
   });
 
   // Store curator tools: opens the Store repo or its Add to Store form. Fixed addresses, so nothing else can be opened this way.
+  ipcMain.handle('store:get', (_event, force: unknown) => store.get(force === true));
   ipcMain.handle('store:open', (_event, which: unknown) => shell.openExternal(which === 'form' ? STORE_ADD_FORM : STORE_REPO));
 
   ipcMain.handle('library:favorite', (_event, id: string, favorite: boolean) => {
@@ -446,6 +449,12 @@ function registerMediaProtocol(): void {
       return new Response(fs.readFileSync(file), { headers: { 'content-type': 'text/css', 'cache-control': 'no-store' } });
     }
     const id = url.pathname.replace(/^\//, '');
+    if (url.host === 'store-thumb') {
+      // Store thumbnails: downloaded from Scratch by the main process and cached, so the page itself never
+      // loads anything from the internet.
+      return store.thumbnail(id).then((file) =>
+        file ? net.fetch(pathToFileURL(file).toString()) : new Response('Not found', { status: 404 }));
+    }
     if (url.host !== 'thumb' || !/^\d{1,12}$/.test(id)) {
       return new Response('Not found', { status: 404 });
     }
@@ -459,6 +468,7 @@ app.whenReady().then(async () => {
   library = new Library(path.join(app.getPath('userData'), 'library'));
   settings = new SettingsStore(app.getPath('userData'));
   customThemes = new CustomThemes(path.join(app.getPath('userData'), 'themes'));
+  store = new StoreClient(path.join(app.getPath('userData'), 'store-cache'), (url, init) => net.fetch(url, init));
   updater = new Updater(app.getAppPath());
   install = currentInstall();
   if (install.kind === 'appimage' || install.kind === 'nsis' || install.kind === 'system') {

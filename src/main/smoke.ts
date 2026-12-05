@@ -160,7 +160,15 @@ export async function runSmokeTest(ctx: {
   await js(`document.getElementById('nav-settings').click()`);
   await wait(800);
   log('gear x before/after opening settings:', before, await gearX());
-  await shot(win, 'settings-appearance');
+  // The Store tab, with the real store.json from GitHub.
+  await js(`document.getElementById('tab-store').click()`);
+  for (let i = 0; i < 30 && !(await js(`!!document.querySelector('#store-shelves .store-card') || !document.getElementById('store-empty').hidden`)); i++) await wait(300);
+  await wait(1500); // thumbnails
+  log('store:', await js(`document.getElementById('store-count').textContent + ' | ' + [...document.querySelectorAll('#store-shelves .shelf-title')].map(h => h.textContent).join(', ') + ' | ' + [...document.querySelectorAll('#store-shelves .card-title')].map(t => t.textContent).join(', ') + ' | status: ' + document.getElementById('store-status').textContent + ' | empty: ' + document.getElementById('store-empty-text').textContent`));
+  log('store thumbnail loaded:', await js(`(() => { const i = document.querySelector('#store-shelves img'); return i ? i.complete && i.naturalWidth > 0 : 'no card'; })()`));
+  await shot(win, 'store');
+  await js(`document.getElementById('tab-library').click()`);
+  await wait(300);
   await js(`document.getElementById('themed-icon').scrollIntoView({ block: 'center' })`);
   await wait(400);
   log('app menu hint shown (no menu entry yet):', await js(`!document.getElementById('themed-icon-menu-hint').hidden`));

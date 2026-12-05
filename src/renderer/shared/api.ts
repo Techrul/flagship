@@ -2,6 +2,7 @@
 import type { AppSettings, PlayerSettings } from '../../shared/settings';
 import type { UpdateCheck } from '../../main/updater';
 import type { InstallKind, UninstallPlan, UpdateState } from '../../shared/updates';
+import type { StoreResult } from '../../shared/store';
 import type { MenuStatus } from '../../main/desktop-entry';
 import type { CustomThemeInfo } from '../../shared/themes';
 
@@ -31,6 +32,7 @@ export interface FlagshipApi {
   addGame(input: string, profile: string | null, overrides?: Partial<PlayerSettings>): Promise<AddResult>;
   setFavorite(id: string, favorite: boolean): Promise<Game | null>;
   openStore(which: 'repo' | 'form'): Promise<void>;
+  getStore(force?: boolean): Promise<StoreResult>;
   removeGame(id: string): Promise<void>;
   playGame(id: string): Promise<void>;
   getGame(id: string): Promise<Game | null>;

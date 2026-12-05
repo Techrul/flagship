@@ -2,6 +2,7 @@ import { api, Game } from '../shared/api';
 import { resolveProfile } from '../../shared/settings';
 import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared/library-sort';
 import { initStoreCurator, openAddToStore } from './store-curator';
+import { initStoreView, showStore } from './store-view';
 import {
   GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
 } from './settings-view';
@@ -23,20 +24,29 @@ const template = $<HTMLTemplateElement>('card-template');
 // ---------- navigation ----------
 const libraryView = $<HTMLElement>('library-view');
 const settingsView = $<HTMLElement>('settings-view');
+const storeView = $<HTMLElement>('store-view');
 const settingsButton = $<HTMLButtonElement>('nav-settings');
+let lastMainView: 'library' | 'store' = 'library'; // where closing Settings goes back to
 
-function showView(view: 'library' | 'settings') {
+function showView(view: 'library' | 'settings' | 'store') {
   libraryView.hidden = view !== 'library';
   settingsView.hidden = view !== 'settings';
+  storeView.hidden = view !== 'store';
   settingsButton.classList.toggle('active', view === 'settings');
+  $('tab-library').classList.toggle('active', view === 'library');
+  $('tab-store').classList.toggle('active', view === 'store');
+  if (view !== 'settings') lastMainView = view;
   if (view === 'settings') renderSettingsPage();
+  if (view === 'store') showStore();
   window.scrollTo(0, 0);
 }
-settingsButton.addEventListener('click', () => showView(settingsView.hidden ? 'settings' : 'library'));
+settingsButton.addEventListener('click', () => showView(settingsView.hidden ? 'settings' : lastMainView));
 $('nav-library').addEventListener('click', () => showView('library'));
+$('tab-library').addEventListener('click', () => showView('library'));
+$('tab-store').addEventListener('click', () => showView('store'));
 document.addEventListener('keydown', (event) => {
   const dialogOpen = document.querySelector('dialog[open]');
-  if (event.key === 'Escape' && !settingsView.hidden && !dialogOpen) showView('library');
+  if (event.key === 'Escape' && !settingsView.hidden && !dialogOpen) showView(lastMainView);
 });
 
 // ---------- status bar ----------
@@ -293,21 +303,24 @@ customizeButton.addEventListener('click', async () => {
 });
 
 let busy = false;
-async function addGame(text: string, profile: string | null, overrides?: GameConfig['overrides']) {
-  if (busy || !text.trim()) return;
+async function addGame(text: string, profile: string | null, overrides?: GameConfig['overrides'], fromStore = false): Promise<boolean> {
+  if (busy || !text.trim()) return false;
   busy = true;
   addButton.disabled = true;
   showStatus('Looking up project…');
   try {
     const result = await api.addGame(text, profile, overrides);
     if (result.ok) {
-      input.value = '';
-      if (overrides) { customAdd = null; renderAddProfile(); } // custom settings were for that game
-      showStatus(`Added "${result.game.title}" ✓`, { progress: 1, autoHide: true });
+      if (!fromStore) {
+        input.value = '';
+        if (overrides) { customAdd = null; renderAddProfile(); } // custom settings were for that game
+      }
+      showStatus(`Added "${result.game.title}" ✓${fromStore ? ' It\'s in your Library.' : ''}`, { progress: 1, autoHide: true });
       await refresh();
-    } else {
-      showStatus(result.error, { error: true });
+      return true;
     }
+    showStatus(result.error, { error: true });
+    return false;
   } finally {
     busy = false;
     addButton.disabled = false;
@@ -323,8 +336,12 @@ form.addEventListener('submit', (event) => {
 api.onLibraryChanged(refresh);
 api.onGameSettingsChanged(refresh);
 initStoreCurator();
+initStoreView({
+  addGame: (id, profile, overrides) => addGame(id, profile, overrides, true),
+  libraryIds: async () => new Set((await api.listGames()).map((g) => g.id)),
+});
 initSettings({
-  onClose: () => showView('library'),
+  onClose: () => showView(lastMainView),
   onChange: () => {
     renderAddProfile();
     refresh();
