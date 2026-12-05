@@ -119,7 +119,10 @@ function renderHero(game: StoreGame | null): void {
   hero.hidden = !game;
   if (!game) return;
   hero.querySelector<HTMLElement>('.hero-bg')!.style.backgroundImage = `url("${thumb(game.id)}")`;
-  hero.querySelector<HTMLImageElement>('.hero-art img')!.src = thumb(game.id);
+  const heroImg = hero.querySelector<HTMLImageElement>('.hero-art img')!;
+  heroImg.classList.remove('missing');
+  heroImg.onerror = () => heroImg.classList.add('missing'); // no broken-image icon if the thumbnail can't load
+  heroImg.src = thumb(game.id);
   hero.querySelector('.hero-title')!.textContent = game.title;
   hero.querySelector('.hero-author')!.textContent =
     [game.author && `by ${game.author}`, game.verified && '✅ Verified'].filter(Boolean).join(' · ');
@@ -260,7 +263,10 @@ function backToStore(): void {
 
 function openDetails(game: StoreGame): void {
   const dialog = $<HTMLDialogElement>('store-details');
-  $<HTMLImageElement>('details-img').src = thumb(game.id);
+  const detailsImg = $<HTMLImageElement>('details-img');
+  detailsImg.classList.remove('missing');
+  detailsImg.onerror = () => detailsImg.classList.add('missing');
+  detailsImg.src = thumb(game.id);
   $('details-badges').textContent = [game.verified && '✅ Verified', game.recommended && '⭐ Recommended'].filter(Boolean).join('   ');
   $('details-title').textContent = game.title;
   $('details-author').textContent = game.author ? `by ${game.author}` : '';

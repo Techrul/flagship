@@ -869,3 +869,30 @@ test('store: GitHub API first (fresh), cached address when the hourly limit is h
   apiState = 'ok';
   assert.equal((await other.get(true)).data.games['5'].title, 'From the API');
 });
+
+test('store: the saved copy keeps every stat (reopening Flagship used to show 0 loves/views)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-cache-'));
+  const raw = {
+    verified: ['5'], recommended: ['5'],
+    games: { 5: { title: 'Five', author: 'me', tags: ['cozy'], note: 'hi', stats: { loves: 11524, favorites: 10547, views: 236904 }, verified: true, recommended: true, preset: { profile: 'vanilla', settings: { framerate: 60 } } } },
+  };
+  let online = true;
+  const fetchImpl = async () => {
+    if (!online) throw new Error('offline');
+    return { ok: true, status: 200, json: async () => raw, arrayBuffer: async () => new ArrayBuffer(0), headers: { get: () => null } };
+  };
+  const fresh = (await new StoreClient(dir, fetchImpl).get(true)).data;
+  // Reopening Flagship (new client) within 10 minutes reads the saved copy...
+  const reopened = (await new StoreClient(dir, fetchImpl).get()).data;
+  // ...and so does being offline.
+  online = false;
+  const offline = (await new StoreClient(dir, fetchImpl).get(true)).data;
+  for (const data of [reopened, offline]) assert.deepEqual(data, fresh);
+  assert.deepEqual([fresh.games['5'].loves, fresh.games['5'].favorites, fresh.games['5'].views], [11524, 10547, 236904]);
+
+  // A copy saved by the buggy version (checked data, no `raw`) is ignored, so the Store is downloaded again.
+  const old = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-old-'));
+  fs.writeFileSync(path.join(old, 'store.json'), JSON.stringify({ fetchedAt: Date.now(), data: fresh }));
+  online = true;
+  assert.equal((await new StoreClient(old, fetchImpl).get()).data.games['5'].loves, 11524);
+});

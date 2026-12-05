@@ -67,10 +67,16 @@ export class StoreClient {
     return path.join(this.dir, 'store.json');
   }
 
+  /**
+   * The saved copy is store.json exactly as downloaded (`raw`), checked again on every read. (Older versions
+   * saved the already-checked data, and checking that a second time lost the stats, so those copies are ignored
+   * and the Store is simply downloaded again.)
+   */
   private readCache(): { data: StoreData; fetchedAt: number } | null {
     try {
       const saved = JSON.parse(fs.readFileSync(this.cacheFile, 'utf8'));
-      return { data: parseStore(saved.data), fetchedAt: Number(saved.fetchedAt) || 0 };
+      if (!saved || typeof saved !== 'object' || !('raw' in saved)) return null;
+      return { data: parseStore(saved.raw), fetchedAt: Number(saved.fetchedAt) || 0 };
     } catch {
       return null;
     }
@@ -115,11 +121,12 @@ export class StoreClient {
 
   private async download(): Promise<StoreResult> {
     try {
-      const data = parseStore(await this.fetchStoreJson());
+      const raw = await this.fetchStoreJson();
+      const data = parseStore(raw);
       const fetchedAt = Date.now();
       this.memory = { data, fetchedAt };
       fs.mkdirSync(this.dir, { recursive: true });
-      fs.writeFileSync(this.cacheFile, JSON.stringify({ fetchedAt, data }));
+      fs.writeFileSync(this.cacheFile, JSON.stringify({ fetchedAt, raw }));
       return { data, fetchedAt, offline: false, error: null };
     } catch (error) {
       const message = `Couldn't reach the Store (${(error as Error).message}).`;
