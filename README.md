@@ -167,9 +167,9 @@ The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any col
 |---|---|
 | v0.1 – v0.3 | ✅ Library, downloader, player, settings, profiles, themes, pause button |
 | v0.4 | ✅ Builds for every platform, GitHub releases, package managers |
-| v0.5 | ✅ Self-updating, beta channel, uninstall button |
+| v0.5 | ✅ Self-updating, beta channel, uninstall button, favorites, sorting |
 | Next | Per-game notes & save-code vault, collections |
-| Then | Search Scratch, curated recommendations, studio import |
+| Then | **Store**: verified and recommended games with tuned presets (the list lives in [flagship-store](https://github.com/Techrul/flagship-store)), search Scratch, studio import |
 | Then | Big picture mode, controller navigation, verified controller presets |
 | Later | Save states, plugins, maybe itch.io |
 
@@ -189,6 +189,18 @@ npm start
 - `npm test` runs the tests, `npm run build` makes a production build, `npm run dist` builds installers into `release/`.
 
 ## Maintainer notes
+
+<details>
+<summary>The Store</summary>
+
+The Store's game list lives in its own repo, **[Techrul/flagship-store](https://github.com/Techrul/flagship-store)**,
+so changing it never needs a Flagship release. Flagship only downloads its `store.json`.
+
+To add or remove a game: in that repo, **Actions → Add to Store → Run workflow**, then enter the project ID and tick
+Verified / Recommended (or paste the line from Flagship's *Add to Store…* once it exists, which includes the game's preset).
+Only the repo owner can run it, and issues are off there, so nobody else can change the Store.
+
+</details>
 
 <details>
 <summary>Releasing</summary>
