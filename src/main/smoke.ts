@@ -196,6 +196,21 @@ export async function runSmokeTest(ctx: {
   await shot(win, 'store-details');
   await js(`document.getElementById('details-close').click()`);
   await js(`document.getElementById('browse-back').click()`);
+  await wait(300);
+  // Staff pick + Try something new
+  await js(`document.querySelector('.staff')?.scrollIntoView({ block: 'start' })`);
+  await wait(500);
+  log('staff pick:', await js(`(document.querySelector('.staff-info h3')?.textContent ?? 'none') + ' · ' + (document.querySelector('.staff-quote')?.textContent ?? '')`));
+  await shot(win, 'store-staff');
+  await js(`window.scrollTo(0, 0)`);
+  await js(`document.getElementById('store-surprise').click()`);
+  await wait(500);
+  const first = await js(`document.getElementById('details-title').textContent`);
+  await js(`document.getElementById('details-another').click()`);
+  await wait(400);
+  log('surprise:', first, '→', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-badges').textContent`));
+  await shot(win, 'store-surprise');
+  await js(`document.getElementById('details-close').click()`);
   await js(`document.getElementById('tab-library').click()`);
   await wait(300);
   await js(`document.getElementById('themed-icon').scrollIntoView({ block: 'center' })`);

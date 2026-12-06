@@ -51,7 +51,13 @@ export function parseStore(raw: unknown): StoreData {
   }
   const list = (value: unknown) =>
     Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string' && id in games))] : [];
-  return { verified: list(data.verified), recommended: list(data.recommended), games };
+  const staffPicks: StoreData['staffPicks'] = [];
+  for (const pick of Array.isArray(data.staffPicks) ? data.staffPicks.slice(0, 20) : []) {
+    const id = pick && typeof pick === 'object' ? (pick as Record<string, unknown>).id : null;
+    if (typeof id !== 'string' || !(id in games) || staffPicks.some((p) => p.id === id)) continue;
+    staffPicks.push({ id, message: text((pick as Record<string, unknown>).message, 200) });
+  }
+  return { verified: list(data.verified), recommended: list(data.recommended), staffPicks, games };
 }
 
 export class StoreClient {
@@ -131,7 +137,7 @@ export class StoreClient {
     } catch (error) {
       const message = `Couldn't reach the Store (${(error as Error).message}).`;
       if (this.memory) return { data: this.memory.data, fetchedAt: this.memory.fetchedAt, offline: true, error: message };
-      return { data: { verified: [], recommended: [], games: {} }, fetchedAt: 0, offline: true, error: message };
+      return { data: { verified: [], recommended: [], staffPicks: [], games: {} }, fetchedAt: 0, offline: true, error: message };
     }
   }
 

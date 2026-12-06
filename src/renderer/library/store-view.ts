@@ -5,7 +5,7 @@ import { api } from '../shared/api';
 import type { StoreGame, StoreResult } from '../../shared/store';
 import type { PlayerSettings } from '../../shared/settings';
 import {
-  BROWSE_SORTS, BrowseOptions, BrowseSort, browse, dayNumber, newInStore, recommendedThisWeek, seededShuffle, spotlight, tagCounts,
+  BROWSE_SORTS, BrowseOptions, BrowseSort, browse, dayNumber, newInStore, pickSurprise, recommendedThisWeek, seededShuffle, spotlight, tagCounts,
   tagShelvesThisWeek,
 } from '../../shared/store-browse';
 
@@ -70,7 +70,7 @@ function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { ad
         adding.delete(game.id);
         await refreshOwned();
         render();
-        if ($<HTMLDialogElement>('store-details').open) openDetails(game);
+        if ($<HTMLDialogElement>('store-details').open) openDetails(game, !$('details-another').hidden);
       }
     });
   }
@@ -181,6 +181,71 @@ function renderHeroSide(spot: StoreGame): void {
   }));
 }
 
+/** 🏆 Staff pick: the curator's current pick, with their message. Past picks get their own row. */
+function staffSection(): HTMLElement | null {
+  const pick = last!.data.staffPicks[0];
+  const game = pick && last!.data.games[pick.id];
+  if (!game || game.unavailable) return null;
+  const section = document.createElement('section');
+  section.className = 'staff';
+  const heading = document.createElement('h2');
+  heading.className = 'srow-title';
+  heading.textContent = '🏆 Staff pick';
+  const head = document.createElement('div');
+  head.className = 'srow-head';
+  head.append(heading);
+
+  const card = document.createElement('div');
+  card.className = 'staff-card';
+  const art = document.createElement('button');
+  art.type = 'button';
+  art.className = 'staff-art';
+  art.title = 'Details';
+  const img = document.createElement('img');
+  img.alt = '';
+  img.addEventListener('error', () => img.classList.add('missing'));
+  img.src = thumb(game.id);
+  art.append(img);
+  art.addEventListener('click', () => openDetails(game));
+
+  const info = document.createElement('div');
+  info.className = 'staff-info';
+  const title = document.createElement('h3');
+  title.textContent = game.title;
+  const author = document.createElement('p');
+  author.className = 'dim';
+  author.textContent = [game.author && `by ${game.author}`, game.verified && '✅ Verified'].filter(Boolean).join(' · ');
+  info.append(title, author);
+  if (pick.message) {
+    const quote = document.createElement('blockquote');
+    quote.className = 'staff-quote';
+    quote.textContent = `“${pick.message}”`;
+    info.append(quote);
+  }
+  const tags = document.createElement('div');
+  tags.className = 'store-tags';
+  tagChips(tags, game.tags);
+  const stats = document.createElement('p');
+  stats.className = 'hero-stats';
+  stats.textContent = `♥ ${compact(game.loves)} loves · ★ ${compact(game.favorites)} favorites · 👁 ${compact(game.views)} views`;
+  const actions = document.createElement('div');
+  actions.className = 'hero-actions';
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'store-add';
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'secondary-button';
+  more.textContent = 'Details';
+  more.addEventListener('click', () => openDetails(game));
+  actions.append(add, more);
+  info.append(tags, stats, actions);
+  setupAddButton(add, game, { add: 'Add to library', play: '▶ Play' });
+  card.append(art, info);
+  section.append(head, card);
+  return section;
+}
+
 function folderTile(count: number): HTMLElement {
   const folder = document.createElement('button');
   folder.type = 'button';
@@ -235,10 +300,13 @@ function renderHome(): void {
   const spot = spotlight(data, now);
   renderHero(spot);
   const verifiedCount = data.verified.filter((id) => data.games[id] && !data.games[id].unavailable).length;
+  const pastPicks = data.staffPicks.slice(1).map((p) => data.games[p.id]).filter((g) => g && !g.unavailable);
   const rows: (HTMLElement | null)[] = [
+    staffSection(),
     row('⭐ Recommended this week', data.recommended.length > 8 ? 'A new mix every Monday' : '', recommendedThisWeek(data, now, 8, spot?.id)),
     folderTile(verifiedCount),
     row('🆕 New in the Store', '', newInStore(data, 12), () => openBrowse({ sort: 'newest', verifiedOnly: false, tag: null, query: '' })),
+    row('🏆 Past staff picks', '', pastPicks),
     tagSection(tagCounts(data)),
     ...tagShelvesThisWeek(data, now, 2, 3).map(({ tag, games }) =>
       row(`🎮 ${tag[0].toUpperCase()}${tag.slice(1)}`, 'Picked this week', games, () => openBrowse({ tag, verifiedOnly: false, query: '' }))),
@@ -305,13 +373,19 @@ function backToStore(): void {
   window.scrollTo(0, 0);
 }
 
-function openDetails(game: StoreGame): void {
+function openDetails(game: StoreGame, surprise = false): void {
   const dialog = $<HTMLDialogElement>('store-details');
+  // From "Try something new": say so, and offer another roll.
+  $('details-another').hidden = !surprise;
+  $('details-another').onclick = () => surpriseMe(game.id);
   const detailsImg = $<HTMLImageElement>('details-img');
   detailsImg.classList.remove('missing');
   detailsImg.onerror = () => detailsImg.classList.add('missing');
   detailsImg.src = thumb(game.id);
-  $('details-badges').textContent = [game.verified && '✅ Verified', game.recommended && '⭐ Recommended'].filter(Boolean).join('   ');
+  const isStaffPick = last?.data.staffPicks[0]?.id === game.id;
+  $('details-badges').textContent = [
+    surprise && '🎲 Something new for you', isStaffPick && '🏆 Staff pick', game.verified && '✅ Verified', game.recommended && '⭐ Recommended',
+  ].filter(Boolean).join('   ');
   $('details-title').textContent = game.title;
   $('details-author').textContent = game.author ? `by ${game.author}` : '';
   $('details-note').textContent = game.note;
@@ -327,6 +401,13 @@ function openDetails(game: StoreGame): void {
   setupAddButton($<HTMLButtonElement>('details-add'), game, { add: 'Add to library', play: '▶ Play' });
   $('details-scratch').onclick = () => api.openOnScratch(game.id);
   if (!dialog.open) dialog.showModal();
+}
+
+/** 🎲 Try something new: a random game you don't have yet. */
+function surpriseMe(current?: string): void {
+  if (!last) return;
+  const game = pickSurprise(last.data, owned, current);
+  if (game) openDetails(game, true);
 }
 
 async function refreshOwned(): Promise<void> {
@@ -349,6 +430,7 @@ export async function showStore(force = false): Promise<void> {
 export function initStoreView(h: StoreViewHooks): void {
   hooks = h;
   $('store-refresh').addEventListener('click', () => showStore(true));
+  $('store-surprise').addEventListener('click', () => surpriseMe());
   $<HTMLSelectElement>('browse-sort').replaceChildren(...BROWSE_SORTS.map((s) => new Option(s.label, s.id)));
   $('browse-sort').addEventListener('change', () => { options.sort = $<HTMLSelectElement>('browse-sort').value as BrowseSort; render(); });
   $('browse-verified').addEventListener('change', () => { options.verifiedOnly = $<HTMLInputElement>('browse-verified').checked; render(); });

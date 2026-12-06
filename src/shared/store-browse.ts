@@ -131,3 +131,14 @@ export function browse(data: StoreData, options: BrowseOptions): StoreGame[] {
       }
     });
 }
+
+/**
+ * "Try something new": a truly random game you don't have yet (any game if you have them all), never the one
+ * you're looking at, so "Another one" always changes.
+ */
+export function pickSurprise(data: StoreData, owned: Set<string>, current?: string, random: () => number = Math.random): StoreGame | null {
+  const playableGames = Object.values(data.games).filter((g) => !g.unavailable && g.id !== current);
+  const fresh = playableGames.filter((g) => !owned.has(g.id));
+  const pool = fresh.length ? fresh : playableGames;
+  return pool.length ? pool[Math.floor(random() * pool.length)] : null;
+}

@@ -727,7 +727,7 @@ test('store: only clean data gets through', () => {
   assert.deepEqual([g.loves, g.favorites, g.views], [3795, 0, 0]);
   assert.deepEqual(g.preset, { profile: 'enhanced', settings: { framerate: 60 } });
   assert.equal(Object.keys(data.games).length, 1);
-  assert.deepEqual(parseStore('garbage'), { verified: [], recommended: [], games: {} });
+  assert.deepEqual(parseStore('garbage'), { verified: [], recommended: [], staffPicks: [], games: {} });
 });
 
 test('store: caches, works offline, and thumbnails only come from Scratch', async () => {
@@ -780,7 +780,7 @@ function sampleStore(n: number, recommended: number): StoreData {
       unavailable: false, preset: null,
     };
   }
-  return { verified: ids.filter((id) => games[id].verified), recommended: ids.filter((id) => games[id].recommended), games };
+  return { verified: ids.filter((id) => games[id].verified), recommended: ids.filter((id) => games[id].recommended), staffPicks: [], games };
 }
 
 test('store rotation: stable within a day/week, changes over time, everyone gets every pick', () => {
@@ -812,7 +812,7 @@ test('store front page: tags, tag shelves, new in store, tiny stores', () => {
   const one = sampleStore(1, 1);
   assert.equal(spotlight(one, Date.now())!.id, '1001');
   assert.deepEqual(tagShelvesThisWeek(one, Date.now()), []); // not enough games for a tag shelf
-  assert.equal(spotlight({ verified: [], recommended: [], games: {} }, Date.now()), null);
+  assert.equal(spotlight({ verified: [], recommended: [], staffPicks: [], games: {} }, Date.now()), null);
 });
 
 test('store browse: search every word, tag filter, verified only, sorts', () => {
@@ -895,4 +895,20 @@ test('store: the saved copy keeps every stat (reopening Flagship used to show 0 
   fs.writeFileSync(path.join(old, 'store.json'), JSON.stringify({ fetchedAt: Date.now(), data: fresh }));
   online = true;
   assert.equal((await new StoreClient(old, fetchImpl).get()).data.games['5'].loves, 11524);
+});
+
+test('store: staff picks are parsed safely; Try something new prefers games you don\'t have', async () => {
+  const { pickSurprise } = await import('../src/shared/store-browse');
+  const data = parseStore({
+    verified: ['1', '2', '3'], recommended: [],
+    staffPicks: [{ id: '2', message: 'Love this one\u0000' }, { id: '2' }, { id: '99' }, { id: 5 }, 'junk', { id: '1' }],
+    games: { 1: { title: 'One' }, 2: { title: 'Two' }, 3: { title: 'Three', unavailable: true } },
+  });
+  assert.deepEqual(data.staffPicks, [{ id: '2', message: 'Love this one' }, { id: '1', message: '' }]);
+
+  const owned = new Set(['1']);
+  for (let i = 0; i < 20; i++) assert.equal(pickSurprise(data, owned, undefined, Math.random)!.id, '2'); // only un-owned, playable game
+  assert.equal(pickSurprise(data, new Set(['1', '2']), '1', () => 0)!.id, '2'); // own everything: any game, but not the current one
+  assert.equal(pickSurprise(data, owned, '2'), pickSurprise(data, owned, '2')); // never repeats the one on screen
+  assert.equal(pickSurprise({ verified: [], recommended: [], staffPicks: [], games: {} }, owned), null);
 });
