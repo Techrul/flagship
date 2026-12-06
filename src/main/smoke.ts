@@ -384,4 +384,13 @@ export async function runSmokeTest(ctx: {
   log('Quit button closed the game window:', player.isDestroyed());
   if (!player.isDestroyed()) player.close();
   await wait(500);
+
+  // Quit must work before the game has loaded (and so also when it fails to load).
+  const early = ctx.openPlayer('104');
+  await new Promise((r) => early.webContents.once('dom-ready', r));
+  const stateAtClick = await early.webContents.executeJavaScript(
+    `(() => { const s = window.__flagshipState; document.getElementById('quit').click(); return s; })()`, true);
+  await wait(800);
+  log('Quit while loading (state:', stateAtClick, ') closed the window:', early.isDestroyed());
+  if (!early.isDestroyed()) early.close();
 }

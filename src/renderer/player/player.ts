@@ -44,6 +44,33 @@ function applyLiveSettings(scaffolding: any, s: PlayerSettings, username: string
   (window as any).__flagshipSettings = { ...s, username }; // read by the smoke test
 }
 
+// ----- Quit and fullscreen -----
+// Hooked up before anything loads, so they work while a game is loading or after it failed to load.
+let gameReady = false; // once true, the game's own handlers manage the fullscreen top bar
+
+const toggleFullscreen = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen(); // whole window, so the top bar can slide in
+};
+$('quit').addEventListener('click', () => window.close());
+$('paused-quit').addEventListener('click', () => window.close());
+$('fullscreen').addEventListener('click', toggleFullscreen);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'F11') {
+    event.preventDefault();
+    toggleFullscreen();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
+    event.preventDefault();
+    window.close();
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  $('fullscreen').textContent = document.fullscreenElement ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+  // Still loading (or failed): keep the top bar visible so Quit stays reachable.
+  if (!gameReady) document.body.classList.toggle('show-controls', !!document.fullscreenElement);
+});
+
 async function main() {
   state('loading');
   const [game, appSettings, settings] = await Promise.all([
@@ -139,8 +166,6 @@ async function main() {
     if (started) vm.setPaused(!vm.isPaused());
   });
   $('resume').addEventListener('click', () => vm.setPaused(false));
-  $('quit').addEventListener('click', () => window.close());
-  $('paused-quit').addEventListener('click', () => window.close());
 
   if (settings.autoplay) {
     start();
@@ -163,11 +188,6 @@ async function main() {
     scaffolding.stopAll();
   });
 
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen(); // whole window, so the top bar can slide in
-  };
-
   // Fullscreen top bar: shows near the top edge, while paused, and before the game starts.
   let hideControls: number | undefined;
   const revealControls = (show: boolean) => {
@@ -183,22 +203,11 @@ async function main() {
   });
   vm.runtime.on('RUNTIME_PAUSED', () => revealControls(true));
   vm.runtime.on('RUNTIME_UNPAUSED', () => revealControls(false));
-  $('fullscreen').addEventListener('click', toggleFullscreen);
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'F11') {
-      event.preventDefault();
-      toggleFullscreen();
-    }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
-      event.preventDefault();
-      window.close();
-    }
-  });
+  gameReady = true;
   // Scaffolding only re-measures on window resize; fullscreen changes need a nudge.
   document.addEventListener('fullscreenchange', () => {
     revealControls(!!document.fullscreenElement && (!started || vm.isPaused()));
     if (!document.fullscreenElement) document.body.classList.remove('show-controls');
-    $('fullscreen').textContent = document.fullscreenElement ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
     scaffolding.relayout();
   });
 }
