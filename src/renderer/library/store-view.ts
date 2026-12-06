@@ -21,7 +21,7 @@ let hooks: StoreViewHooks;
 let last: StoreResult | null = null;
 let owned = new Set<string>();
 let mode: 'home' | 'browse' = 'home';
-const options: BrowseOptions = { query: '', tag: null, verifiedOnly: false, sort: 'loves' };
+const options: BrowseOptions = { query: '', tag: null, verifiedOnly: false, sort: 'loves', author: null };
 const adding = new Set<string>();
 
 const thumb = (id: string) => `flagship-media://store-thumb/${id}`;
@@ -36,6 +36,27 @@ function tagChips(container: Element, tags: string[]): void {
     chip.textContent = tag;
     return chip;
   }));
+}
+
+/** "by <creator>" where the name is a link to all their games in the Store, plus any extra bits (· ✅ Verified). */
+function byline(container: Element, game: StoreGame, extras: (string | false)[] = []): void {
+  const parts: (string | Node)[] = [];
+  if (game.author) {
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'author-link';
+    link.textContent = game.author;
+    link.title = `All games by ${game.author}`;
+    link.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const details = $<HTMLDialogElement>('store-details');
+      if (details.open) details.close();
+      openBrowse({ author: game.author, verifiedOnly: false, tag: null, query: '' });
+    });
+    parts.push('by ', link);
+  }
+  for (const extra of extras.filter(Boolean) as string[]) parts.push(parts.length ? ` · ${extra}` : extra);
+  container.replaceChildren(...parts);
 }
 
 /** The Add / Play / Adding… / Unavailable button, shared by cards, the spotlight and details. */
@@ -86,7 +107,7 @@ function renderCard(game: StoreGame): HTMLElement {
   card.querySelector<HTMLElement>('.scard-verified')!.hidden = !game.verified;
   card.querySelector('.scard-title')!.textContent = game.title;
   card.querySelector<HTMLElement>('.scard-title')!.title = game.title;
-  card.querySelector('.scard-author')!.textContent = game.author ? `by ${game.author}` : '';
+  byline(card.querySelector('.scard-author')!, game);
   tagChips(card.querySelector('.store-tags')!, game.tags.slice(0, 3));
   setupAddButton(card.querySelector<HTMLButtonElement>('.scard-add')!, game, { add: '+ Add', play: '▶ Play' });
   card.querySelector('.scard-art')!.addEventListener('click', () => openDetails(game));
@@ -125,8 +146,7 @@ function renderHero(game: StoreGame | null): void {
   heroImg.onerror = () => heroImg.classList.add('missing'); // no broken-image icon if the thumbnail can't load
   heroImg.src = thumb(game.id);
   hero.querySelector('.hero-title')!.textContent = game.title;
-  hero.querySelector('.hero-author')!.textContent =
-    [game.author && `by ${game.author}`, game.verified && '✅ Verified'].filter(Boolean).join(' · ');
+  byline(hero.querySelector('.hero-author')!, game, [game.verified && '✅ Verified']);
   const note = hero.querySelector<HTMLElement>('.hero-note')!;
   note.textContent = game.note;
   note.hidden = !game.note;
@@ -214,7 +234,7 @@ function staffSection(): HTMLElement | null {
   title.textContent = game.title;
   const author = document.createElement('p');
   author.className = 'dim';
-  author.textContent = [game.author && `by ${game.author}`, game.verified && '✅ Verified'].filter(Boolean).join(' · ');
+  byline(author, game, [game.verified && '✅ Verified']);
   info.append(title, author);
   if (pick.message) {
     const quote = document.createElement('blockquote');
@@ -317,12 +337,17 @@ function renderHome(): void {
 function renderBrowse(): void {
   const data = last!.data;
   const results = browse(data, options);
-  $('browse-title').textContent = options.query ? `Results for "${options.query}"`
+  $('browse-title').textContent = options.author ? `Games by ${options.author}`
+    : options.query ? `Results for "${options.query}"`
     : options.tag ? `Tagged "${options.tag}"` : options.verifiedOnly ? 'Verified games' : 'All games';
   $('browse-count').textContent = plural(results.length, 'game');
   $<HTMLInputElement>('browse-verified').checked = options.verifiedOnly;
   $<HTMLSelectElement>('browse-sort').value = options.sort;
-  $('browse-tags').replaceChildren(...[{ tag: null as string | null, count: 0 }, ...tagCounts(data)].map(({ tag, count }) => {
+  // On a creator's page, only their tags (and counts).
+  const scope = options.author
+    ? { ...data, games: Object.fromEntries(Object.entries(data.games).filter(([, g]) => g.author.toLowerCase() === options.author!.toLowerCase())) }
+    : data;
+  $('browse-tags').replaceChildren(...[{ tag: null as string | null, count: 0 }, ...tagCounts(scope)].map(({ tag, count }) => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = `tag-chip${options.tag === tag ? ' active' : ''}`;
@@ -357,7 +382,7 @@ function render(): void {
 }
 
 function openBrowse(next: Partial<BrowseOptions>): void {
-  Object.assign(options, next);
+  Object.assign(options, { author: null }, next); // a new browse forgets the creator unless it's for one
   if (next.query === '') $<HTMLInputElement>('store-search').value = '';
   mode = 'browse';
   render();
@@ -368,6 +393,7 @@ function backToStore(): void {
   mode = 'home';
   options.query = '';
   options.tag = null;
+  options.author = null;
   $<HTMLInputElement>('store-search').value = '';
   render();
   window.scrollTo(0, 0);
@@ -387,7 +413,7 @@ function openDetails(game: StoreGame, surprise = false): void {
     surprise && '🎲 Something new for you', isStaffPick && '🏆 Staff pick', game.verified && '✅ Verified', game.recommended && '⭐ Recommended',
   ].filter(Boolean).join('   ');
   $('details-title').textContent = game.title;
-  $('details-author').textContent = game.author ? `by ${game.author}` : '';
+  byline($('details-author'), game);
   $('details-note').textContent = game.note;
   $('details-note').hidden = !game.note;
   tagChips($('details-tags'), game.tags);

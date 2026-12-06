@@ -906,3 +906,10 @@ kbd {
 .staff-info .store-tags { margin-top: 12px; }
 .staff-info .hero-actions { margin-top: 16px; }
 @media (max-width: 760px) { .staff-card { grid-template-columns: 1fr; } }
+
+/* Creator names link to all their games */
+.author-link {
+  padding: 0; border: none; background: none; font: inherit; color: inherit; cursor: pointer;
+  text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px;
+}
+.author-link:hover, .author-link:focus-visible { color: var(--accent); text-decoration-color: currentColor; }

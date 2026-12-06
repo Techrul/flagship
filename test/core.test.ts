@@ -912,3 +912,14 @@ test('store: staff picks are parsed safely; Try something new prefers games you 
   assert.equal(pickSurprise(data, owned, '2'), pickSurprise(data, owned, '2')); // never repeats the one on screen
   assert.equal(pickSurprise({ verified: [], recommended: [], staffPicks: [], games: {} }, owned), null);
 });
+
+test('store browse: clicking a creator shows only their games (exact name, any case)', async () => {
+  const { browse } = await import('../src/shared/store-browse');
+  const data = parseStore({
+    verified: ['1', '2', '3'], recommended: [],
+    games: { 1: { title: 'A', author: 'griffpatch' }, 2: { title: 'B', author: 'Griffpatch' }, 3: { title: 'C', author: 'griffpatch_alt' } },
+  });
+  const ids = browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'title', author: 'GRIFFPATCH' }).map((g) => g.id);
+  assert.deepEqual(ids, ['1', '2']); // not griffpatch_alt
+  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'title', author: null }).length, 3);
+});

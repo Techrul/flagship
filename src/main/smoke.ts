@@ -210,7 +210,12 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('surprise:', first, '→', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-badges').textContent`));
   await shot(win, 'store-surprise');
-  await js(`document.getElementById('details-close').click()`);
+  // Clicking the creator's name in details → all their games
+  await js(`document.querySelector('#details-author .author-link')?.click()`);
+  await wait(500);
+  log('creator:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent + ' · details closed: ' + !document.getElementById('store-details').open`));
+  await shot(win, 'store-creator');
+  await js(`document.getElementById('browse-back').click()`);
   await js(`document.getElementById('tab-library').click()`);
   await wait(300);
   await js(`document.getElementById('themed-icon').scrollIntoView({ block: 'center' })`);

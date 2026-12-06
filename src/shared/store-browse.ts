@@ -102,6 +102,8 @@ export interface BrowseOptions {
   tag: string | null;
   verifiedOnly: boolean;
   sort: BrowseSort;
+  /** Only games by this creator (from clicking their name). Matched exactly, ignoring case. */
+  author?: string | null;
 }
 
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
@@ -115,6 +117,7 @@ export function browse(data: StoreData, options: BrowseOptions): StoreGame[] {
   return Object.values(data.games)
     .filter((g) => !options.verifiedOnly || g.verified)
     .filter((g) => !options.tag || g.tags.includes(options.tag))
+    .filter((g) => !options.author || g.author.toLowerCase() === options.author.toLowerCase())
     .filter((g) => {
       if (!words.length) return true;
       const haystack = fold([g.title, g.author, g.note, ...g.tags].join(' '));
