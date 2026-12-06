@@ -71,8 +71,17 @@ document.addEventListener('fullscreenchange', () => {
   if (!gameReady) document.body.classList.toggle('show-controls', !!document.fullscreenElement);
 });
 
+// How long each loading step took (ms since the window started), for testing load speed.
+const loadTimes: Record<string, number> = {};
+(window as unknown as { __flagshipLoadTimes: typeof loadTimes }).__flagshipLoadTimes = loadTimes;
+const mark = (step: string) => { loadTimes[step] = Math.round(performance.now()); };
+
 async function main() {
+  mark('start');
   state('loading');
+  // Start reading the game file right away, while the player sets itself up.
+  const projectFile = api.getProject(id);
+  projectFile.catch(() => {}); // handled where it's awaited
   const [game, appSettings, settings] = await Promise.all([
     api.getGame(id), api.getSettings(), api.getEffectiveSettings(id),
   ]);
@@ -89,6 +98,7 @@ async function main() {
   scaffolding.editableLists = false;
   scaffolding.setup();
   scaffolding.appendTo($('stage'));
+  mark('playerReady');
 
   // Must be set before the project loads, since it decides how scripts get compiled.
   scaffolding.vm.setCompilerOptions({ enabled: settings.compiler, warpTimer: settings.warpTimer });
@@ -114,13 +124,29 @@ async function main() {
   api.onSettingsChanged((s) => { username = s.username; refresh(); });
   api.onGameSettingsChanged((p) => { if (p.id === id) refresh(); });
 
-  scaffolding.storage.onprogress = (total: number, loaded: number) => {
-    if (total > 0) loadingText.textContent = `Loading assets… ${Math.round((loaded / total) * 100)}%`;
-  };
-
+  // Progress bar: TurboWarp counts the game's images and sounds as it gets them ready.
+  const bar = $<HTMLDivElement>('load-bar');
+  const barFill = $<HTMLDivElement>('load-bar-fill');
+  let lastPaint = 0;
+  scaffolding.vm.on('ASSET_PROGRESS', (finished: number, total: number) => {
+    if (!loadTimes.firstAsset) mark('firstAsset');
+    if (total <= 0) return;
+    const done = finished >= total;
+    if (done) mark('allAssets');
+    const now = performance.now();
+    if (!done && now - lastPaint < 50) return; // big games fire this hundreds of times
+    lastPaint = now;
+    bar.hidden = false;
+    barFill.style.width = `${(finished / total) * 100}%`;
+    loadingText.textContent = done ? 'Starting…' : `Loading images and sounds… ${finished} / ${total}`;
+  });
   try {
-    const data = await api.getProject(id);
+    loadingText.textContent = 'Reading game…';
+    const data = await projectFile;
+    mark('fileRead');
+    loadingText.textContent = 'Unpacking…';
     await scaffolding.loadProject(data);
+    mark('loaded');
   } catch (error) {
     return showError(`Couldn't load this game: ${(error as Error).message}. Try re-downloading it from the library.`);
   }

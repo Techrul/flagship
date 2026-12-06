@@ -229,7 +229,7 @@ function registerIpc(): void {
   ipcMain.handle('game:get', (_event, id: string) => library.get(String(id)) ?? null);
 
   // The player asks for its project file; it comes back as raw bytes.
-  ipcMain.handle('game:project', (_event, id: string) => library.readProject(String(id)));
+  ipcMain.handle('game:project', (_event, id: string) => library.readProjectAsync(String(id)));
 
   // ----- settings -----
   ipcMain.handle('settings:get', () => settings.get());

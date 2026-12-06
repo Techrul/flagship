@@ -28,6 +28,27 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_LOAD_BENCH) {
+    // Load-speed check: open the game a few times and report how long each loading step took.
+    for (let run = 1; run <= 3; run++) {
+      const opened = Date.now();
+      const p = ctx.openPlayer('104');
+      const seen = new Set<string>();
+      while (!p.isDestroyed()) {
+        const info = await p.webContents.executeJavaScript(
+          `({ state: window.__flagshipState, text: document.getElementById('loading-text')?.textContent, times: window.__flagshipLoadTimes })`, true).catch(() => null);
+        if (info?.text && !seen.has(info.text)) { seen.add(info.text); if (seen.size % 5 === 1) log(`  +${Date.now() - opened}ms`, info.text); if (run === 2 && seen.size === 8) await shot(p, 'player-loading-bar'); }
+        if (info && info.state && info.state !== 'loading') {
+          log(`run ${run}: on screen after ${Date.now() - opened}ms, steps:`, JSON.stringify(info.times), 'progress messages:', seen.size);
+          break;
+        }
+        await wait(50);
+      }
+      p.close();
+      await wait(1000);
+    }
+    return;
+  }
   win.webContents.reload();
   await wait(2000);
   await shot(win, 'library');
@@ -387,7 +408,7 @@ export async function runSmokeTest(ctx: {
 
   // Quit must work before the game has loaded (and so also when it fails to load).
   const early = ctx.openPlayer('104');
-  await new Promise((r) => early.webContents.once('dom-ready', r));
+  await new Promise<void>((r) => early.webContents.once('dom-ready', () => r()));
   const stateAtClick = await early.webContents.executeJavaScript(
     `(() => { const s = window.__flagshipState; document.getElementById('quit').click(); return s; })()`, true);
   await wait(800);

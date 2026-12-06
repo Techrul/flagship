@@ -198,3 +198,8 @@ body { display: flex; flex-direction: column; }
 }
 :root:fullscreen body.show-controls .controls { transform: none; }
 :root:fullscreen .stage-wrap { flex: 1; }
+
+/* Loading progress (images and sounds) */
+.load-bar { width: min(260px, 60vw); height: 6px; border-radius: 999px; background: var(--surface-hover); overflow: hidden; }
+.load-bar-fill { height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width 0.15s ease-out; }
+.loading-count { font-variant-numeric: tabular-nums; }
