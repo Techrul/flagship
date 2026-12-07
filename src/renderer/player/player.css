@@ -203,3 +203,7 @@ body { display: flex; flex-direction: column; }
 .load-bar { width: min(260px, 60vw); height: 6px; border-radius: 999px; background: var(--surface-hover); overflow: hidden; }
 .load-bar-fill { height: 100%; width: 0; border-radius: inherit; background: var(--accent); transition: width 0.15s ease-out; }
 .loading-count { font-variant-numeric: tabular-nums; }
+
+/* Turbo mode indicator (click to turn off) */
+.control.turbo { color: #ffc83d; border-color: color-mix(in srgb, #ffc83d 45%, var(--border)); font-weight: 700; }
+.control.turbo:hover { background: color-mix(in srgb, #ffc83d 14%, var(--surface)); }

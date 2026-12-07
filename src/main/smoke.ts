@@ -479,6 +479,30 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('green flag while paused ->', await pjs(`window.__flagshipState`));
   await shot(player, 'player-running');
+
+  // Turbo mode: a real Shift+click on the green flag toggles it (without restarting), the ⚡ Turbo badge shows,
+  // an unrelated settings change doesn't undo it, and clicking the badge turns it off.
+  const flagBox = await pjs(`(() => { const r = document.getElementById('flag').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  player.webContents.sendInputEvent({ type: 'mouseDown', x: flagBox.x, y: flagBox.y, button: 'left', clickCount: 1, modifiers: ['shift'] });
+  player.webContents.sendInputEvent({ type: 'mouseUp', x: flagBox.x, y: flagBox.y, button: 'left', clickCount: 1, modifiers: ['shift'] });
+  await wait(400);
+  log('after Shift+click on the flag: turbo', await pjs(`window.__flagshipVm.runtime.turboMode`), '| ⚡ badge shown:', await pjs(`!document.getElementById('turbo').hidden`), '| state:', await pjs(`window.__flagshipState`));
+  await shot(player, 'player-turbo');
+  player.webContents.send('game:settings-changed', { id: '104' }); // an unrelated settings save
+  await wait(500);
+  log('turbo still on after an unrelated settings change:', await pjs(`window.__flagshipVm.runtime.turboMode`));
+  await pjs(`document.getElementById('turbo').click()`);
+  await wait(300);
+  log('after clicking ⚡ Turbo: turbo', await pjs(`window.__flagshipVm.runtime.turboMode`), '| badge hidden:', await pjs(`document.getElementById('turbo').hidden`));
+  // Turning it on and then off again in the game's settings works live.
+  ctx.library.setConfig('104', { profile: 'enhanced', overrides: { turbo: true } });
+  player.webContents.send('game:settings-changed', { id: '104' });
+  await wait(500);
+  const onFromSettings = await pjs(`window.__flagshipVm.runtime.turboMode`);
+  ctx.library.setConfig('104', { profile: 'enhanced', overrides: {} });
+  player.webContents.send('game:settings-changed', { id: '104' });
+  await wait(500);
+  log('turbo from settings: on →', onFromSettings, '| off again →', await pjs(`window.__flagshipVm.runtime.turboMode`));
   await pjs(`document.getElementById('quit').click()`);
   await wait(800);
   log('Quit button closed the game window:', player.isDestroyed());

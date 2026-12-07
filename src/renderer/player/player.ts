@@ -26,11 +26,16 @@ function showError(message: string) {
 }
 
 /** Settings that can be changed while the game runs. */
+let settingsTurbo: boolean | null = null; // what the settings last said, so a Shift+click toggle isn't undone by unrelated changes
+
 function applyLiveSettings(scaffolding: any, s: PlayerSettings, username: string) {
   const vm = scaffolding.vm;
   vm.setFramerate(s.framerate);
   vm.setInterpolation(s.interpolation);
-  vm.setTurboMode(s.turbo);
+  if (s.turbo !== settingsTurbo) {
+    settingsTurbo = s.turbo;
+    vm.setTurboMode(s.turbo);
+  }
   scaffolding.renderer.setUseHighQualityRender(s.highQualityPen);
   vm.setRuntimeOptions({
     maxClones: s.infiniteClones ? Infinity : 300,
@@ -207,10 +212,19 @@ async function main() {
     document.addEventListener('keydown', startKeys); // Enter/Space also start, without a focus box
   }
 
-  $('flag').addEventListener('click', () => {
+  $('flag').addEventListener('click', (event) => {
+    // Shift+click toggles turbo mode, like on Scratch (without starting the game).
+    if (event.shiftKey) return vm.setTurboMode(!vm.runtime.turboMode);
     if (!started) return start();
     scaffolding.greenFlag(); // also unpauses
   });
+  // "⚡ Turbo" shows in the top bar while turbo mode is on; clicking it turns it off.
+  const turbo = $<HTMLButtonElement>('turbo');
+  const showTurbo = () => { turbo.hidden = !vm.runtime.turboMode; };
+  vm.on('TURBO_MODE_ON', showTurbo);
+  vm.on('TURBO_MODE_OFF', showTurbo);
+  showTurbo();
+  turbo.addEventListener('click', () => vm.setTurboMode(false));
   $('stop').addEventListener('click', () => {
     if (vm.isPaused()) vm.setPaused(false); // stopping a paused game shouldn't leave it frozen
     scaffolding.stopAll();
