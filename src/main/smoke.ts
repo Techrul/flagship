@@ -28,6 +28,66 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_QUIT_FROZEN) {
+    // A completely frozen game page: Ctrl+W and the window's X must still close it.
+    for (const how of (process.env.FLAGSHIP_QUIT_FROZEN === 'hang' ? ['not-responding'] : ['ctrl+w', 'x button', 'not-responding'])) {
+      const p = ctx.openPlayer('104');
+      await new Promise<void>((r) => p.webContents.once('dom-ready', () => r()));
+      await wait(300);
+      let unresponsive = false;
+      p.on('unresponsive', () => { unresponsive = true; });
+      p.webContents.executeJavaScript('while (true) {}').catch(() => {}); // freeze it for good
+      await wait(500);
+      const pressed = Date.now();
+      if (how === 'ctrl+w') {
+        p.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'W', modifiers: ['control'] });
+        p.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'W', modifiers: ['control'] });
+      } else if (how === 'x button') {
+        p.close(); // what the window's X does
+      } else {
+        p.webContents.sendInputEvent({ type: 'mouseDown', x: 300, y: 300, button: 'left', clickCount: 1 });
+        p.webContents.sendInputEvent({ type: 'mouseUp', x: 300, y: 300, button: 'left', clickCount: 1 });
+        while (!unresponsive && Date.now() - pressed < 60000) await wait(100);
+        log(`frozen page reported as not responding after ${Date.now() - pressed}ms:`, unresponsive);
+        p.destroy(); // the dialog's "Quit game" (can't click a native dialog here)
+      }
+      while (!p.isDestroyed() && Date.now() - pressed < 10000) await wait(20);
+      log(`${how} on a frozen game closed the window in ${Date.now() - pressed}ms`, p.isDestroyed() ? '' : '(STILL OPEN)');
+      if (!p.isDestroyed()) p.destroy();
+      await wait(800);
+    }
+    return;
+  }
+  if (process.env.FLAGSHIP_QUIT_BUSY) {
+    // Quit must close a game window quickly even while it's busy loading a huge game.
+    const points: [string, RegExp][] = [['click', /Unpacking/], ['click', /images.* [1-9]\d{3} \//], ['click', /Starting/], ['ctrl+w', /images.* [1-9]\d{3} \//]];
+    for (const [how, at] of points) {
+      const p = ctx.openPlayer('104');
+      await new Promise<void>((r) => p.webContents.once('dom-ready', () => r()));
+      const box = await p.webContents.executeJavaScript(`(() => { const r = document.getElementById('quit').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`, true);
+      // Wait until it's deep into loading the images.
+      const until = Date.now() + 15000;
+      while (Date.now() < until) {
+        const t0 = Date.now();
+        const text = await p.webContents.executeJavaScript(`document.getElementById('loading-text').textContent`, true);
+        if (at.test(text)) { log(`  ${how}: busy page answered a question in ${Date.now() - t0}ms; at "${text}"`); break; }
+        await wait(5);
+      }
+      const pressed = Date.now();
+      if (how === 'click') {
+        p.webContents.sendInputEvent({ type: 'mouseDown', x: box.x, y: box.y, button: 'left', clickCount: 1 });
+        p.webContents.sendInputEvent({ type: 'mouseUp', x: box.x, y: box.y, button: 'left', clickCount: 1 });
+      } else {
+        p.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'W', modifiers: ['control'] });
+        p.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'W', modifiers: ['control'] });
+      }
+      while (!p.isDestroyed() && Date.now() - pressed < 30000) await wait(20);
+      log(`${how} during loading closed the window in ${Date.now() - pressed}ms`, p.isDestroyed() ? '' : '(STILL OPEN)');
+      if (!p.isDestroyed()) p.destroy();
+      await wait(1000);
+    }
+    return;
+  }
   if (process.env.FLAGSHIP_LOAD_HIDDEN) {
     // Loading must keep going while the game window is in the background (hidden / minimized / covered).
     const p = ctx.openPlayer('104');

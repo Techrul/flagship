@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeImage, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, shell } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -174,10 +174,42 @@ function openPlayer(id: string): BrowserWindow {
     return { action: 'deny' };
   });
 
+  // ----- Quitting must always work, even if the game's page is busy or frozen -----
+  // A frozen page can't run its own Quit button, so closing is backed up from here.
+  let forceTimer: NodeJS.Timeout | undefined;
+  win.on('close', () => {
+    // The window's X, Quit and Ctrl+W all end up here. If the page doesn't let go quickly, force it.
+    if (!forceTimer) forceTimer = setTimeout(() => { if (!win.isDestroyed()) win.destroy(); }, 1500);
+  });
+  win.webContents.on('before-input-event', (event, input) => {
+    // Ctrl+W / Cmd+W is handled here, before the page, so it works even when the page can't respond.
+    if (input.type === 'keyDown' && (input.control || input.meta) && !input.alt && input.key.toLowerCase() === 'w') {
+      event.preventDefault();
+      win.close();
+    }
+  });
+  let askingAboutHang = false;
+  win.on('unresponsive', async () => {
+    if (askingAboutHang || win.isDestroyed()) return;
+    askingAboutHang = true;
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      buttons: ['Quit game', 'Wait'],
+      defaultId: 0,
+      cancelId: 1,
+      title: 'Not responding',
+      message: `${game.title} isn't responding`,
+      detail: "Big games can take a while to load. You can wait, or quit it (your other games and the library aren't affected).",
+    });
+    askingAboutHang = false;
+    if (response === 0 && !win.isDestroyed()) win.destroy();
+  });
+
   // Playtime = how long the player window was open.
   const openedAt = Date.now();
   playerWindows.set(id, win);
   win.on('closed', () => {
+    clearTimeout(forceTimer);
     playerWindows.delete(id);
     library.recordSession(id, (Date.now() - openedAt) / 1000);
     libraryWindow?.webContents.send('library:changed');
