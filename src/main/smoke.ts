@@ -293,6 +293,7 @@ export async function runSmokeTest(ctx: {
   await js(`document.querySelector('#browse-grid .scard-art')?.click()`);
   await wait(500);
   log('details:', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-preset').textContent`));
+  log('Copy ID button shown (curator tools on?):', await js(`!document.getElementById('details-copy-id').hidden`), await js(`window.flagship && 'n/a'`));
   await shot(win, 'store-details');
   // About this game: the creator's text from Scratch, plain text, long parts clamped with Show more.
   await wait(500);
@@ -311,7 +312,7 @@ export async function runSmokeTest(ctx: {
   // Staff pick + Try something new
   await js(`document.querySelector('.staff')?.scrollIntoView({ block: 'start' })`);
   await wait(500);
-  log('staff pick:', await js(`(document.querySelector('.staff-info h3')?.textContent ?? 'none') + ' · ' + (document.querySelector('.staff-quote')?.textContent ?? '')`));
+  log('staff pick:', await js(`(document.querySelector('.staff-info h3')?.textContent ?? 'none') + ' · ' + (document.querySelector('.staff-quote')?.textContent ?? '')`), '| signed:', await js(`document.querySelector('.staff-signed')?.textContent ?? 'none'`));
   await shot(win, 'store-staff');
   await js(`window.scrollTo(0, 0)`);
   await js(`document.getElementById('store-surprise').click()`);

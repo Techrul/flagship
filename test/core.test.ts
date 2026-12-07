@@ -901,10 +901,10 @@ test('store: staff picks are parsed safely; Try something new prefers games you 
   const { pickSurprise } = await import('../src/shared/store-browse');
   const data = parseStore({
     verified: ['1', '2', '3'], recommended: [],
-    staffPicks: [{ id: '2', message: 'Love this one\u0000' }, { id: '2' }, { id: '99' }, { id: 5 }, 'junk', { id: '1' }],
+    staffPicks: [{ id: '2', message: 'Love this one\u0000', signed: 'Techrul' }, { id: '2' }, { id: '99' }, { id: 5 }, 'junk', { id: '1', signed: 'x'.repeat(80) }],
     games: { 1: { title: 'One' }, 2: { title: 'Two' }, 3: { title: 'Three', unavailable: true } },
   });
-  assert.deepEqual(data.staffPicks, [{ id: '2', message: 'Love this one' }, { id: '1', message: '' }]);
+  assert.deepEqual(data.staffPicks, [{ id: '2', message: 'Love this one', signed: 'Techrul' }, { id: '1', message: '', signed: 'x'.repeat(40) }]);
 
   const owned = new Set(['1']);
   for (let i = 0; i < 20; i++) assert.equal(pickSurprise(data, owned)!.game.id, '2'); // only un-owned, playable game

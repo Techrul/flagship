@@ -3,6 +3,7 @@
 // Everything shown here came from the internet, so it only ever goes onto the page as text, never as HTML.
 import { api } from '../shared/api';
 import { aboutMessage, renderAbout } from './about';
+import { getSettings } from './settings-view';
 import type { StoreGame, StoreResult } from '../../shared/store';
 import type { PlayerSettings } from '../../shared/settings';
 import {
@@ -241,6 +242,12 @@ function staffSection(): HTMLElement | null {
     const quote = document.createElement('blockquote');
     quote.className = 'staff-quote';
     quote.textContent = `“${pick.message}”`;
+    if (pick.signed) {
+      const signed = document.createElement('span');
+      signed.className = 'staff-signed';
+      signed.textContent = `— ${pick.signed}`;
+      quote.append(signed);
+    }
     info.append(quote);
   }
   const tags = document.createElement('div');
@@ -454,6 +461,14 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
     : 'Uses your default settings.';
   setupAddButton($<HTMLButtonElement>('details-add'), game, { add: 'Add to library', play: '▶ Play' });
   $('details-scratch').onclick = () => api.openOnScratch(game.id);
+  // Curator tool: the ID for the Store forms (Staff pick, edits), without a trip to Scratch.
+  const copyId = $<HTMLButtonElement>('details-copy-id');
+  copyId.hidden = !getSettings().storeCurator;
+  copyId.textContent = 'Copy ID';
+  copyId.onclick = async () => {
+    await navigator.clipboard.writeText(game.id);
+    copyId.textContent = `Copied ${game.id} ✓`;
+  };
   if (!dialog.open) dialog.showModal();
 }
 

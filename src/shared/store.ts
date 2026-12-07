@@ -20,7 +20,7 @@ export interface StoreData {
   verified: string[];
   recommended: string[];
   /** Chosen by the Store's curator, newest first: [0] is the current staff pick, the rest are past picks. */
-  staffPicks: { id: string; message: string }[];
+  staffPicks: { id: string; message: string; signed: string }[];
   games: Record<string, StoreGame>;
 }
 

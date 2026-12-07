@@ -932,3 +932,6 @@ kbd {
 .about-more { margin-top: 4px; }
 .about-empty { margin: 8px 0 0; font-size: 13px; }
 #about-dialog .about-body { margin-top: 4px; }
+
+/* Staff pick signature: "…" — Techrul */
+.staff-signed { display: block; margin-top: 6px; font-style: normal; font-weight: 700; font-size: 13px; color: #ffc83d; text-align: right; }

@@ -58,7 +58,8 @@ export function parseStore(raw: unknown): StoreData {
   for (const pick of Array.isArray(data.staffPicks) ? data.staffPicks.slice(0, 20) : []) {
     const id = pick && typeof pick === 'object' ? (pick as Record<string, unknown>).id : null;
     if (typeof id !== 'string' || !(id in games) || staffPicks.some((p) => p.id === id)) continue;
-    staffPicks.push({ id, message: text((pick as Record<string, unknown>).message, 200) });
+    const p = pick as Record<string, unknown>;
+    staffPicks.push({ id, message: text(p.message, 200), signed: text(p.signed, 40) });
   }
   return { verified: list(data.verified), recommended: list(data.recommended), staffPicks, games };
 }
