@@ -913,3 +913,22 @@ kbd {
   text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px;
 }
 .author-link:hover, .author-link:focus-visible { color: var(--accent); text-decoration-color: currentColor; }
+
+/* ---------- About this game (creator's instructions and notes) ---------- */
+.store-details .dialog-body { flex: 1; min-height: 0; }
+.store-details .details-hero { flex-shrink: 0; max-height: 34vh; }
+.about { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.about-head { margin: 0 0 4px; font-size: 16px; }
+.about-head .dim { font-weight: 400; font-size: 13px; }
+.about-note { margin: 0 0 10px; font-size: 12px; }
+.about-part { margin-top: 12px; }
+.about-part h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+.about-text {
+  margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 14px;
+  max-height: calc(1.5em * 7); overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+.about-text.open { max-height: none; -webkit-mask-image: none; }
+.about-more { margin-top: 4px; }
+.about-empty { margin: 8px 0 0; font-size: 13px; }
+#about-dialog .about-body { margin-top: 4px; }

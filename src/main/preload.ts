@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('flagship', {
   setFavorite: (id: string, favorite: boolean) => ipcRenderer.invoke('library:favorite', id, favorite),
   openStore: (which: 'repo' | 'form') => ipcRenderer.invoke('store:open', which),
   getStore: (force = false) => ipcRenderer.invoke('store:get', force),
+  getStoreAbout: (id: string) => ipcRenderer.invoke('store:about', id),
   removeGame: (id: string) => ipcRenderer.invoke('library:remove', id),
   playGame: (id: string) => ipcRenderer.invoke('game:play', id),
   getGame: (id: string) => ipcRenderer.invoke('game:get', id),

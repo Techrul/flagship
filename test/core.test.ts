@@ -923,3 +923,50 @@ test('store browse: clicking a creator shows only their games (exact name, any c
   assert.deepEqual(ids, ['1', '2']); // not griffpatch_alt
   assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'title', author: null }).length, 3);
 });
+
+import { aboutText } from '../src/shared/store';
+
+test('about text: keeps line breaks, drops control and direction-override characters, caps length', () => {
+  assert.equal(aboutText('WASD to move\r\nSpace to jump\t!\u0000'), 'WASD to move\nSpace to jump !');
+  assert.equal(aboutText('a\n\n\n\n\nb'), 'a\n\nb');
+  assert.equal(aboutText('evil‮txt.exe'), 'eviltxt.exe');
+  assert.equal(aboutText('  spaced  \n  '), 'spaced');
+  assert.equal(aboutText(42), '');
+  const long = aboutText('x'.repeat(5000));
+  assert.equal(long.length, 2001);
+  assert.ok(long.endsWith('…'));
+});
+
+test('store about: fetched from Scratch by ID only, cached for a day, saved copy when offline', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-about-'));
+  const asked: string[] = [];
+  let online = true;
+  const fetchImpl = async (url: string) => {
+    asked.push(url);
+    if (!online) throw new Error('offline');
+    if (url.endsWith('/projects/404')) return { ok: false, status: 404, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) };
+    return { ok: true, status: 200, json: async () => ({ instructions: 'Arrow keys\nto move', description: 'Music by someone', title: 'ignored' }), arrayBuffer: async () => new ArrayBuffer(0) };
+  };
+  const client = new StoreClient(dir, fetchImpl);
+  const [a, b] = await Promise.all([client.about('12345'), client.about('12345')]); // one request for both
+  assert.deepEqual(a, { instructions: 'Arrow keys\nto move', description: 'Music by someone', offline: false, error: null });
+  assert.deepEqual(b, a);
+  assert.deepEqual(asked, ['https://api.scratch.mit.edu/projects/12345']);
+  await client.about('12345'); // still fresh: no new request
+  assert.equal(asked.length, 1);
+
+  assert.match((await client.about('404')).error!, /isn't shared on Scratch anymore/);
+  assert.match((await client.about('../etc/passwd')).error!, /Not a Scratch project/);
+  assert.equal(asked.length, 2); // the bad ID never reached the network
+
+  // A day later, offline: the saved copy, marked as such. A game never opened before: a clear message.
+  online = false;
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'about.json'), 'utf8'));
+  saved['12345'].fetchedAt -= 25 * 60 * 60 * 1000;
+  fs.writeFileSync(path.join(dir, 'about.json'), JSON.stringify(saved));
+  const later = new StoreClient(dir, fetchImpl);
+  const offline = await later.about('12345');
+  assert.equal(offline.offline, true);
+  assert.equal(offline.instructions, 'Arrow keys\nto move');
+  assert.match((await later.about('777')).error!, /Couldn't reach Scratch/);
+});

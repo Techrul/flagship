@@ -3,6 +3,7 @@ import { resolveProfile } from '../../shared/settings';
 import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared/library-sort';
 import { initStoreCurator, openAddToStore } from './store-curator';
 import { initStoreView, showStore } from './store-view';
+import { renderAbout } from './about';
 import {
   GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
 } from './settings-view';
@@ -136,6 +137,7 @@ function renderCard(game: Game): HTMLElement {
     const action = (event.target as HTMLElement).dataset.action;
     if (action === 'favorite') api.setFavorite(game.id, !game.favorite);
     if (action === 'store') openAddToStore(game);
+    if (action === 'about') openAbout(game);
     if (action === 'settings') openGameSettings(game);
     if (action === 'scratch') api.openOnScratch(game.id);
     if (action === 'redownload') await addGame(game.id, game.profile);
@@ -150,6 +152,19 @@ function renderCard(game: Game): HTMLElement {
 
   return card;
 }
+
+// ---------- About & controls (the creator's instructions and notes, saved when the game was added) ----------
+const aboutDialog = $<HTMLDialogElement>('about-dialog');
+let aboutGame: Game | null = null;
+function openAbout(game: Game): void {
+  aboutGame = game;
+  $('about-title').textContent = game.title;
+  renderAbout($('about-body'), game, "The creator didn't write instructions or notes for this game.");
+  aboutDialog.showModal();
+}
+$('about-close').addEventListener('click', () => aboutDialog.close());
+$('about-done').addEventListener('click', () => aboutDialog.close());
+$('about-scratch').addEventListener('click', () => { if (aboutGame) api.openOnScratch(aboutGame.id); });
 
 // ---------- sorting ----------
 const sortSelect = $<HTMLSelectElement>('library-sort');

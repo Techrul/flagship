@@ -30,3 +30,32 @@ export interface StoreResult {
   offline: boolean;  // true = showing the saved copy because GitHub couldn't be reached
   error: string | null;
 }
+
+/** A game's own text from its Scratch page, shown in the Store's details ("About this game"). */
+export interface StoreAbout {
+  instructions: string;
+  description: string; // "Notes and Credits" on Scratch
+  /** True when this came from the saved copy because Scratch couldn't be reached. */
+  offline: boolean;
+  /** Set when there's nothing to show because it couldn't be loaded. */
+  error: string | null;
+}
+
+export const ABOUT_MAX = 2000;
+
+/**
+ * Cleans a creator's multi-line text for showing as plain text: keeps line breaks, drops control and
+ * direction-override characters (which can disguise text), squeezes long runs of blank lines, and caps the length.
+ */
+export function aboutText(value: unknown, max = ABOUT_MAX): string {
+  if (typeof value !== 'string') return '';
+  let out = value
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, ' ')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/[ \u00a0]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (out.length > max) out = `${out.slice(0, max).trimEnd()}…`;
+  return out;
+}

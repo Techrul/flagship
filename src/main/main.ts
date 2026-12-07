@@ -46,6 +46,11 @@ function storeFetch(): ConstructorParameters<typeof StoreClient>[1] {
   if (!fixture) return (url, init) => net.fetch(url, init);
   return async (url) => {
     const thumb = /\/project\/(\d+)_480x360\.png$/.exec(url);
+    const about = /api\.scratch\.mit\.edu\/projects\/(\d+)$/.exec(url);
+    if (about) {
+      const aboutFile = path.join(fixture, 'about', `${about[1]}.json`);
+      return fs.existsSync(aboutFile) ? new Response(fs.readFileSync(aboutFile)) : new Response('', { status: 404 });
+    }
     const file = thumb ? path.join(fixture, 'thumbs', `${thumb[1]}.png`) : path.join(fixture, 'store.json');
     if (!fs.existsSync(file)) return new Response('', { status: 404 });
     return new Response(fs.readFileSync(file));
@@ -245,6 +250,7 @@ function registerIpc(): void {
 
   // Store curator tools: opens the Store repo or its Add to Store form. Fixed addresses, so nothing else can be opened this way.
   ipcMain.handle('store:get', (_event, force: unknown) => store.get(force === true));
+  ipcMain.handle('store:about', (_event, id: unknown) => store.about(String(id)));
   ipcMain.handle('store:open', (_event, which: unknown) => shell.openExternal(which === 'form' ? STORE_ADD_FORM : STORE_REPO));
 
   ipcMain.handle('library:favorite', (_event, id: string, favorite: boolean) => {

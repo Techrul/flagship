@@ -294,6 +294,17 @@ export async function runSmokeTest(ctx: {
   await wait(500);
   log('details:', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-preset').textContent`));
   await shot(win, 'store-details');
+  // About this game: the creator's text from Scratch, plain text, long parts clamped with Show more.
+  await wait(500);
+  log('about:', await js(`[...document.querySelectorAll('#details-about .about-part h4')].map(h => h.textContent).join(' + ') || document.getElementById('details-about').textContent`),
+    '| show more buttons:', await js(`[...document.querySelectorAll('#details-about .about-more')].filter(b => !b.hidden).length`),
+    '| links clickable:', await js(`document.querySelectorAll('#details-about a').length`));
+  await js(`document.querySelector('#store-details .about').scrollIntoView({ block: 'start' })`);
+  await wait(300);
+  await shot(win, 'store-details-about');
+  await js(`document.querySelector('#details-about .about-more:not([hidden])')?.click()`);
+  await wait(300);
+  log('after Show more: expanded', await js(`!!document.querySelector('#details-about .about-text.open')`));
   await js(`document.getElementById('details-close').click()`);
   await js(`document.getElementById('browse-back').click()`);
   await wait(300);
@@ -357,6 +368,14 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('library visible after Close:', await js(`!document.getElementById('library-view').hidden`));
   log('add-game profiles now:', await js(`[...document.querySelectorAll('#add-profile option')].map(o => o.textContent).join(' | ')`));
+
+  // About & controls for a library game (saved when it was added).
+  await js(`document.querySelector('.card-menu').click()`);
+  await js(`document.querySelector('[data-action="about"]').click()`);
+  await wait(400);
+  log('library about:', await js(`document.getElementById('about-title').textContent + ' · ' + document.getElementById('about-body').textContent`));
+  await shot(win, 'library-about');
+  await js(`document.getElementById('about-done').click()`);
 
   // Per-game: switch the game to Vanilla, then one tweak on top.
   await js(`document.querySelector('.card-menu').click()`);

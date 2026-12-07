@@ -429,6 +429,25 @@
     </footer>
   </dialog>
 
+  <dialog id="about-dialog" class="dialog dialog-small">
+    <header class="dialog-head">
+      <div>
+        <p class="dialog-kicker">About &amp; controls</p>
+        <h2 id="about-title"></h2>
+      </div>
+      <button id="about-close" class="icon-button" type="button" aria-label="Close">✕</button>
+    </header>
+    <div class="dialog-body">
+      <p class="about-note dim">From the game's Scratch page, as it was when you added it. Re-download the game to update it.</p>
+      <div id="about-body" class="about-body"></div>
+    </div>
+    <footer class="dialog-foot">
+      <button id="about-scratch" class="secondary-button" type="button">View on Scratch ↗</button>
+      <span class="foot-spacer"></span>
+      <button id="about-done" class="primary-button" type="button">Done</button>
+    </footer>
+  </dialog>
+
   <template id="store-card-template">
     <article class="scard">
       <button class="scard-art" type="button" title="Details">
@@ -479,6 +498,11 @@
         <div><b id="details-views"></b><span>views</span></div>
       </div>
       <p id="details-preset" class="dim"></p>
+      <section class="about">
+        <h3 class="about-head">About this game <span class="dim">· from its Scratch page</span></h3>
+        <p id="details-about-note" class="about-note dim" hidden></p>
+        <div id="details-about" class="about-body"></div>
+      </section>
     </div>
     <footer class="dialog-foot">
       <button id="details-scratch" class="secondary-button" type="button">View on Scratch ↗</button>
@@ -508,6 +532,7 @@
       </div>
       <div class="card-dropdown" hidden>
         <button data-action="favorite">Add to favorites</button>
+        <button data-action="about">About &amp; controls</button>
         <button data-action="settings">Game settings</button>
         <button data-action="scratch">View on Scratch</button>
         <button data-action="store" hidden>Add to Store…</button>

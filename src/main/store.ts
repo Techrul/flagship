@@ -3,7 +3,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { sanitizePlayerSettings } from '../shared/settings';
-import type { StoreData, StoreGame, StoreResult } from '../shared/store';
+import { aboutText } from '../shared/store';
+import type { StoreAbout, StoreData, StoreGame, StoreResult } from '../shared/store';
 
 // Always fresh, but GitHub allows 60 of these an hour per internet connection without an account.
 export const STORE_API_URL = 'https://api.github.com/repos/Techrul/flagship-store/contents/store.json?ref=main';
@@ -11,6 +12,8 @@ export const STORE_API_URL = 'https://api.github.com/repos/Techrul/flagship-stor
 export const STORE_JSON_URL = 'https://raw.githubusercontent.com/Techrul/flagship-store/main/store.json';
 const REFRESH_AFTER_MS = 10 * 60 * 1000; // GitHub caches the file for ~5 minutes anyway
 const ID = /^\d{1,12}$/;
+const ABOUT_FRESH_MS = 24 * 60 * 60 * 1000;
+const ABOUT_KEEP = 300;
 
 type FetchLike = (url: string, init?: { headers?: Record<string, string> }) => Promise<{
   ok: boolean; status: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer>;
@@ -145,6 +148,71 @@ export class StoreClient {
    * A game's thumbnail as a local file, downloaded from Scratch once and kept. The address is built from the ID
    * here (never taken from store.json), so the Store can't point Flagship at anything else.
    */
+  // ----- "About this game": the instructions and notes from the game's Scratch page -----
+  private aboutMemory: Record<string, { fetchedAt: number; instructions: string; description: string }> | null = null;
+  private aboutInflight = new Map<string, Promise<StoreAbout>>();
+
+  private get aboutFile(): string {
+    return path.join(this.dir, 'about.json');
+  }
+
+  private aboutCache(): Record<string, { fetchedAt: number; instructions: string; description: string }> {
+    if (!this.aboutMemory) {
+      this.aboutMemory = {};
+      try {
+        const saved = JSON.parse(fs.readFileSync(this.aboutFile, 'utf8'));
+        for (const [id, entry] of Object.entries(saved && typeof saved === 'object' ? saved : {})) {
+          const e = entry as Record<string, unknown>;
+          if (ID.test(id) && e && typeof e === 'object') {
+            this.aboutMemory[id] = { fetchedAt: Number(e.fetchedAt) || 0, instructions: aboutText(e.instructions), description: aboutText(e.description) };
+          }
+        }
+      } catch { /* no saved copy yet */ }
+    }
+    return this.aboutMemory;
+  }
+
+  /**
+   * A game's instructions and notes, fetched from Scratch's public API when you open its details (only the
+   * project ID is sent), then kept for a day. If Scratch can't be reached, the saved copy is used.
+   */
+  about(id: string): Promise<StoreAbout> {
+    if (!ID.test(id)) return Promise.resolve({ instructions: '', description: '', offline: false, error: 'Not a Scratch project.' });
+    const cache = this.aboutCache();
+    const saved = cache[id];
+    if (saved && Date.now() - saved.fetchedAt < ABOUT_FRESH_MS) {
+      return Promise.resolve({ instructions: saved.instructions, description: saved.description, offline: false, error: null });
+    }
+    const running = this.aboutInflight.get(id);
+    if (running) return running;
+    const job = (async (): Promise<StoreAbout> => {
+      try {
+        const res = await this.fetchImpl(`https://api.scratch.mit.edu/projects/${id}`);
+        if (res.status === 404) throw new Error("This game isn't shared on Scratch anymore.");
+        if (!res.ok) throw new Error(`Scratch returned an error (HTTP ${res.status}).`);
+        const data = (await res.json()) as Record<string, unknown>;
+        const entry = { fetchedAt: Date.now(), instructions: aboutText(data?.instructions), description: aboutText(data?.description) };
+        cache[id] = entry;
+        // Keep the newest few hundred.
+        const keep = Object.entries(cache).sort((a, b) => b[1].fetchedAt - a[1].fetchedAt).slice(0, ABOUT_KEEP);
+        this.aboutMemory = Object.fromEntries(keep);
+        try {
+          fs.mkdirSync(this.dir, { recursive: true });
+          fs.writeFileSync(this.aboutFile, JSON.stringify(this.aboutMemory));
+        } catch { /* the cache is only a nice-to-have */ }
+        return { instructions: entry.instructions, description: entry.description, offline: false, error: null };
+      } catch (error) {
+        if (saved) return { instructions: saved.instructions, description: saved.description, offline: true, error: null };
+        const message = error instanceof Error && /Scratch/.test(error.message) ? error.message : "Couldn't reach Scratch. Check your internet connection.";
+        return { instructions: '', description: '', offline: false, error: message };
+      } finally {
+        this.aboutInflight.delete(id);
+      }
+    })();
+    this.aboutInflight.set(id, job);
+    return job;
+  }
+
   async thumbnail(id: string): Promise<string | null> {
     if (!ID.test(id)) return null;
     const file = path.join(this.dir, 'thumbs', `${id}.png`);

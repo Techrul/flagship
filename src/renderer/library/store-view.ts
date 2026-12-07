@@ -2,6 +2,7 @@
 // "folder") and a Browse page with search, tags and sorting. Data comes from Techrul/flagship-store.
 // Everything shown here came from the internet, so it only ever goes onto the page as text, never as HTML.
 import { api } from '../shared/api';
+import { aboutMessage, renderAbout } from './about';
 import type { StoreGame, StoreResult } from '../../shared/store';
 import type { PlayerSettings } from '../../shared/settings';
 import {
@@ -399,8 +400,31 @@ function backToStore(): void {
   window.scrollTo(0, 0);
 }
 
+let aboutFor = ''; // which game the About box is loading for, so a slow answer for another game is ignored
+
+/** Loads the game's instructions and notes from Scratch into the details (cached for a day in the app). */
+async function loadAbout(game: StoreGame): Promise<void> {
+  const box = $('details-about');
+  const note = $('details-about-note');
+  if (aboutFor === game.id) return; // already showing (or loading) this game's
+  aboutFor = game.id;
+  note.hidden = true;
+  aboutMessage(box, 'Loading from Scratch…');
+  const about = await api.getStoreAbout(game.id);
+  if (aboutFor !== game.id) return;
+  if (about.error) {
+    aboutFor = ''; // try again next time it's opened
+    aboutMessage(box, about.error);
+    return;
+  }
+  note.textContent = about.offline ? "Couldn't reach Scratch, so this is the copy saved earlier." : '';
+  note.hidden = !about.offline;
+  renderAbout(box, about, "The creator didn't write instructions or notes for this game.");
+}
+
 function openDetails(game: StoreGame, surprise = false): void {
   const dialog = $<HTMLDialogElement>('store-details');
+  loadAbout(game);
   // From "Try something new": say so, and offer another roll.
   $('details-another').hidden = !surprise;
   $('details-another').onclick = () => surpriseMe(game.id);
