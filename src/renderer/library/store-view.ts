@@ -92,7 +92,7 @@ function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { ad
         adding.delete(game.id);
         await refreshOwned();
         render();
-        if ($<HTMLDialogElement>('store-details').open) openDetails(game, !$('details-another').hidden);
+        if ($<HTMLDialogElement>('store-details').open) openDetails(game, surpriseLabel);
       }
     });
   }
@@ -422,7 +422,11 @@ async function loadAbout(game: StoreGame): Promise<void> {
   renderAbout(box, about, "The creator didn't write instructions or notes for this game.");
 }
 
-function openDetails(game: StoreGame, surprise = false): void {
+let surpriseLabel: string | false = false; // the 🎲 badge on the details now showing, if it came from Try something new
+const surpriseSeen = new Set<string>(); // games Try something new already showed this session
+
+function openDetails(game: StoreGame, surprise: string | false = false): void {
+  surpriseLabel = surprise;
   const dialog = $<HTMLDialogElement>('store-details');
   loadAbout(game);
   // From "Try something new": say so, and offer another roll.
@@ -434,7 +438,7 @@ function openDetails(game: StoreGame, surprise = false): void {
   detailsImg.src = thumb(game.id);
   const isStaffPick = last?.data.staffPicks[0]?.id === game.id;
   $('details-badges').textContent = [
-    surprise && '🎲 Something new for you', isStaffPick && '🏆 Staff pick', game.verified && '✅ Verified', game.recommended && '⭐ Recommended',
+    surprise, isStaffPick && '🏆 Staff pick', game.verified && '✅ Verified', game.recommended && '⭐ Recommended',
   ].filter(Boolean).join('   ');
   $('details-title').textContent = game.title;
   byline($('details-author'), game);
@@ -456,8 +460,14 @@ function openDetails(game: StoreGame, surprise = false): void {
 /** 🎲 Try something new: a random game you don't have yet. */
 function surpriseMe(current?: string): void {
   if (!last) return;
-  const game = pickSurprise(last.data, owned, current);
-  if (game) openDetails(game, true);
+  const pick = pickSurprise(last.data, owned, { current, seen: surpriseSeen });
+  if (!pick) return;
+  const labels = {
+    'new': '🎲 Something new for you',
+    'only-one': "🎲 The only Store game you don't have yet",
+    'have-all': '🎲 You have every Store game! Here\'s one you own',
+  };
+  openDetails(pick.game, labels[pick.kind]);
 }
 
 async function refreshOwned(): Promise<void> {

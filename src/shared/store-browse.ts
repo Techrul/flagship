@@ -139,9 +139,24 @@ export function browse(data: StoreData, options: BrowseOptions): StoreGame[] {
  * "Try something new": a truly random game you don't have yet (any game if you have them all), never the one
  * you're looking at, so "Another one" always changes.
  */
-export function pickSurprise(data: StoreData, owned: Set<string>, current?: string, random: () => number = Math.random): StoreGame | null {
-  const playableGames = Object.values(data.games).filter((g) => !g.unavailable && g.id !== current);
-  const fresh = playableGames.filter((g) => !owned.has(g.id));
-  const pool = fresh.length ? fresh : playableGames;
-  return pool.length ? pool[Math.floor(random() * pool.length)] : null;
+export function pickSurprise(
+  data: StoreData,
+  owned: Set<string>,
+  options: { current?: string; seen?: Set<string>; random?: () => number } = {},
+): { game: StoreGame; kind: 'new' | 'only-one' | 'have-all' } | null {
+  const { current, seen = new Set<string>(), random = Math.random } = options;
+  const playable = Object.values(data.games).filter((g) => !g.unavailable);
+  const fresh = playable.filter((g) => !owned.has(g.id));
+  const pool = fresh.length ? fresh : playable;
+  if (!pool.length) return null;
+  // Like a shuffled deck: every game comes up once before any repeats (and never the one on screen, if there's another).
+  let candidates = pool.filter((g) => !seen.has(g.id) && g.id !== current);
+  if (!candidates.length) {
+    for (const g of pool) seen.delete(g.id); // went through them all: start a new round
+    candidates = pool.filter((g) => g.id !== current);
+  }
+  if (!candidates.length) candidates = pool;
+  const game = candidates[Math.floor(random() * candidates.length)];
+  seen.add(game.id);
+  return { game, kind: fresh.length === 0 ? 'have-all' : fresh.length === 1 ? 'only-one' : 'new' };
 }

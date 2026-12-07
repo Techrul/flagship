@@ -907,10 +907,31 @@ test('store: staff picks are parsed safely; Try something new prefers games you 
   assert.deepEqual(data.staffPicks, [{ id: '2', message: 'Love this one' }, { id: '1', message: '' }]);
 
   const owned = new Set(['1']);
-  for (let i = 0; i < 20; i++) assert.equal(pickSurprise(data, owned, undefined, Math.random)!.id, '2'); // only un-owned, playable game
-  assert.equal(pickSurprise(data, new Set(['1', '2']), '1', () => 0)!.id, '2'); // own everything: any game, but not the current one
-  assert.equal(pickSurprise(data, owned, '2'), pickSurprise(data, owned, '2')); // never repeats the one on screen
+  for (let i = 0; i < 20; i++) assert.equal(pickSurprise(data, owned)!.game.id, '2'); // only un-owned, playable game
+  assert.equal(pickSurprise(data, owned)!.kind, 'only-one');
+  const all = pickSurprise(data, new Set(['1', '2']), { current: '1', random: () => 0 })!;
+  assert.deepEqual([all.game.id, all.kind], ['2', 'have-all']); // own everything: any game, but not the current one
   assert.equal(pickSurprise({ verified: [], recommended: [], staffPicks: [], games: {} }, owned), null);
+});
+
+test('Try something new goes through every game once before repeating', async () => {
+  const { pickSurprise } = await import('../src/shared/store-browse');
+  const ids = ['1', '2', '3', '4', '5', '6', '7'];
+  const data = parseStore({ verified: ids, recommended: [], games: Object.fromEntries(ids.map((id) => [id, { title: `G${id}` }])) });
+  const owned = new Set(['1', '2']); // 5 games left
+  const seen = new Set<string>();
+  let current: string | undefined;
+  const firstRound: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    const pick = pickSurprise(data, owned, { current, seen })!;
+    assert.equal(pick.kind, 'new');
+    firstRound.push(pick.game.id);
+    current = pick.game.id;
+  }
+  assert.deepEqual([...firstRound].sort(), ['3', '4', '5', '6', '7']); // all five, no repeats
+  const next = pickSurprise(data, owned, { current, seen })!; // new round, but not the one on screen
+  assert.notEqual(next.game.id, current);
+  assert.ok(!owned.has(next.game.id));
 });
 
 test('store browse: clicking a creator shows only their games (exact name, any case)', async () => {
