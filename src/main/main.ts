@@ -164,6 +164,8 @@ function openPlayer(id: string): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Keep loading at full speed even if the window is in the background; turned back on once loaded.
+      backgroundThrottling: false,
     },
   });
   win.loadFile(path.join(RENDERER_DIR, 'player', 'player.html'), { query: { id } });
@@ -233,6 +235,11 @@ function registerIpc(): void {
 
   // ----- settings -----
   ipcMain.handle('settings:get', () => settings.get());
+
+  // A game finished loading (or failed to): background windows can be slowed down again to save power.
+  ipcMain.on('player:loaded', (event) => {
+    if (!event.sender.isDestroyed()) event.sender.setBackgroundThrottling(true);
+  });
 
   ipcMain.on('theme:accent', (_event, color: unknown) => {
     const rgb = parseColor(color);

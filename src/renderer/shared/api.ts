@@ -56,6 +56,8 @@ export interface FlagshipApi {
   switchBranch(branch: 'main' | 'beta'): Promise<Result<{ from: string; to: string }>>;
   installKind(): Promise<InstallKind>;
   reportAccent(color: string): void;
+  /** Tells the app this game window finished loading (or failed to), so it can save power again in the background. */
+  loadFinished(): void;
   downgrade(): Promise<Result<{ mode: 'auto' | 'manual'; version: string; backup: string; command?: string }>>;
   uninstallPlan(): Promise<UninstallPlan & { dataFolder: string }>;
   uninstall(deleteData: boolean): Promise<Result<null>>;

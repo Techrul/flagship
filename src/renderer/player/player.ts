@@ -147,7 +147,9 @@ async function main() {
     loadingText.textContent = 'Unpacking…';
     await scaffolding.loadProject(data);
     mark('loaded');
+    api.loadFinished();
   } catch (error) {
+    api.loadFinished();
     return showError(`Couldn't load this game: ${(error as Error).message}. Try re-downloading it from the library.`);
   }
 

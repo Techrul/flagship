@@ -28,6 +28,25 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_LOAD_HIDDEN) {
+    // Loading must keep going while the game window is in the background (hidden / minimized / covered).
+    const p = ctx.openPlayer('104');
+    await new Promise<void>((r) => p.webContents.once('dom-ready', () => r()));
+    p.hide();
+    const opened = Date.now();
+    let state = 'loading';
+    let duringLoad = '';
+    while (state === 'loading' && Date.now() - opened < 20000) {
+      await wait(500);
+      [state, duringLoad] = await p.webContents.executeJavaScript(`[window.__flagshipState, document.visibilityState]`, true);
+      if (state === 'loading') log('  while loading hidden, page sees itself as:', duringLoad);
+    }
+    log(`hidden window: state after ${Date.now() - opened}ms:`, state, await p.webContents.executeJavaScript(`document.getElementById('loading-text').textContent`, true));
+    await wait(500);
+    log('after loading, the hidden window is treated as background again:', await p.webContents.executeJavaScript(`document.visibilityState`, true));
+    p.close();
+    return;
+  }
   if (process.env.FLAGSHIP_LOAD_BENCH) {
     // Load-speed check: open the game a few times and report how long each loading step took.
     for (let run = 1; run <= 3; run++) {
