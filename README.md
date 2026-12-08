@@ -142,7 +142,7 @@ Settings → Updates & about (handy for big picture).
 
 Want changes before they're released? **Settings → Updates & about → Update channel → Beta.**
 
-- Every push to the `beta` branch is built automatically (~15 minutes) and published as a pre-release like `v0.5.1-beta.42`. Betas can be buggy.
+- Every push to the `beta` branch is built automatically (~15 minutes) and published as a pre-release like `v0.6.1-beta.42`. Betas can be buggy.
 - Switching back to **Stable** keeps your beta until the next stable release is out.
 - Beta broken? **Back to stable now** goes straight back to the last stable release. Your library and settings are backed up first (to `backups/` in Flagship's data folder).
 - Running from a git clone? Stable = the `main` branch, Beta = `beta`. Switching changes branch and restarts.
@@ -218,7 +218,7 @@ and older ones (with their tags) are deleted, including any `-beta.N` pre-releas
 
 **Stable release:**
 1. Set `version` in `package.json` on `beta`, then merge `beta` into `main`.
-2. **Releases → Draft a new release.** Tag = `v` + that exact version (e.g. `v0.5.0`), target = `main`, **Pre-release unticked**.
+2. **Releases → Draft a new release.** Tag = `v` + that exact version (e.g. `v0.6.0`), target = `main`, **Pre-release unticked**.
 3. Publish. CI builds every platform (~15 min) and attaches the files, `SHA256SUMS.txt`, and the `latest*.yml` / `.blockmap`
    files that self-updating copies need (don't delete those).
 
