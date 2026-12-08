@@ -36,7 +36,7 @@ export function seededShuffle<T>(items: readonly T[], seed: number): T[] {
 
 const playable = (data: StoreData) => (id: string) => !!data.games[id] && !data.games[id].unavailable;
 
-/** Today's spotlight: one recommended game (or verified, if nothing's recommended), changing every day. */
+/** Today's spotlight: one recommended game (or any Store game, if nothing's recommended), changing every day. */
 export function spotlight(data: StoreData, now: number): StoreGame | null {
   const pool = data.recommended.filter(playable(data));
   const ids = pool.length ? pool : data.verified.filter(playable(data));
@@ -100,7 +100,6 @@ export const BROWSE_SORTS: { id: BrowseSort; label: string }[] = [
 export interface BrowseOptions {
   query: string;
   tag: string | null;
-  verifiedOnly: boolean;
   sort: BrowseSort;
   /** Only games by this creator (from clicking their name). Matched exactly, ignoring case. */
   author?: string | null;
@@ -115,7 +114,6 @@ export function browse(data: StoreData, options: BrowseOptions): StoreGame[] {
   const position = new Map(order.map((id, i) => [id, i]));
   const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
   return Object.values(data.games)
-    .filter((g) => !options.verifiedOnly || g.verified)
     .filter((g) => !options.tag || g.tags.includes(options.tag))
     .filter((g) => !options.author || g.author.toLowerCase() === options.author.toLowerCase())
     .filter((g) => {

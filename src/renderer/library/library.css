@@ -779,7 +779,6 @@ kbd {
   position: absolute; right: 8px; bottom: 8px; padding: 3px 9px; border-radius: 999px;
   background: rgba(0, 0, 0, 0.62); backdrop-filter: blur(4px); color: #fff; font-size: 12px; font-weight: 700;
 }
-.scard-verified { position: absolute; left: 8px; top: 8px; font-size: 16px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
 .scard-body { display: flex; flex-direction: column; flex: 1; padding: 12px 14px 14px; }
 .scard-title { margin: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scard-author { margin: 3px 0 0; font-size: 13px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -804,7 +803,7 @@ kbd {
 .store-add.owned { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
 .store-add:disabled { background: var(--surface); color: var(--text-dim); cursor: default; }
 
-/* Tags and the Verified folder */
+/* Tags and the All games folder */
 .tag-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .tag-chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px; cursor: pointer;
@@ -828,8 +827,6 @@ kbd {
 /* Browse */
 .browse-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .browse-head h2 { margin: 0; font-size: 20px; }
-.browse-verified { display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap; }
-.browse-verified input { accent-color: var(--accent); margin: 0; }
 .store-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(210px * var(--library-scale, 1)), 1fr)); gap: 18px; }
 .empty-small { color: var(--text-dim); text-align: center; margin: 40px 0; }
 

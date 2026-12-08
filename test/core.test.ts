@@ -690,15 +690,14 @@ test('store entry: preset is a built-in profile plus only what differs', () => {
 
 test('store entry: the pasteable line, and the same checks as the Store', () => {
   const game = { id: '10128407', profile: 'vanilla', settings: { framerate: 60 } };
-  const line = storeEntryLine(game, APP_DEFAULTS, { verified: true, recommended: false, tags: 'Platformer, controller', note: ' Works\ngreat ', includeSettings: true });
+  const line = storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: 'Platformer, controller', note: ' Works\ngreat ', includeSettings: true });
   assert.deepEqual(JSON.parse(line), {
     id: '10128407', verified: true, recommended: false, tags: ['platformer', 'controller'], note: 'Works great',
     preset: { profile: 'vanilla', settings: { framerate: 60 } },
   });
-  assert.equal(JSON.parse(storeEntryLine(game, APP_DEFAULTS, { verified: true, recommended: true, tags: '', note: '', includeSettings: false })).preset, undefined);
-  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { verified: false, recommended: false, tags: '', note: '', includeSettings: true }), /Tick Verified/);
-  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { verified: true, recommended: false, tags: '<b>', note: '', includeSettings: true }), /isn't a valid tag/);
-  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { verified: true, recommended: false, tags: '', note: 'x'.repeat(201), includeSettings: true }), /too long/);
+  assert.equal(JSON.parse(storeEntryLine(game, APP_DEFAULTS, { recommended: true, tags: '', note: '', includeSettings: false })).preset, undefined);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: '<b>', note: '', includeSettings: true }), /isn't a valid tag/);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: '', note: 'x'.repeat(201), includeSettings: true }), /too long/);
   assert.deepEqual(parseStoreTags('a, A ,b c'), [['a', 'b-c'], null]);
 });
 
@@ -815,15 +814,15 @@ test('store front page: tags, tag shelves, new in store, tiny stores', () => {
   assert.equal(spotlight({ verified: [], recommended: [], staffPicks: [], games: {} }, Date.now()), null);
 });
 
-test('store browse: search every word, tag filter, verified only, sorts', () => {
+test('store browse: search every word, tag filter, sorts', () => {
   const data = sampleStore(20, 12);
-  assert.deepEqual(browse(data, { query: 'COZY dungeon', tag: null, verifiedOnly: false, sort: 'loves' }).map((g) => g.id), ['1003']);
-  assert.ok(browse(data, { query: 'bob', tag: 'cozy', verifiedOnly: false, sort: 'loves' }).every((g) => g.author === 'Bob' && g.tags.includes('cozy')));
-  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: true, sort: 'loves' }).length, 19);
-  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'loves' })[0].id, '1020');
-  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'views' })[0].id, '1001');
-  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'title' })[1].title, 'Game 2'); // 2 before 10
-  assert.deepEqual(browse(data, { query: 'nothing matches this', tag: null, verifiedOnly: false, sort: 'loves' }), []);
+  assert.deepEqual(browse(data, { query: 'COZY dungeon', tag: null, sort: 'loves' }).map((g) => g.id), ['1003']);
+  assert.ok(browse(data, { query: 'bob', tag: 'cozy', sort: 'loves' }).every((g) => g.author === 'Bob' && g.tags.includes('cozy')));
+  assert.equal(browse(data, { query: '', tag: null, sort: 'loves' }).length, 20); // every Store game
+  assert.equal(browse(data, { query: '', tag: null, sort: 'loves' })[0].id, '1020');
+  assert.equal(browse(data, { query: '', tag: null, sort: 'views' })[0].id, '1001');
+  assert.equal(browse(data, { query: '', tag: null, sort: 'title' })[1].title, 'Game 2'); // 2 before 10
+  assert.deepEqual(browse(data, { query: 'nothing matches this', tag: null, sort: 'loves' }), []);
 });
 
 test('store: GitHub API first (fresh), cached address when the hourly limit is hit, API again after the reset', async () => {
@@ -940,9 +939,9 @@ test('store browse: clicking a creator shows only their games (exact name, any c
     verified: ['1', '2', '3'], recommended: [],
     games: { 1: { title: 'A', author: 'griffpatch' }, 2: { title: 'B', author: 'Griffpatch' }, 3: { title: 'C', author: 'griffpatch_alt' } },
   });
-  const ids = browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'title', author: 'GRIFFPATCH' }).map((g) => g.id);
+  const ids = browse(data, { query: '', tag: null, sort: 'title', author: 'GRIFFPATCH' }).map((g) => g.id);
   assert.deepEqual(ids, ['1', '2']); // not griffpatch_alt
-  assert.equal(browse(data, { query: '', tag: null, verifiedOnly: false, sort: 'title', author: null }).length, 3);
+  assert.equal(browse(data, { query: '', tag: null, sort: 'title', author: null }).length, 3);
 });
 
 import { aboutText } from '../src/shared/store';

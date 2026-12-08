@@ -284,10 +284,10 @@ export async function runSmokeTest(ctx: {
   await shot(win, 'store-search');
   await js(`document.getElementById('browse-back').click()`);
   await wait(300);
-  // The Verified folder
+  // The All games folder
   await js(`document.querySelector('.folder-tile')?.click()`);
   await wait(500);
-  log('verified folder:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent + ' · verified only: ' + document.getElementById('browse-verified').checked`));
+  log('all games folder:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`), '| ✅ anywhere:', await js(`document.body.innerText.includes('Verified')`));
   await shot(win, 'store-browse');
   // Details
   await js(`document.querySelector('#browse-grid .scard-art')?.click()`);

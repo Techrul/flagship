@@ -10,7 +10,6 @@ let current: Game | null = null;
 
 function choices(): StoreEntryChoices {
   return {
-    verified: $<HTMLInputElement>('store-verified').checked,
     recommended: $<HTMLInputElement>('store-recommended').checked,
     tags: $<HTMLInputElement>('store-tags').value,
     note: $<HTMLInputElement>('store-note').value,
@@ -23,9 +22,7 @@ function validate(): void {
   const note = $<HTMLInputElement>('store-note').value;
   $('store-note-count').textContent = String(note.length);
   const [, tagProblem] = parseStoreTags($<HTMLInputElement>('store-tags').value);
-  const c = choices();
-  const problem = tagProblem ?? (!c.verified && !c.recommended ? 'Tick Verified and/or Recommended.' : null)
-    ?? (note.length > MAX_STORE_NOTE ? 'The note is too long.' : null);
+  const problem = tagProblem ?? (note.length > MAX_STORE_NOTE ? 'The note is too long.' : null);
   $('store-error').textContent = problem ?? '';
   $('store-error').hidden = !problem;
   $<HTMLButtonElement>('store-copy').disabled = !!problem;
@@ -38,7 +35,6 @@ export function openAddToStore(game: Game): void {
   $('store-dialog-title').textContent = game.title;
   $('store-preset-summary').textContent =
     `(${preset.profile === 'enhanced' ? 'Enhanced' : 'Vanilla'}${changes ? ` + ${changes} change${changes === 1 ? '' : 's'}` : ''})`;
-  $<HTMLInputElement>('store-verified').checked = true;
   $<HTMLInputElement>('store-recommended').checked = false;
   $<HTMLInputElement>('store-tags').value = '';
   $<HTMLInputElement>('store-note').value = '';
@@ -50,7 +46,7 @@ export function openAddToStore(game: Game): void {
 
 export function initStoreCurator(): void {
   const dialog = $<HTMLDialogElement>('store-dialog');
-  for (const id of ['store-verified', 'store-recommended', 'store-tags', 'store-note', 'store-include-settings']) {
+  for (const id of ['store-recommended', 'store-tags', 'store-note', 'store-include-settings']) {
     $(id).addEventListener('input', validate);
   }
   $('store-close').addEventListener('click', () => dialog.close());

@@ -1,4 +1,4 @@
-// The Store: a front page (daily spotlight, weekly recommended mix, tag shelves, new games, the Verified
+// The Store: a front page (daily spotlight, weekly recommended mix, tag shelves, new games, the All games
 // "folder") and a Browse page with search, tags and sorting. Data comes from Techrul/flagship-store.
 // Everything shown here came from the internet, so it only ever goes onto the page as text, never as HTML.
 import { api } from '../shared/api';
@@ -23,7 +23,7 @@ let hooks: StoreViewHooks;
 let last: StoreResult | null = null;
 let owned = new Set<string>();
 let mode: 'home' | 'browse' = 'home';
-const options: BrowseOptions = { query: '', tag: null, verifiedOnly: false, sort: 'loves', author: null };
+const options: BrowseOptions = { query: '', tag: null, sort: 'loves', author: null };
 const adding = new Set<string>();
 
 const thumb = (id: string) => `flagship-media://store-thumb/${id}`;
@@ -40,7 +40,7 @@ function tagChips(container: Element, tags: string[]): void {
   }));
 }
 
-/** "by <creator>" where the name is a link to all their games in the Store, plus any extra bits (· ✅ Verified). */
+/** "by <creator>" where the name is a link to all their games in the Store, plus any extra bits. */
 function byline(container: Element, game: StoreGame, extras: (string | false)[] = []): void {
   const parts: (string | Node)[] = [];
   if (game.author) {
@@ -53,7 +53,7 @@ function byline(container: Element, game: StoreGame, extras: (string | false)[] 
       event.stopPropagation();
       const details = $<HTMLDialogElement>('store-details');
       if (details.open) details.close();
-      openBrowse({ author: game.author, verifiedOnly: false, tag: null, query: '' });
+      openBrowse({ author: game.author, tag: null, query: '' });
     });
     parts.push('by ', link);
   }
@@ -106,7 +106,6 @@ function renderCard(game: StoreGame): HTMLElement {
   img.src = thumb(game.id);
   img.addEventListener('error', () => img.classList.add('missing'));
   card.querySelector('.scard-loves')!.textContent = `♥ ${compact(game.loves)}`;
-  card.querySelector<HTMLElement>('.scard-verified')!.hidden = !game.verified;
   card.querySelector('.scard-title')!.textContent = game.title;
   card.querySelector<HTMLElement>('.scard-title')!.title = game.title;
   byline(card.querySelector('.scard-author')!, game);
@@ -148,7 +147,7 @@ function renderHero(game: StoreGame | null): void {
   heroImg.onerror = () => heroImg.classList.add('missing'); // no broken-image icon if the thumbnail can't load
   heroImg.src = thumb(game.id);
   hero.querySelector('.hero-title')!.textContent = game.title;
-  byline(hero.querySelector('.hero-author')!, game, [game.verified && '✅ Verified']);
+  byline(hero.querySelector('.hero-author')!, game);
   const note = hero.querySelector<HTMLElement>('.hero-note')!;
   note.textContent = game.note;
   note.hidden = !game.note;
@@ -236,7 +235,7 @@ function staffSection(): HTMLElement | null {
   title.textContent = game.title;
   const author = document.createElement('p');
   author.className = 'dim';
-  byline(author, game, [game.verified && '✅ Verified']);
+  byline(author, game);
   info.append(title, author);
   if (pick.message) {
     const quote = document.createElement('blockquote');
@@ -280,19 +279,19 @@ function folderTile(count: number): HTMLElement {
   folder.className = 'folder-tile';
   const icon = document.createElement('span');
   icon.className = 'folder-icon';
-  icon.textContent = '✅';
+  icon.textContent = '🗂️';
   const text = document.createElement('span');
   text.className = 'folder-text';
   const b = document.createElement('b');
-  b.textContent = `Verified games (${count})`;
+  b.textContent = `All games (${count})`;
   const s = document.createElement('span');
-  s.textContent = 'Every game tested in Flagship, with settings tuned for it.';
+  s.textContent = 'Every game in the Store, each one tested in Flagship.';
   text.append(b, s);
   const go = document.createElement('span');
   go.className = 'folder-go';
   go.textContent = 'Browse all →';
   folder.append(icon, text, go);
-  folder.addEventListener('click', () => openBrowse({ verifiedOnly: true, tag: null, query: '' }));
+  folder.addEventListener('click', () => openBrowse({ tag: null, query: '' }));
   return folder;
 }
 
@@ -315,7 +314,7 @@ function tagSection(tags: { tag: string; count: number }[]): HTMLElement | null 
     const n = document.createElement('b');
     n.textContent = String(count);
     chip.append(tag, ' ', n);
-    chip.addEventListener('click', () => openBrowse({ tag, verifiedOnly: false, query: '' }));
+    chip.addEventListener('click', () => openBrowse({ tag, query: '' }));
     return chip;
   }));
   section.append(head, chips);
@@ -327,17 +326,17 @@ function renderHome(): void {
   const now = Date.now();
   const spot = spotlight(data, now);
   renderHero(spot);
-  const verifiedCount = data.verified.filter((id) => data.games[id] && !data.games[id].unavailable).length;
+  const gameCount = Object.values(data.games).filter((g) => !g.unavailable).length;
   const pastPicks = data.staffPicks.slice(1).map((p) => data.games[p.id]).filter((g) => g && !g.unavailable);
   const rows: (HTMLElement | null)[] = [
     staffSection(),
     row('⭐ Recommended this week', data.recommended.length > 8 ? 'A new mix every Monday' : '', recommendedThisWeek(data, now, 8, spot?.id)),
-    folderTile(verifiedCount),
-    row('🆕 New in the Store', '', newInStore(data, 12), () => openBrowse({ sort: 'newest', verifiedOnly: false, tag: null, query: '' })),
+    folderTile(gameCount),
+    row('🆕 New in the Store', '', newInStore(data, 12), () => openBrowse({ sort: 'newest', tag: null, query: '' })),
     row('🏆 Past staff picks', '', pastPicks),
     tagSection(tagCounts(data)),
     ...tagShelvesThisWeek(data, now, 2, 3).map(({ tag, games }) =>
-      row(`🎮 ${tag[0].toUpperCase()}${tag.slice(1)}`, 'Picked this week', games, () => openBrowse({ tag, verifiedOnly: false, query: '' }))),
+      row(`🎮 ${tag[0].toUpperCase()}${tag.slice(1)}`, 'Picked this week', games, () => openBrowse({ tag, query: '' }))),
   ];
   $('store-rows').replaceChildren(...rows.filter((r): r is HTMLElement => !!r));
 }
@@ -347,9 +346,8 @@ function renderBrowse(): void {
   const results = browse(data, options);
   $('browse-title').textContent = options.author ? `Games by ${options.author}`
     : options.query ? `Results for "${options.query}"`
-    : options.tag ? `Tagged "${options.tag}"` : options.verifiedOnly ? 'Verified games' : 'All games';
+    : options.tag ? `Tagged "${options.tag}"` : 'All games';
   $('browse-count').textContent = plural(results.length, 'game');
-  $<HTMLInputElement>('browse-verified').checked = options.verifiedOnly;
   $<HTMLSelectElement>('browse-sort').value = options.sort;
   // On a creator's page, only their tags (and counts).
   const scope = options.author
@@ -445,7 +443,7 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
   detailsImg.src = thumb(game.id);
   const isStaffPick = last?.data.staffPicks[0]?.id === game.id;
   $('details-badges').textContent = [
-    surprise, isStaffPick && '🏆 Staff pick', game.verified && '✅ Verified', game.recommended && '⭐ Recommended',
+    surprise, isStaffPick && '🏆 Staff pick', game.recommended && '⭐ Recommended',
   ].filter(Boolean).join('   ');
   $('details-title').textContent = game.title;
   byline($('details-author'), game);
@@ -508,14 +506,13 @@ export function initStoreView(h: StoreViewHooks): void {
   $('store-surprise').addEventListener('click', () => surpriseMe());
   $<HTMLSelectElement>('browse-sort').replaceChildren(...BROWSE_SORTS.map((s) => new Option(s.label, s.id)));
   $('browse-sort').addEventListener('change', () => { options.sort = $<HTMLSelectElement>('browse-sort').value as BrowseSort; render(); });
-  $('browse-verified').addEventListener('change', () => { options.verifiedOnly = $<HTMLInputElement>('browse-verified').checked; render(); });
   $('browse-back').addEventListener('click', backToStore);
 
   // Search: results appear as you type; clearing the box (or Escape) goes back to the front page.
   const search = $<HTMLInputElement>('store-search');
   search.addEventListener('input', () => {
     options.query = search.value.trim();
-    if (options.query) openBrowse({ query: options.query, verifiedOnly: mode === 'browse' ? options.verifiedOnly : false });
+    if (options.query) openBrowse({ query: options.query });
     else if (mode === 'browse') render();
   });
   search.addEventListener('keydown', (event) => {

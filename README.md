@@ -20,7 +20,7 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 
 - **Add games** by pasting a Scratch or TurboWarp link, or just the project ID
 - **Games are saved locally**, so they keep working even if they get unshared
-- **Store** with verified and recommended games: one click adds a game with settings tuned for it (list kept in [flagship-store](https://github.com/Techrul/flagship-store))
+- **Store** of hand-picked games (every one tested in Flagship): one click adds a game with settings tuned for it (list kept in [flagship-store](https://github.com/Techrul/flagship-store))
 - **Library** with thumbnails, playtime tracking, a **favorites** shelf, sorting (recently added/played, A–Z, most played, or drag them into your own order) and a card size slider
 - **Cloud-variable saves** are kept on your computer, per game
 - **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off
@@ -170,7 +170,7 @@ The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any col
 | v0.4 | ✅ Builds for every platform, GitHub releases, package managers |
 | v0.5 | ✅ Self-updating, beta channel, uninstall button, favorites, sorting |
 | Next | Per-game notes & save-code vault, collections |
-| Then | **Store**: verified and recommended games with tuned presets (the list lives in [flagship-store](https://github.com/Techrul/flagship-store)), search Scratch, studio import |
+| Then | **Store**: hand-picked games with tuned presets (the list lives in [flagship-store](https://github.com/Techrul/flagship-store)), search Scratch, studio import |
 | Then | Big picture mode, controller navigation, verified controller presets |
 | Later | Save states, plugins, maybe itch.io |
 
@@ -198,7 +198,7 @@ The Store's game list lives in its own repo, **[Techrul/flagship-store](https://
 so changing it never needs a Flagship release. Flagship only downloads its `store.json`.
 
 **Adding a game from Flagship:** turn on **Settings → Updates & about → Store curator tools**, tune the game until it
-plays well, then **⋯ → Add to Store…**: tick Verified / Recommended, add tags and a note, and click **Copy & open the form**.
+plays well, then **⋯ → Add to Store…**: tick Recommended if you like, add tags and a note, and click **Copy & open the form**.
 Paste the line into the first box of the form that opens and click **Run workflow**. The game's settings become its Store preset.
 
 You can also use the forms directly in that repo: **Actions → Add to Store** (project ID, tags, note, profile, FPS,

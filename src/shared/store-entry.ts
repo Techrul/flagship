@@ -8,7 +8,6 @@ export const MAX_STORE_TAGS = 8;
 export const MAX_STORE_NOTE = 200;
 
 export interface StoreEntryChoices {
-  verified: boolean;
   recommended: boolean;
   tags: string;            // as typed: "Platformer, controller"
   note: string;
@@ -51,14 +50,13 @@ export function storeEntryLine(
   choices: StoreEntryChoices,
 ): string {
   if (!/^\d{1,12}$/.test(game.id)) throw new Error('This game has no Scratch project ID.');
-  if (!choices.verified && !choices.recommended) throw new Error('Tick Verified and/or Recommended.');
   const [tags, problem] = parseStoreTags(choices.tags);
   if (problem) throw new Error(problem);
   const note = choices.note.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (note.length > MAX_STORE_NOTE) throw new Error(`The note is too long (${note.length}/${MAX_STORE_NOTE}).`);
   return JSON.stringify({
     id: game.id,
-    verified: choices.verified,
+    verified: true, // every Store game; kept for older copies of the Store's form script
     recommended: choices.recommended,
     ...(tags.length ? { tags } : {}),
     ...(note ? { note } : {}),
