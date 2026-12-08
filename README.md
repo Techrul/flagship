@@ -172,7 +172,7 @@ The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any col
 | Next | Per-game notes & save-code vault, collections |
 | Then | **Store**: hand-picked games with tuned presets (the list lives in [flagship-store](https://github.com/Techrul/flagship-store)), search Scratch, studio import |
 | Then | Big picture mode, controller navigation, verified controller presets |
-| Later | Save states, plugins, maybe itch.io |
+| Later | Save states, plugins |
 
 ## Running from source
 
