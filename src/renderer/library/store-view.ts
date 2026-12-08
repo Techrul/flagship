@@ -63,11 +63,23 @@ function byline(container: Element, game: StoreGame, extras: (string | false)[] 
   container.replaceChildren(...parts);
 }
 
+// How far the current download is (0–1), shown on its Download buttons; null before the first progress report.
+let downloadPct: number | null = null;
+
+function showDownloadProgress(button: HTMLElement, fraction: number | null): void {
+  const pct = fraction === null ? null : Math.round(fraction * 100);
+  const compact = button.dataset.compact === 'true';
+  withIcon(button, 'download', pct === null ? (compact ? '…' : 'Downloading…') : compact ? `${pct}%` : `Downloading… ${pct}%`);
+  button.style.setProperty('--pct', `${pct ?? 0}%`);
+}
+
 /** The Download / Play / Downloading… / Unavailable button, shared by cards, the spotlight and details. */
 function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { add: string; play: string } = { add: 'Download', play: 'Play' }): void {
   const fresh = button.cloneNode(false) as HTMLButtonElement; // drop old listeners
   button.replaceWith(fresh);
   fresh.classList.remove('owned');
+  delete fresh.dataset.downloading; // the copy keeps the old button's attributes
+  fresh.style.removeProperty('--pct');
   fresh.disabled = false;
   if (game.unavailable) {
     fresh.textContent = 'Unavailable';
@@ -79,7 +91,9 @@ function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { ad
     fresh.classList.add('owned');
     fresh.addEventListener('click', (event) => { event.stopPropagation(); api.playGame(game.id); });
   } else if (adding.has(game.id)) {
-    withIcon(fresh, 'download', 'Downloading…');
+    fresh.dataset.downloading = game.id;
+    fresh.dataset.compact = String(fresh.classList.contains('scard-add'));
+    showDownloadProgress(fresh, downloadPct);
     fresh.disabled = true;
   } else {
     withIcon(fresh, 'download', labels.add);
@@ -93,6 +107,7 @@ function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { ad
         await hooks.addGame(game.id, game.preset?.profile ?? null, game.preset?.settings ?? {});
       } finally {
         adding.delete(game.id);
+        if (!adding.size) downloadPct = null;
         await refreshOwned();
         render();
         if ($<HTMLDialogElement>('store-details').open) openDetails(game, surpriseLabel);
@@ -523,6 +538,12 @@ export async function showStore(force = false): Promise<void> {
 }
 
 export function initStoreView(h: StoreViewHooks): void {
+  // Download progress on the buttons themselves (one game downloads at a time).
+  api.onAddProgress(({ stage, fraction }) => {
+    downloadPct = stage === 'Downloading' ? fraction : stage === 'Saving' ? 1 : null;
+    for (const b of document.querySelectorAll<HTMLElement>('[data-downloading]')) showDownloadProgress(b, downloadPct);
+  });
+
   hooks = h;
   $('store-refresh').addEventListener('click', () => showStore(true));
   $('store-surprise').addEventListener('click', () => surpriseMe());

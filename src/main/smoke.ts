@@ -309,7 +309,24 @@ export async function runSmokeTest(ctx: {
   await js(`document.getElementById('details-close').click()`);
   await js(`document.getElementById('browse-back').click()`);
   await wait(300);
-  // Staff pick + Try something new
+  // Download progress while scrolled down: the pill floats in view, the card button shows the percentage,
+  // and the tags next to it keep their width.
+  await js(`window.scrollTo(0, document.body.scrollHeight)`); // all the way down
+  await wait(300);
+  const tagsBefore = await js(`Math.round(document.querySelector('.srow .scard .store-tags').getBoundingClientRect().width)`);
+  await js(`(() => { const b = [...document.querySelectorAll('.srow .scard .scard-add')].at(-1); b.dataset.downloading = 'x'; b.dataset.compact = 'true'; })()`);
+  win.webContents.send('library:add-progress', { stage: 'Downloading', fraction: 0.42 });
+  await wait(400);
+  log('download while scrolled: pill in view', await js(`(() => { const r = document.getElementById('status').getBoundingClientRect(); return !document.getElementById('status').hidden && r.top >= 0 && r.bottom <= innerHeight; })()`),
+    '| button:', await js(`[...document.querySelectorAll('.srow .scard .scard-add')].at(-1).textContent`),
+    '| tags width', tagsBefore, '→', await js(`Math.round(document.querySelector('.srow .scard .store-tags').getBoundingClientRect().width)`),
+    '| top bar stuck:', await js(`Math.round(document.querySelector('.topbar').getBoundingClientRect().top) === 0`));
+  await shot(win, 'store-downloading');
+  await js(`document.getElementById('status').hidden = true`);
+  await js(`window.scrollTo(0, 0)`);
+  // (the Store re-renders cards on the next refresh, which clears the fake downloading state)
+
+
   await js(`document.querySelector('.staff')?.scrollIntoView({ block: 'start' })`);
   await wait(500);
   log('staff pick:', await js(`(document.querySelector('.staff-info h3')?.textContent ?? 'none') + ' · ' + (document.querySelector('.staff-quote')?.textContent ?? '')`), '| signed:', await js(`document.querySelector('.staff-signed')?.textContent ?? 'none'`));
