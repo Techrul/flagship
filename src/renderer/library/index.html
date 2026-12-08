@@ -15,8 +15,8 @@
       <span class="brand-name">Flagship</span>
     </button>
     <nav class="tabs" aria-label="Sections">
-      <button id="tab-library" class="tab active" type="button">Library</button>
-      <button id="tab-store" class="tab" type="button">Store</button>
+      <button id="tab-library" class="tab active" type="button"><i data-icon="library"></i><span>Library</span></button>
+      <button id="tab-store" class="tab" type="button"><i data-icon="store"></i><span>Store</span></button>
     </nav>
     <form id="add-form" class="add-form">
       <input id="add-input" type="text" autocomplete="off" spellcheck="false"
@@ -25,7 +25,7 @@
       <button id="add-customize" class="add-customize" type="button" title="Customize settings for this game" aria-label="Customize settings for this game">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
       </button>
-      <button id="add-button" type="submit">Add game</button>
+      <button id="add-button" type="submit"><i data-icon="plus"></i><span>Add game</span></button>
     </form>
     <button id="nav-settings" class="icon-button" title="Settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.8 1.7 1l.4 2.7c0 .2.2.4.5.4h4c.3 0 .5-.2.5-.4l.4-2.7c.6-.2 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
@@ -90,11 +90,11 @@
       <h1>Store</h1>
       <form id="store-search-form" class="store-search" role="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <input id="store-search" type="search" placeholder="Search games, creators, tags…" autocomplete="off" spellcheck="false" aria-label="Search the Store">
+        <input id="store-search" type="search" placeholder="Search games, creators, tags, or paste a link…" autocomplete="off" spellcheck="false" aria-label="Search the Store">
       </form>
-      <button id="store-surprise" class="surprise-button" type="button" title="A random game you don't have yet">🎲 Try something new</button>
+      <button id="store-surprise" class="surprise-button" type="button" title="A random game you don't have yet"><i data-icon="dice"></i><span>Try something new</span></button>
       <span id="store-status" class="dim"></span>
-      <button id="store-refresh" class="icon-button" type="button" title="Check for new games" aria-label="Refresh">↻</button>
+      <button id="store-refresh" class="icon-button" type="button" title="Check for new games" aria-label="Refresh"><i data-icon="refresh"></i></button>
     </div>
 
     <!-- Front page -->
@@ -120,6 +120,10 @@
         </aside>
       </section>
       <div id="store-rows"></div>
+      <footer class="store-footer">
+        <span>Every game here is hand-picked and tested in Flagship. Games belong to their creators on Scratch.</span>
+        <a href="https://github.com/Techrul/flagship-store" target="_blank"><i data-icon="code"></i><span>The Store list on GitHub</span></a>
+      </footer>
     </div>
 
     <!-- Browse: every game, searchable -->
@@ -134,7 +138,10 @@
       </div>
       <div id="browse-tags" class="tag-chips"></div>
       <div id="browse-grid" class="store-grid"></div>
-      <p id="browse-none" class="empty-small" hidden>No games match that. Try fewer words, or another tag.</p>
+      <div id="browse-none" class="empty-small" hidden>
+        <p id="browse-none-text">No games match that. Try fewer words, or another tag.</p>
+        <button id="browse-none-get" class="primary-button" type="button" hidden>Download from Scratch</button>
+      </div>
     </div>
 
     <div id="store-empty" class="empty" hidden>
@@ -260,6 +267,12 @@
 
     <section id="about" class="settings-card">
       <h2>Updates &amp; about</h2>
+      <div class="repo-links">
+        <a class="secondary-button" href="https://github.com/Techrul/flagship" target="_blank"><i data-icon="code"></i><span>Source code on GitHub</span></a>
+        <a class="secondary-button" href="https://github.com/Techrul/flagship/issues/new" target="_blank"><i data-icon="bug"></i><span>Report a bug</span></a>
+        <a class="secondary-button" href="https://github.com/Techrul/flagship/releases" target="_blank"><i data-icon="new"></i><span>What's new</span></a>
+        <a class="secondary-button" href="https://github.com/Techrul/flagship-store" target="_blank"><i data-icon="store"></i><span>The Store list</span></a>
+      </div>
       <div id="menu-row" class="setting-row">
         <div class="setting-text">
           <div class="setting-label">App menu</div>
@@ -440,7 +453,7 @@
       <div id="about-body" class="about-body"></div>
     </div>
     <footer class="dialog-foot">
-      <button id="about-scratch" class="secondary-button" type="button">View on Scratch ↗</button>
+      <button id="about-scratch" class="secondary-button" type="button"><span>View on Scratch</span><i data-icon="external"></i></button>
       <span class="foot-spacer"></span>
       <button id="about-done" class="primary-button" type="button">Done</button>
     </footer>
@@ -480,6 +493,7 @@
 
   <dialog id="store-details" class="dialog store-details">
     <div class="details-hero">
+      <img id="details-img-bg" class="details-hero-bg" alt="" draggable="false" aria-hidden="true">
       <img id="details-img" alt="" draggable="false">
       <button id="details-close" class="icon-button" type="button" aria-label="Close">✕</button>
     </div>
@@ -502,8 +516,8 @@
       </section>
     </div>
     <footer class="dialog-foot">
-      <button id="details-scratch" class="secondary-button" type="button">View on Scratch ↗</button>
-      <button id="details-another" class="secondary-button" type="button" hidden>🎲 Another one</button>
+      <button id="details-scratch" class="secondary-button" type="button"><span>View on Scratch</span><i data-icon="external"></i></button>
+      <button id="details-another" class="secondary-button" type="button" hidden><i data-icon="dice"></i><span>Another one</span></button>
       <button id="details-copy-id" class="secondary-button" type="button" title="Copy this game's Scratch ID for the Store forms" hidden>Copy ID</button>
       <span class="foot-spacer"></span>
       <button id="details-add" class="store-add" type="button"></button>

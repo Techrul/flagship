@@ -990,3 +990,17 @@ test('store about: fetched from Scratch by ID only, cached for a day, saved copy
   assert.equal(offline.instructions, 'Arrow keys\nto move');
   assert.match((await later.about('777')).error!, /Couldn't reach Scratch/);
 });
+
+test('store search: a pasted link finds exactly that game; a number finds the ID or titles with it', async () => {
+  const { browse } = await import('../src/shared/store-browse');
+  const data = parseStore({
+    verified: ['818748698', '2048', '5'], recommended: [],
+    games: { 818748698: { title: 'Starship' }, 2048: { title: 'Puzzle' }, 5: { title: '2048 Deluxe' } },
+  });
+  const ids = (query: string) => browse(data, { query, tag: null, sort: 'title' }).map((g) => g.id);
+  assert.deepEqual(ids('https://scratch.mit.edu/projects/818748698/'), ['818748698']);
+  assert.deepEqual(ids('turbowarp.org/818748698?fps=60'), ['818748698']);
+  assert.deepEqual(ids('818748698'), ['818748698']);
+  assert.deepEqual(ids('2048').sort(), ['2048', '5']); // the game with that ID, and the one with it in its title
+  assert.deepEqual(ids('https://scratch.mit.edu/projects/999/'), []); // not in the Store
+});

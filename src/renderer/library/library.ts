@@ -3,12 +3,14 @@ import { resolveProfile } from '../../shared/settings';
 import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared/library-sort';
 import { initStoreCurator, openAddToStore } from './store-curator';
 import { initStoreView, showStore } from './store-view';
+import { fillIcons } from '../shared/icons';
 import { renderAbout } from './about';
 import {
   GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
 } from './settings-view';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+fillIcons(); // the line icons written into the page's HTML
 
 const grid = $<HTMLDivElement>('grid');
 const empty = $<HTMLDivElement>('empty');

@@ -1,6 +1,7 @@
 // What the Store shows and in which order: the daily spotlight, the weekly recommended mix and tag shelves,
 // and searching/sorting for Browse. Rotation is worked out from the date, so everyone sees the same picks
 // without any server, and the Store's curator only ever has to add games.
+import { parseProjectInput } from './project-input';
 import type { StoreData, StoreGame } from './store';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -109,7 +110,10 @@ const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g
 
 /** Browse: every word of the search must appear in the title, author, tags or note. */
 export function browse(data: StoreData, options: BrowseOptions): StoreGame[] {
-  const words = fold(options.query).split(/\s+/).filter(Boolean);
+  // A pasted link finds exactly that game; a plain number finds that ID or titles containing it.
+  const ref = parseProjectInput(options.query);
+  const isLink = !!ref && !/^\d+$/.test(options.query.trim());
+  const words = isLink ? [] : fold(options.query).split(/\s+/).filter(Boolean);
   const order = newInStore(data, Infinity).map((g) => g.id);
   const position = new Map(order.map((id, i) => [id, i]));
   const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -117,6 +121,8 @@ export function browse(data: StoreData, options: BrowseOptions): StoreGame[] {
     .filter((g) => !options.tag || g.tags.includes(options.tag))
     .filter((g) => !options.author || g.author.toLowerCase() === options.author.toLowerCase())
     .filter((g) => {
+      if (isLink) return g.id === ref;
+      if (ref && g.id === ref) return true;
       if (!words.length) return true;
       const haystack = fold([g.title, g.author, g.note, ...g.tags].join(' '));
       return words.every((w) => haystack.includes(w));

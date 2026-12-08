@@ -2,6 +2,8 @@
 // "folder") and a Browse page with search, tags and sorting. Data comes from Techrul/flagship-store.
 // Everything shown here came from the internet, so it only ever goes onto the page as text, never as HTML.
 import { api } from '../shared/api';
+import { icon, withIcon } from '../shared/icons';
+import { parseProjectInput } from '../../shared/project-input';
 import { aboutMessage, renderAbout } from './about';
 import { getSettings } from './settings-view';
 import type { StoreGame, StoreResult } from '../../shared/store';
@@ -61,8 +63,8 @@ function byline(container: Element, game: StoreGame, extras: (string | false)[] 
   container.replaceChildren(...parts);
 }
 
-/** The Add / Play / Adding… / Unavailable button, shared by cards, the spotlight and details. */
-function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { add: string; play: string }): void {
+/** The Download / Play / Downloading… / Unavailable button, shared by cards, the spotlight and details. */
+function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { add: string; play: string } = { add: 'Download', play: 'Play' }): void {
   const fresh = button.cloneNode(false) as HTMLButtonElement; // drop old listeners
   button.replaceWith(fresh);
   fresh.classList.remove('owned');
@@ -72,16 +74,16 @@ function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { ad
     fresh.title = 'This game is no longer shared on Scratch';
     fresh.disabled = true;
   } else if (owned.has(game.id)) {
-    fresh.textContent = labels.play;
+    withIcon(fresh, 'play', labels.play);
     fresh.title = 'In your library';
     fresh.classList.add('owned');
     fresh.addEventListener('click', (event) => { event.stopPropagation(); api.playGame(game.id); });
   } else if (adding.has(game.id)) {
-    fresh.textContent = 'Adding…';
+    withIcon(fresh, 'download', 'Downloading…');
     fresh.disabled = true;
   } else {
-    fresh.textContent = labels.add;
-    fresh.title = game.preset ? 'Adds it with settings tuned for this game' : 'Adds it with your default settings';
+    withIcon(fresh, 'download', labels.add);
+    fresh.title = game.preset ? 'Downloads it to your library, with settings tuned for this game' : 'Downloads it to your library, with your default settings';
     fresh.addEventListener('click', async (event) => {
       event.stopPropagation();
       adding.add(game.id);
@@ -110,7 +112,7 @@ function renderCard(game: StoreGame): HTMLElement {
   card.querySelector<HTMLElement>('.scard-title')!.title = game.title;
   byline(card.querySelector('.scard-author')!, game);
   tagChips(card.querySelector('.store-tags')!, game.tags.slice(0, 3));
-  setupAddButton(card.querySelector<HTMLButtonElement>('.scard-add')!, game, { add: '+ Add', play: '▶ Play' });
+  setupAddButton(card.querySelector<HTMLButtonElement>('.scard-add')!, game);
   card.querySelector('.scard-art')!.addEventListener('click', () => openDetails(game));
   return card;
 }
@@ -154,7 +156,7 @@ function renderHero(game: StoreGame | null): void {
   tagChips(hero.querySelector('.hero-tags')!, game.tags);
   hero.querySelector('.hero-stats')!.textContent =
     `♥ ${compact(game.loves)} loves · ★ ${compact(game.favorites)} favorites · 👁 ${compact(game.views)} views`;
-  setupAddButton(hero.querySelector<HTMLButtonElement>('.hero-add')!, game, { add: 'Add to library', play: '▶ Play' });
+  setupAddButton(hero.querySelector<HTMLButtonElement>('.hero-add')!, game);
   hero.querySelector<HTMLButtonElement>('.hero-more')!.onclick = () => openDetails(game);
   renderHeroSide(game);
   hero.querySelector<HTMLButtonElement>('.hero-art')!.onclick = () => openDetails(game);
@@ -267,7 +269,7 @@ function staffSection(): HTMLElement | null {
   more.addEventListener('click', () => openDetails(game));
   actions.append(add, more);
   info.append(tags, stats, actions);
-  setupAddButton(add, game, { add: 'Add to library', play: '▶ Play' });
+  setupAddButton(add, game);
   card.append(art, info);
   section.append(head, card);
   return section;
@@ -367,6 +369,25 @@ function renderBrowse(): void {
     return chip;
   }));
   $('browse-grid').replaceChildren(...results.map(renderCard));
+  // Searched for a game by ID or link that isn't in the Store: say so, and offer to download it anyway.
+  const ref = parseProjectInput(options.query);
+  const outside = !!ref && !data.games[ref];
+  $('browse-none-text').textContent = outside
+    ? `Project ${ref} isn't in the Store. You can still download it from Scratch.`
+    : 'No games match that. Try fewer words, or another tag.';
+  const get = $<HTMLButtonElement>('browse-none-get');
+  get.hidden = !outside || results.length > 0;
+  get.disabled = false;
+  get.textContent = owned.has(ref ?? '') ? 'Already in your library' : 'Download from Scratch';
+  if (owned.has(ref ?? '')) get.disabled = true;
+  get.onclick = async () => {
+    if (!ref) return;
+    get.disabled = true;
+    get.textContent = 'Downloading…';
+    const ok = await hooks.addGame(ref, null, {});
+    get.textContent = ok ? 'Downloaded ✓' : 'Download from Scratch';
+    get.disabled = ok;
+  };
   $('browse-none').hidden = results.length > 0;
 }
 
@@ -441,6 +462,7 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
   detailsImg.classList.remove('missing');
   detailsImg.onerror = () => detailsImg.classList.add('missing');
   detailsImg.src = thumb(game.id);
+  $<HTMLImageElement>('details-img-bg').src = thumb(game.id);
   const isStaffPick = last?.data.staffPicks[0]?.id === game.id;
   $('details-badges').textContent = [
     surprise, isStaffPick && '🏆 Staff pick', game.recommended && '⭐ Recommended',
@@ -457,7 +479,7 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
   $('details-preset').textContent = game.preset
     ? `Comes with settings tuned for it: ${game.preset.profile === 'vanilla' ? 'Vanilla' : 'Enhanced'}${changes ? ` + ${plural(changes, 'change')}` : ''}.`
     : 'Uses your default settings.';
-  setupAddButton($<HTMLButtonElement>('details-add'), game, { add: 'Add to library', play: '▶ Play' });
+  setupAddButton($<HTMLButtonElement>('details-add'), game);
   $('details-scratch').onclick = () => api.openOnScratch(game.id);
   // Curator tool: the ID for the Store forms (Staff pick, edits), without a trip to Scratch.
   const copyId = $<HTMLButtonElement>('details-copy-id');
