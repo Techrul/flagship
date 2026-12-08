@@ -669,3 +669,338 @@ test('settings: custom order keeps only real game ids, once each', () => {
   store.update({ customOrder: 'nope' }); // ignored
   assert.deepEqual(store.get().customOrder, ['30', '10', '20']);
 });
+
+// ---------- Store curator tools ----------
+import { parseStoreTags, storeEntryLine, storePreset } from '../src/shared/store-entry';
+import { DEFAULT_APP_SETTINGS as APP_DEFAULTS } from '../src/shared/settings';
+
+test('store entry: preset is a built-in profile plus only what differs', () => {
+  const app = { ...APP_DEFAULTS };
+  assert.deepEqual(storePreset({ profile: 'enhanced', settings: {} }, app), { profile: 'enhanced' });
+  assert.deepEqual(storePreset({ profile: 'vanilla', settings: { framerate: 60 } }, app), { profile: 'vanilla', settings: { framerate: 60 } });
+  // An override that matches the profile anyway isn't a change.
+  const enhancedFps = storePreset({ profile: 'enhanced', settings: {} }, app);
+  assert.equal(enhancedFps.settings, undefined);
+  // A custom profile only exists on this computer: described as Enhanced + differences.
+  const custom = { ...app, profiles: [...app.profiles, { id: 'mine', name: 'Mine', builtIn: false, description: '', settings: { ...app.profiles[1].settings, turbo: true } }] };
+  const p = storePreset({ profile: 'mine', settings: {} }, custom as typeof app);
+  assert.equal(p.profile, 'enhanced');
+  assert.equal(p.settings?.turbo, true);
+});
+
+test('store entry: the pasteable line, and the same checks as the Store', () => {
+  const game = { id: '10128407', profile: 'vanilla', settings: { framerate: 60 } };
+  const line = storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: 'Platformer, controller', note: ' Works\ngreat ', includeSettings: true });
+  assert.deepEqual(JSON.parse(line), {
+    id: '10128407', verified: true, recommended: false, tags: ['platformer', 'controller'], note: 'Works great',
+    preset: { profile: 'vanilla', settings: { framerate: 60 } },
+  });
+  assert.equal(JSON.parse(storeEntryLine(game, APP_DEFAULTS, { recommended: true, tags: '', note: '', includeSettings: false })).preset, undefined);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: '<b>', note: '', includeSettings: true }), /isn't a valid tag/);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: '', note: 'x'.repeat(201), includeSettings: true }), /too long/);
+  assert.deepEqual(parseStoreTags('a, A ,b c'), [['a', 'b-c'], null]);
+});
+
+// ---------- the Store page's data ----------
+import { StoreClient, parseStore, STORE_API_URL, STORE_JSON_URL } from '../src/main/store';
+
+test('store: only clean data gets through', () => {
+  const data = parseStore({
+    verified: ['536697778', '999', 'evil', '536697778'],
+    recommended: ['536697778'],
+    games: {
+      536697778: {
+        title: "Kiki's Micro Dungeon\u0000", author: 'Henry_da_Cat', note: 'Cozy<b>!</b>', tags: ['cozy', 'Bad Tag', '2d'],
+        stats: { loves: 3795.7, favorites: -3, views: 'lots' }, verified: true, recommended: true,
+        preset: { profile: 'enhanced', settings: { framerate: 60, notASetting: 1, turbo: 'yes' } },
+        thumbnail: 'https://evil.example/x.png',
+      },
+      'not-an-id': { title: 'nope' },
+    },
+  });
+  assert.deepEqual(data.verified, ['536697778']); // unknown, bad and repeated IDs dropped
+  const g = data.games['536697778'];
+  assert.equal(g.title, "Kiki's Micro Dungeon");
+  assert.equal(g.note, 'Cozy<b>!</b>'); // kept as text; the page shows it as text, never HTML
+  assert.deepEqual(g.tags, ['cozy', '2d']);
+  assert.deepEqual([g.loves, g.favorites, g.views], [3795, 0, 0]);
+  assert.deepEqual(g.preset, { profile: 'enhanced', settings: { framerate: 60 } });
+  assert.equal(Object.keys(data.games).length, 1);
+  assert.deepEqual(parseStore('garbage'), { verified: [], recommended: [], staffPicks: [], games: {} });
+});
+
+test('store: caches, works offline, and thumbnails only come from Scratch', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-'));
+  const asked: string[] = [];
+  let online = true;
+  const fetchImpl = async (url: string) => {
+    asked.push(url);
+    if (!online) throw new Error('offline');
+    if (url === STORE_JSON_URL || url === STORE_API_URL) return { ok: true, status: 200, json: async () => ({ verified: ['5'], recommended: [], games: { 5: { title: 'Five', verified: true } } }), arrayBuffer: async () => new ArrayBuffer(0) };
+    return { ok: true, status: 200, json: async () => ({}), arrayBuffer: async () => new Uint8Array([137, 80, 78, 71]).buffer };
+  };
+  const client = new StoreClient(dir, fetchImpl);
+  const first = await client.get();
+  assert.equal(first.data.games['5'].title, 'Five');
+  assert.equal(first.offline, false);
+  await client.get(); // fresh enough: no second download
+  assert.equal(asked.filter((u) => u === STORE_API_URL || u === STORE_JSON_URL).length, 1);
+
+  online = false;
+  const offline = await new StoreClient(dir, fetchImpl).get(true); // new start, no internet: the saved copy
+  assert.equal(offline.offline, true);
+  assert.equal(offline.data.games['5'].title, 'Five');
+  assert.match(offline.error!, /Couldn't reach the Store/);
+
+  online = true;
+  const file = await client.thumbnail('5');
+  assert.ok(file && fs.existsSync(file));
+  assert.equal(asked.at(-1), 'https://cdn2.scratch.mit.edu/get_image/project/5_480x360.png');
+  assert.equal(await client.thumbnail('../../etc/passwd'), null);
+  const before = asked.length;
+  await client.thumbnail('5'); // cached: no download
+  assert.equal(asked.length, before);
+});
+
+// ---------- Store front page: rotation and browsing ----------
+import { browse, dayNumber, newInStore, recommendedThisWeek, seededShuffle, spotlight, tagCounts, tagShelvesThisWeek, weekNumber } from '../src/shared/store-browse';
+import type { StoreData, StoreGame } from '../src/shared/store';
+
+function sampleStore(n: number, recommended: number): StoreData {
+  const games: Record<string, StoreGame> = {};
+  const ids: string[] = [];
+  for (let i = 1; i <= n; i++) {
+    const id = String(1000 + i);
+    ids.push(id);
+    games[id] = {
+      id, title: `Game ${i}`, author: i % 2 ? 'alice' : 'Bob', note: i === 3 ? 'Very cozy dungeon' : '',
+      tags: [i % 3 === 0 ? 'cozy' : 'platformer', ...(i % 4 === 0 ? ['controller'] : [])],
+      loves: i * 10, favorites: i, views: (n - i) * 100, verified: i !== n, recommended: i <= recommended,
+      unavailable: false, preset: null,
+    };
+  }
+  return { verified: ids.filter((id) => games[id].verified), recommended: ids.filter((id) => games[id].recommended), staffPicks: [], games };
+}
+
+test('store rotation: stable within a day/week, changes over time, everyone gets every pick', () => {
+  const data = sampleStore(20, 12);
+  const monday = Date.UTC(2026, 11, 7, 9); // Mon 7 Dec 2026
+  assert.equal(weekNumber(monday), weekNumber(Date.UTC(2026, 11, 13, 23))); // same week through Sunday
+  assert.notEqual(weekNumber(monday), weekNumber(Date.UTC(2026, 11, 14, 0)));
+  assert.equal(spotlight(data, monday)!.id, spotlight(data, monday + 3600_000)!.id); // same all day
+  // 12 recommended games → 12 different spotlights over 12 days
+  const startDay = Math.ceil(dayNumber(Date.UTC(2026, 0, 1)) / 12) * 12; // start of a 12-day round
+  const seen = new Set(Array.from({ length: 12 }, (_, i) => spotlight(data, (startDay + i) * 86400000 + 1)!.id));
+  assert.equal(seen.size, 12, 'every recommended game gets one day per round, no repeats');
+  const thisWeek = recommendedThisWeek(data, monday).map((g) => g.id);
+  assert.equal(thisWeek.length, 8);
+  assert.deepEqual(recommendedThisWeek(data, monday + 2 * 86400000).map((g) => g.id), thisWeek);
+  assert.notDeepEqual(recommendedThisWeek(data, monday + 7 * 86400000).map((g) => g.id), thisWeek);
+  assert.ok(!recommendedThisWeek(data, monday, 8, thisWeek[0]).some((g) => g.id === thisWeek[0])); // spotlight not repeated
+  assert.deepEqual(seededShuffle([1, 2, 3, 4], 5), seededShuffle([1, 2, 3, 4], 5));
+});
+
+test('store front page: tags, tag shelves, new in store, tiny stores', () => {
+  const data = sampleStore(20, 12);
+  const counts = tagCounts(data);
+  assert.deepEqual(counts.map((c) => c.tag), ['platformer', 'cozy', 'controller']);
+  const shelves = tagShelvesThisWeek(data, Date.UTC(2026, 11, 7), 2, 3);
+  assert.equal(shelves.length, 2);
+  for (const shelf of shelves) assert.ok(shelf.games.every((g) => g.tags.includes(shelf.tag)));
+  assert.deepEqual(newInStore(data, 3).map((g) => g.id), ['1001', '1002', '1003']);
+  const one = sampleStore(1, 1);
+  assert.equal(spotlight(one, Date.now())!.id, '1001');
+  assert.deepEqual(tagShelvesThisWeek(one, Date.now()), []); // not enough games for a tag shelf
+  assert.equal(spotlight({ verified: [], recommended: [], staffPicks: [], games: {} }, Date.now()), null);
+});
+
+test('store browse: search every word, tag filter, sorts', () => {
+  const data = sampleStore(20, 12);
+  assert.deepEqual(browse(data, { query: 'COZY dungeon', tag: null, sort: 'loves' }).map((g) => g.id), ['1003']);
+  assert.ok(browse(data, { query: 'bob', tag: 'cozy', sort: 'loves' }).every((g) => g.author === 'Bob' && g.tags.includes('cozy')));
+  assert.equal(browse(data, { query: '', tag: null, sort: 'loves' }).length, 20); // every Store game
+  assert.equal(browse(data, { query: '', tag: null, sort: 'loves' })[0].id, '1020');
+  assert.equal(browse(data, { query: '', tag: null, sort: 'views' })[0].id, '1001');
+  assert.equal(browse(data, { query: '', tag: null, sort: 'title' })[1].title, 'Game 2'); // 2 before 10
+  assert.deepEqual(browse(data, { query: 'nothing matches this', tag: null, sort: 'loves' }), []);
+});
+
+test('store: GitHub API first (fresh), cached address when the hourly limit is hit, API again after the reset', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-api-'));
+  const asked: string[] = [];
+  let apiState: 'ok' | 'limited' | 'down' = 'ok';
+  const resetAt = Math.floor(Date.now() / 1000) + 3600;
+  const store = (title: string) => ({ verified: ['5'], recommended: [], games: { 5: { title, verified: true } } });
+  const fetchImpl = async (url: string, init?: { headers?: Record<string, string> }) => {
+    asked.push(url);
+    const empty = { arrayBuffer: async () => new ArrayBuffer(0), headers: { get: () => null } };
+    if (url === STORE_API_URL) {
+      assert.equal(init?.headers?.accept, 'application/vnd.github.raw+json');
+      if (apiState === 'down') throw new Error('unreachable');
+      if (apiState === 'limited') {
+        return { ...empty, ok: false, status: 403, json: async () => ({ message: 'API rate limit exceeded' }),
+          headers: { get: (h: string) => (h === 'x-ratelimit-reset' ? String(resetAt) : null) } };
+      }
+      return { ...empty, ok: true, status: 200, json: async () => store('From the API') };
+    }
+    if (url === STORE_JSON_URL) return { ...empty, ok: true, status: 200, json: async () => store('From the cached file') };
+    return { ...empty, ok: false, status: 404, json: async () => ({}) };
+  };
+  const client = new StoreClient(dir, fetchImpl);
+
+  assert.equal((await client.get(true)).data.games['5'].title, 'From the API');
+  assert.equal(client.lastSource, 'api');
+
+  apiState = 'limited';
+  assert.equal((await client.get(true)).data.games['5'].title, 'From the cached file');
+  assert.deepEqual(asked.slice(-2), [STORE_API_URL, STORE_JSON_URL]);
+
+  // Until the reset, the API isn't even asked.
+  apiState = 'ok';
+  await client.get(true);
+  assert.deepEqual(asked.slice(-1), [STORE_JSON_URL]);
+  assert.equal(client.lastSource, 'raw');
+
+  // API unreachable (not limited): falls back, and tries the API again next time.
+  const other = new StoreClient(fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-api2-')), fetchImpl);
+  apiState = 'down';
+  assert.equal((await other.get(true)).data.games['5'].title, 'From the cached file');
+  apiState = 'ok';
+  assert.equal((await other.get(true)).data.games['5'].title, 'From the API');
+});
+
+test('store: the saved copy keeps every stat (reopening Flagship used to show 0 loves/views)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-cache-'));
+  const raw = {
+    verified: ['5'], recommended: ['5'],
+    games: { 5: { title: 'Five', author: 'me', tags: ['cozy'], note: 'hi', stats: { loves: 11524, favorites: 10547, views: 236904 }, verified: true, recommended: true, preset: { profile: 'vanilla', settings: { framerate: 60 } } } },
+  };
+  let online = true;
+  const fetchImpl = async () => {
+    if (!online) throw new Error('offline');
+    return { ok: true, status: 200, json: async () => raw, arrayBuffer: async () => new ArrayBuffer(0), headers: { get: () => null } };
+  };
+  const fresh = (await new StoreClient(dir, fetchImpl).get(true)).data;
+  // Reopening Flagship (new client) within 10 minutes reads the saved copy...
+  const reopened = (await new StoreClient(dir, fetchImpl).get()).data;
+  // ...and so does being offline.
+  online = false;
+  const offline = (await new StoreClient(dir, fetchImpl).get(true)).data;
+  for (const data of [reopened, offline]) assert.deepEqual(data, fresh);
+  assert.deepEqual([fresh.games['5'].loves, fresh.games['5'].favorites, fresh.games['5'].views], [11524, 10547, 236904]);
+
+  // A copy saved by the buggy version (checked data, no `raw`) is ignored, so the Store is downloaded again.
+  const old = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-store-old-'));
+  fs.writeFileSync(path.join(old, 'store.json'), JSON.stringify({ fetchedAt: Date.now(), data: fresh }));
+  online = true;
+  assert.equal((await new StoreClient(old, fetchImpl).get()).data.games['5'].loves, 11524);
+});
+
+test('store: staff picks are parsed safely; Try something new prefers games you don\'t have', async () => {
+  const { pickSurprise } = await import('../src/shared/store-browse');
+  const data = parseStore({
+    verified: ['1', '2', '3'], recommended: [],
+    staffPicks: [{ id: '2', message: 'Love this one\u0000', signed: 'Techrul' }, { id: '2' }, { id: '99' }, { id: 5 }, 'junk', { id: '1', signed: 'x'.repeat(80) }],
+    games: { 1: { title: 'One' }, 2: { title: 'Two' }, 3: { title: 'Three', unavailable: true } },
+  });
+  assert.deepEqual(data.staffPicks, [{ id: '2', message: 'Love this one', signed: 'Techrul' }, { id: '1', message: '', signed: 'x'.repeat(40) }]);
+
+  const owned = new Set(['1']);
+  for (let i = 0; i < 20; i++) assert.equal(pickSurprise(data, owned)!.game.id, '2'); // only un-owned, playable game
+  assert.equal(pickSurprise(data, owned)!.kind, 'only-one');
+  const all = pickSurprise(data, new Set(['1', '2']), { current: '1', random: () => 0 })!;
+  assert.deepEqual([all.game.id, all.kind], ['2', 'have-all']); // own everything: any game, but not the current one
+  assert.equal(pickSurprise({ verified: [], recommended: [], staffPicks: [], games: {} }, owned), null);
+});
+
+test('Try something new goes through every game once before repeating', async () => {
+  const { pickSurprise } = await import('../src/shared/store-browse');
+  const ids = ['1', '2', '3', '4', '5', '6', '7'];
+  const data = parseStore({ verified: ids, recommended: [], games: Object.fromEntries(ids.map((id) => [id, { title: `G${id}` }])) });
+  const owned = new Set(['1', '2']); // 5 games left
+  const seen = new Set<string>();
+  let current: string | undefined;
+  const firstRound: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    const pick = pickSurprise(data, owned, { current, seen })!;
+    assert.equal(pick.kind, 'new');
+    firstRound.push(pick.game.id);
+    current = pick.game.id;
+  }
+  assert.deepEqual([...firstRound].sort(), ['3', '4', '5', '6', '7']); // all five, no repeats
+  const next = pickSurprise(data, owned, { current, seen })!; // new round, but not the one on screen
+  assert.notEqual(next.game.id, current);
+  assert.ok(!owned.has(next.game.id));
+});
+
+test('store browse: clicking a creator shows only their games (exact name, any case)', async () => {
+  const { browse } = await import('../src/shared/store-browse');
+  const data = parseStore({
+    verified: ['1', '2', '3'], recommended: [],
+    games: { 1: { title: 'A', author: 'griffpatch' }, 2: { title: 'B', author: 'Griffpatch' }, 3: { title: 'C', author: 'griffpatch_alt' } },
+  });
+  const ids = browse(data, { query: '', tag: null, sort: 'title', author: 'GRIFFPATCH' }).map((g) => g.id);
+  assert.deepEqual(ids, ['1', '2']); // not griffpatch_alt
+  assert.equal(browse(data, { query: '', tag: null, sort: 'title', author: null }).length, 3);
+});
+
+import { aboutText } from '../src/shared/store';
+
+test('about text: keeps line breaks, drops control and direction-override characters, caps length', () => {
+  assert.equal(aboutText('WASD to move\r\nSpace to jump\t!\u0000'), 'WASD to move\nSpace to jump !');
+  assert.equal(aboutText('a\n\n\n\n\nb'), 'a\n\nb');
+  assert.equal(aboutText('evil‮txt.exe'), 'eviltxt.exe');
+  assert.equal(aboutText('  spaced  \n  '), 'spaced');
+  assert.equal(aboutText(42), '');
+  const long = aboutText('x'.repeat(5000));
+  assert.equal(long.length, 2001);
+  assert.ok(long.endsWith('…'));
+});
+
+test('store about: fetched from Scratch by ID only, cached for a day, saved copy when offline', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-about-'));
+  const asked: string[] = [];
+  let online = true;
+  const fetchImpl = async (url: string) => {
+    asked.push(url);
+    if (!online) throw new Error('offline');
+    if (url.endsWith('/projects/404')) return { ok: false, status: 404, json: async () => ({}), arrayBuffer: async () => new ArrayBuffer(0) };
+    return { ok: true, status: 200, json: async () => ({ instructions: 'Arrow keys\nto move', description: 'Music by someone', title: 'ignored' }), arrayBuffer: async () => new ArrayBuffer(0) };
+  };
+  const client = new StoreClient(dir, fetchImpl);
+  const [a, b] = await Promise.all([client.about('12345'), client.about('12345')]); // one request for both
+  assert.deepEqual(a, { instructions: 'Arrow keys\nto move', description: 'Music by someone', offline: false, error: null });
+  assert.deepEqual(b, a);
+  assert.deepEqual(asked, ['https://api.scratch.mit.edu/projects/12345']);
+  await client.about('12345'); // still fresh: no new request
+  assert.equal(asked.length, 1);
+
+  assert.match((await client.about('404')).error!, /isn't shared on Scratch anymore/);
+  assert.match((await client.about('../etc/passwd')).error!, /Not a Scratch project/);
+  assert.equal(asked.length, 2); // the bad ID never reached the network
+
+  // A day later, offline: the saved copy, marked as such. A game never opened before: a clear message.
+  online = false;
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'about.json'), 'utf8'));
+  saved['12345'].fetchedAt -= 25 * 60 * 60 * 1000;
+  fs.writeFileSync(path.join(dir, 'about.json'), JSON.stringify(saved));
+  const later = new StoreClient(dir, fetchImpl);
+  const offline = await later.about('12345');
+  assert.equal(offline.offline, true);
+  assert.equal(offline.instructions, 'Arrow keys\nto move');
+  assert.match((await later.about('777')).error!, /Couldn't reach Scratch/);
+});
+
+test('store search: a pasted link finds exactly that game; a number finds the ID or titles with it', async () => {
+  const { browse } = await import('../src/shared/store-browse');
+  const data = parseStore({
+    verified: ['818748698', '2048', '5'], recommended: [],
+    games: { 818748698: { title: 'Starship' }, 2048: { title: 'Puzzle' }, 5: { title: '2048 Deluxe' } },
+  });
+  const ids = (query: string) => browse(data, { query, tag: null, sort: 'title' }).map((g) => g.id);
+  assert.deepEqual(ids('https://scratch.mit.edu/projects/818748698/'), ['818748698']);
+  assert.deepEqual(ids('turbowarp.org/818748698?fps=60'), ['818748698']);
+  assert.deepEqual(ids('818748698'), ['818748698']);
+  assert.deepEqual(ids('2048').sort(), ['2048', '5']); // the game with that ID, and the one with it in its title
+  assert.deepEqual(ids('https://scratch.mit.edu/projects/999/'), []); // not in the Store
+});

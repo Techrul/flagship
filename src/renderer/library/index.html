@@ -14,6 +14,10 @@
       <span class="brand-flag" aria-hidden="true"></span>
       <span class="brand-name">Flagship</span>
     </button>
+    <nav class="tabs" aria-label="Sections">
+      <button id="tab-library" class="tab active" type="button"><i data-icon="library"></i><span>Library</span></button>
+      <button id="tab-store" class="tab" type="button"><i data-icon="store"></i><span>Store</span></button>
+    </nav>
     <form id="add-form" class="add-form">
       <input id="add-input" type="text" autocomplete="off" spellcheck="false"
              placeholder="Paste a Scratch project link or ID…">
@@ -21,7 +25,7 @@
       <button id="add-customize" class="add-customize" type="button" title="Customize settings for this game" aria-label="Customize settings for this game">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
       </button>
-      <button id="add-button" type="submit">Add game</button>
+      <button id="add-button" type="submit"><i data-icon="plus"></i><span>Add game</span></button>
     </form>
     <button id="nav-settings" class="icon-button" title="Settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.8 1.7 1l.4 2.7c0 .2.2.4.5.4h4c.3 0 .5-.2.5-.4l.4-2.7c.6-.2 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
@@ -80,6 +84,77 @@
   </main>
 
   <!-- ============ Settings ============ -->
+  <!-- ============ Store ============ -->
+  <main id="store-view" hidden>
+    <div class="store-top">
+      <h1>Store</h1>
+      <form id="store-search-form" class="store-search" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        <input id="store-search" type="search" placeholder="Search games, creators, tags, or paste a link…" autocomplete="off" spellcheck="false" aria-label="Search the Store">
+      </form>
+      <button id="store-surprise" class="surprise-button" type="button" title="A random game you don't have yet"><i data-icon="dice"></i><span>Try something new</span></button>
+      <span id="store-status" class="dim"></span>
+      <button id="store-refresh" class="icon-button" type="button" title="Check for new games" aria-label="Refresh"><i data-icon="refresh"></i></button>
+    </div>
+
+    <!-- Front page -->
+    <div id="store-home">
+      <section id="store-hero" class="hero" hidden>
+        <div class="hero-bg" aria-hidden="true"></div>
+        <button class="hero-art" type="button" title="Details"><img alt="" draggable="false"></button>
+        <div class="hero-info">
+          <p class="hero-kicker">🌟 Today's spotlight</p>
+          <h2 class="hero-title"></h2>
+          <p class="hero-author"></p>
+          <p class="hero-note"></p>
+          <div class="store-tags hero-tags"></div>
+          <p class="hero-stats"></p>
+          <div class="hero-actions">
+            <button class="store-add hero-add" type="button"></button>
+            <button class="hero-more secondary-button" type="button">Details</button>
+          </div>
+        </div>
+        <aside class="hero-side" hidden>
+          <p class="hero-kicker">Also worth a look</p>
+          <div class="hero-side-list"></div>
+        </aside>
+      </section>
+      <div id="store-rows"></div>
+      <footer class="store-footer">
+        <span>Every game here is hand-picked and tested in Flagship. Games belong to their creators on Scratch.</span>
+        <a href="https://github.com/Techrul/flagship-store" target="_blank"><i data-icon="code"></i><span>The Store list on GitHub</span></a>
+      </footer>
+    </div>
+
+    <!-- Browse: every game, searchable -->
+    <div id="store-browse" hidden>
+      <div class="browse-head">
+        <button id="browse-back" class="secondary-button small-button" type="button">← Store</button>
+        <h2 id="browse-title">All games</h2>
+        <span id="browse-count" class="count"></span>
+        <div class="library-tools">
+          <label class="sort-pick"><span class="dim">Sort</span><select id="browse-sort" aria-label="Sort"></select></label>
+        </div>
+      </div>
+      <div id="browse-tags" class="tag-chips"></div>
+      <div id="browse-grid" class="store-grid"></div>
+      <div id="browse-none" class="empty-small" hidden>
+        <p id="browse-none-text">No games match that. Try fewer words, or another tag.</p>
+        <button id="browse-none-get" class="primary-button" type="button" hidden>Download from Scratch</button>
+      </div>
+    </div>
+
+    <div id="store-empty" class="empty" hidden>
+      <svg class="empty-flag" viewBox="0 0 64 72" aria-hidden="true">
+        <ellipse class="empty-flag-base" cx="17" cy="66" rx="9" ry="3.5"/>
+        <rect class="empty-flag-pole" x="14" y="6" width="6" height="60" rx="3"/>
+        <path class="empty-flag-cloth" d="M20 9 L56 23.5 Q58 24.5 56 25.5 L20 40 Z"/>
+      </svg>
+      <h2 id="store-empty-title">The Store is empty</h2>
+      <p id="store-empty-text">No games here yet. Check back soon!</p>
+    </div>
+  </main>
+
   <main id="settings-view" class="settings-page" hidden>
     <div class="section-head settings-head">
       <h1>Settings</h1>
@@ -192,6 +267,12 @@
 
     <section id="about" class="settings-card">
       <h2>Updates &amp; about</h2>
+      <div class="repo-links">
+        <a class="secondary-button" href="https://github.com/Techrul/flagship" target="_blank"><i data-icon="code"></i><span>Source code on GitHub</span></a>
+        <a class="secondary-button" href="https://github.com/Techrul/flagship/issues/new" target="_blank"><i data-icon="bug"></i><span>Report a bug</span></a>
+        <a class="secondary-button" href="https://github.com/Techrul/flagship/releases" target="_blank"><i data-icon="new"></i><span>What's new</span></a>
+        <a class="secondary-button" href="https://github.com/Techrul/flagship-store" target="_blank"><i data-icon="store"></i><span>The Store list</span></a>
+      </div>
       <div id="menu-row" class="setting-row">
         <div class="setting-text">
           <div class="setting-label">App menu</div>
@@ -245,6 +326,15 @@
       </div>
       <div class="setting-row">
         <div class="setting-text">
+          <div class="setting-label"><label for="store-curator">Store curator tools</label></div>
+          <p class="setting-description">For whoever runs the <a href="#" id="store-repo-link">Flagship Store</a>. Adds <b>Add to Store…</b> to each game's ⋯ menu. You'll need write access to the Store repo to use it.</p>
+        </div>
+        <div class="setting-control">
+          <input id="store-curator" class="toggle" type="checkbox" role="switch">
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-text">
           <div class="setting-label">Uninstall</div>
           <p class="setting-description">Remove Flagship from this computer. You choose whether to keep your library and notes.</p>
         </div>
@@ -259,6 +349,38 @@
       </p>
     </section>
   </main>
+
+  <!-- ============ Add to Store (curator tools) ============ -->
+  <dialog id="store-dialog" class="dialog dialog-small">
+    <header class="dialog-head">
+      <div>
+        <p class="dialog-kicker">Add to Store</p>
+        <h2 id="store-dialog-title"></h2>
+      </div>
+      <button id="store-close" class="icon-button" type="button" aria-label="Close">✕</button>
+    </header>
+    <div class="dialog-body store-form">
+      <div class="store-checks">
+        <label><input id="store-recommended" type="checkbox"> <span>⭐ Recommended</span></label>
+      </div>
+      <label class="store-field"><span>Tags <span class="dim">comma-separated, e.g. platformer, controller</span></span>
+        <input id="store-tags" type="text" spellcheck="false" autocomplete="off" maxlength="220">
+      </label>
+      <label class="store-field"><span>Note <span class="dim">shown in the Store · <span id="store-note-count">0</span>/200</span></span>
+        <input id="store-note" type="text" maxlength="200" autocomplete="off">
+      </label>
+      <label class="store-check-wide"><input id="store-include-settings" type="checkbox" checked>
+        <span>Use this game's settings as its Store preset <span id="store-preset-summary" class="dim"></span></span>
+      </label>
+      <p class="dim store-how">This copies one line. In the form that opens on GitHub, paste it into the first box and click <b>Run workflow</b>. About a minute later it's in the Store.</p>
+      <p id="store-error" class="status error" hidden></p>
+    </div>
+    <footer class="dialog-foot">
+      <span class="foot-spacer"></span>
+      <button id="store-cancel" class="secondary-button" type="button">Cancel</button>
+      <button id="store-copy" class="primary-button" type="button">Copy &amp; open the form</button>
+    </footer>
+  </dialog>
 
   <!-- ============ Uninstall ============ -->
   <dialog id="uninstall-dialog" class="dialog dialog-small">
@@ -318,6 +440,90 @@
     </footer>
   </dialog>
 
+  <dialog id="about-dialog" class="dialog dialog-small">
+    <header class="dialog-head">
+      <div>
+        <p class="dialog-kicker">About &amp; controls</p>
+        <h2 id="about-title"></h2>
+      </div>
+      <button id="about-close" class="icon-button" type="button" aria-label="Close">✕</button>
+    </header>
+    <div class="dialog-body">
+      <p class="about-note dim">From the game's Scratch page, as it was when you added it. Re-download the game to update it.</p>
+      <div id="about-body" class="about-body"></div>
+    </div>
+    <footer class="dialog-foot">
+      <button id="about-scratch" class="secondary-button" type="button"><span>View on Scratch</span><i data-icon="external"></i></button>
+      <span class="foot-spacer"></span>
+      <button id="about-done" class="primary-button" type="button">Done</button>
+    </footer>
+  </dialog>
+
+  <template id="store-card-template">
+    <article class="scard">
+      <button class="scard-art" type="button" title="Details">
+        <img alt="" draggable="false" loading="lazy">
+        <span class="scard-loves"></span>
+      </button>
+      <div class="scard-body">
+        <h3 class="scard-title"></h3>
+        <p class="scard-author"></p>
+        <div class="scard-foot">
+          <div class="store-tags"></div>
+          <button class="scard-add" type="button"></button>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <template id="store-row-template">
+    <section class="srow">
+      <div class="srow-head">
+        <h2 class="srow-title"></h2>
+        <p class="srow-sub dim"></p>
+        <button class="srow-all link-button" type="button" hidden>See all →</button>
+        <div class="srow-arrows">
+          <button class="srow-left icon-button" type="button" aria-label="Scroll left">‹</button>
+          <button class="srow-right icon-button" type="button" aria-label="Scroll right">›</button>
+        </div>
+      </div>
+      <div class="srow-track"></div>
+    </section>
+  </template>
+
+  <dialog id="store-details" class="dialog store-details">
+    <div class="details-hero">
+      <img id="details-img-bg" class="details-hero-bg" alt="" draggable="false" aria-hidden="true">
+      <img id="details-img" alt="" draggable="false">
+      <button id="details-close" class="icon-button" type="button" aria-label="Close">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p id="details-badges" class="hero-kicker"></p>
+      <h2 id="details-title"></h2>
+      <p id="details-author" class="dim"></p>
+      <p id="details-note" class="hero-note"></p>
+      <div id="details-tags" class="store-tags"></div>
+      <div class="details-stats">
+        <div><b id="details-loves"></b><span>loves</span></div>
+        <div><b id="details-favorites"></b><span>favorites</span></div>
+        <div><b id="details-views"></b><span>views</span></div>
+      </div>
+      <p id="details-preset" class="dim"></p>
+      <section class="about">
+        <h3 class="about-head">About this game <span class="dim">· from its Scratch page</span></h3>
+        <p id="details-about-note" class="about-note dim" hidden></p>
+        <div id="details-about" class="about-body"></div>
+      </section>
+    </div>
+    <footer class="dialog-foot">
+      <button id="details-scratch" class="secondary-button" type="button"><span>View on Scratch</span><i data-icon="external"></i></button>
+      <button id="details-another" class="secondary-button" type="button" hidden><i data-icon="dice"></i><span>Another one</span></button>
+      <button id="details-copy-id" class="secondary-button" type="button" title="Copy this game's Scratch ID for the Store forms" hidden>Copy ID</button>
+      <span class="foot-spacer"></span>
+      <button id="details-add" class="store-add" type="button"></button>
+    </footer>
+  </dialog>
+
   <template id="card-template">
     <article class="card" draggable="true">
       <button class="card-art" title="Play">
@@ -338,8 +544,10 @@
       </div>
       <div class="card-dropdown" hidden>
         <button data-action="favorite">Add to favorites</button>
+        <button data-action="about">About &amp; controls</button>
         <button data-action="settings">Game settings</button>
         <button data-action="scratch">View on Scratch</button>
+        <button data-action="store" hidden>Add to Store…</button>
         <button data-action="redownload">Re-download</button>
         <button data-action="remove" class="danger">Remove</button>
       </div>

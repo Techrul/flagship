@@ -125,6 +125,13 @@ export class Library {
     return fs.readFileSync(path.join(this.gameDir(id), game.projectFile));
   }
 
+  /** Same, without pausing the rest of the app while a big game is read. */
+  async readProjectAsync(id: string): Promise<Uint8Array> {
+    const game = this.get(id);
+    if (!game) throw new Error(`Game ${id} is not in the library`);
+    return fs.promises.readFile(path.join(this.gameDir(id), game.projectFile));
+  }
+
   /** Sets a game's profile (null = default) and replaces its overrides ({} = none). */
   setConfig(id: string, config: { profile?: unknown; overrides?: unknown }): Game | undefined {
     const game = this.get(id);

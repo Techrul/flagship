@@ -28,6 +28,106 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_QUIT_FROZEN) {
+    // A completely frozen game page: Ctrl+W and the window's X must still close it.
+    for (const how of (process.env.FLAGSHIP_QUIT_FROZEN === 'hang' ? ['not-responding'] : ['ctrl+w', 'x button', 'not-responding'])) {
+      const p = ctx.openPlayer('104');
+      await new Promise<void>((r) => p.webContents.once('dom-ready', () => r()));
+      await wait(300);
+      let unresponsive = false;
+      p.on('unresponsive', () => { unresponsive = true; });
+      p.webContents.executeJavaScript('while (true) {}').catch(() => {}); // freeze it for good
+      await wait(500);
+      const pressed = Date.now();
+      if (how === 'ctrl+w') {
+        p.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'W', modifiers: ['control'] });
+        p.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'W', modifiers: ['control'] });
+      } else if (how === 'x button') {
+        p.close(); // what the window's X does
+      } else {
+        p.webContents.sendInputEvent({ type: 'mouseDown', x: 300, y: 300, button: 'left', clickCount: 1 });
+        p.webContents.sendInputEvent({ type: 'mouseUp', x: 300, y: 300, button: 'left', clickCount: 1 });
+        while (!unresponsive && Date.now() - pressed < 60000) await wait(100);
+        log(`frozen page reported as not responding after ${Date.now() - pressed}ms:`, unresponsive);
+        p.destroy(); // the dialog's "Quit game" (can't click a native dialog here)
+      }
+      while (!p.isDestroyed() && Date.now() - pressed < 10000) await wait(20);
+      log(`${how} on a frozen game closed the window in ${Date.now() - pressed}ms`, p.isDestroyed() ? '' : '(STILL OPEN)');
+      if (!p.isDestroyed()) p.destroy();
+      await wait(800);
+    }
+    return;
+  }
+  if (process.env.FLAGSHIP_QUIT_BUSY) {
+    // Quit must close a game window quickly even while it's busy loading a huge game.
+    const points: [string, RegExp][] = [['click', /Unpacking/], ['click', /images.* [1-9]\d{3} \//], ['click', /Starting/], ['ctrl+w', /images.* [1-9]\d{3} \//]];
+    for (const [how, at] of points) {
+      const p = ctx.openPlayer('104');
+      await new Promise<void>((r) => p.webContents.once('dom-ready', () => r()));
+      const box = await p.webContents.executeJavaScript(`(() => { const r = document.getElementById('quit').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`, true);
+      // Wait until it's deep into loading the images.
+      const until = Date.now() + 15000;
+      while (Date.now() < until) {
+        const t0 = Date.now();
+        const text = await p.webContents.executeJavaScript(`document.getElementById('loading-text').textContent`, true);
+        if (at.test(text)) { log(`  ${how}: busy page answered a question in ${Date.now() - t0}ms; at "${text}"`); break; }
+        await wait(5);
+      }
+      const pressed = Date.now();
+      if (how === 'click') {
+        p.webContents.sendInputEvent({ type: 'mouseDown', x: box.x, y: box.y, button: 'left', clickCount: 1 });
+        p.webContents.sendInputEvent({ type: 'mouseUp', x: box.x, y: box.y, button: 'left', clickCount: 1 });
+      } else {
+        p.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'W', modifiers: ['control'] });
+        p.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'W', modifiers: ['control'] });
+      }
+      while (!p.isDestroyed() && Date.now() - pressed < 30000) await wait(20);
+      log(`${how} during loading closed the window in ${Date.now() - pressed}ms`, p.isDestroyed() ? '' : '(STILL OPEN)');
+      if (!p.isDestroyed()) p.destroy();
+      await wait(1000);
+    }
+    return;
+  }
+  if (process.env.FLAGSHIP_LOAD_HIDDEN) {
+    // Loading must keep going while the game window is in the background (hidden / minimized / covered).
+    const p = ctx.openPlayer('104');
+    await new Promise<void>((r) => p.webContents.once('dom-ready', () => r()));
+    p.hide();
+    const opened = Date.now();
+    let state = 'loading';
+    let duringLoad = '';
+    while (state === 'loading' && Date.now() - opened < 20000) {
+      await wait(500);
+      [state, duringLoad] = await p.webContents.executeJavaScript(`[window.__flagshipState, document.visibilityState]`, true);
+      if (state === 'loading') log('  while loading hidden, page sees itself as:', duringLoad);
+    }
+    log(`hidden window: state after ${Date.now() - opened}ms:`, state, await p.webContents.executeJavaScript(`document.getElementById('loading-text').textContent`, true));
+    await wait(500);
+    log('after loading, the hidden window is treated as background again:', await p.webContents.executeJavaScript(`document.visibilityState`, true));
+    p.close();
+    return;
+  }
+  if (process.env.FLAGSHIP_LOAD_BENCH) {
+    // Load-speed check: open the game a few times and report how long each loading step took.
+    for (let run = 1; run <= 3; run++) {
+      const opened = Date.now();
+      const p = ctx.openPlayer('104');
+      const seen = new Set<string>();
+      while (!p.isDestroyed()) {
+        const info = await p.webContents.executeJavaScript(
+          `({ state: window.__flagshipState, text: document.getElementById('loading-text')?.textContent, times: window.__flagshipLoadTimes })`, true).catch(() => null);
+        if (info?.text && !seen.has(info.text)) { seen.add(info.text); if (seen.size % 5 === 1) log(`  +${Date.now() - opened}ms`, info.text); if (run === 2 && seen.size === 8) await shot(p, 'player-loading-bar'); }
+        if (info && info.state && info.state !== 'loading') {
+          log(`run ${run}: on screen after ${Date.now() - opened}ms, steps:`, JSON.stringify(info.times), 'progress messages:', seen.size);
+          break;
+        }
+        await wait(50);
+      }
+      p.close();
+      await wait(1000);
+    }
+    return;
+  }
   win.webContents.reload();
   await wait(2000);
   await shot(win, 'library');
@@ -101,6 +201,25 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'library-cards-150');
     await js(`(() => { const r = document.getElementById('library-scale'); r.value = '1'; r.dispatchEvent(new Event('change')); })()`);
 
+    // Store curator tools: hidden until turned on; the dialog checks tags as you type.
+    log('Add to Store hidden by default:', await js(`document.querySelector('.card[data-id="104"] [data-action="store"]').hidden`));
+    await js(`window.flagship.setSettings({ storeCurator: true })`);
+    await wait(600);
+    log('…and shown with curator tools on:', await js(`!document.querySelector('.card[data-id="104"] [data-action="store"]').hidden`));
+    await js(`document.querySelector('.card[data-id="104"] [data-action="store"]').click()`);
+    await wait(400);
+    await js(`(() => { const t = document.getElementById('store-tags'); t.value = 'Platformer, b@d'; t.dispatchEvent(new Event('input')); })()`);
+    await wait(200);
+    log('bad tag → button disabled:', await js(`document.getElementById('store-copy').disabled + ' | ' + document.getElementById('store-error').textContent`));
+    await js(`(() => { const t = document.getElementById('store-tags'); t.value = 'platformer, controller'; t.dispatchEvent(new Event('input'));
+      const n = document.getElementById('store-note'); n.value = 'Great with a controller'; n.dispatchEvent(new Event('input'));
+      document.getElementById('store-recommended').checked = true; })()`);
+    await wait(300);
+    await shot(win, 'store-dialog');
+    await js(`document.getElementById('store-cancel').click()`);
+    await js(`window.flagship.setSettings({ storeCurator: false })`);
+    await wait(300);
+
     // Custom settings while adding: Customize… → turn turbo on → Use these settings.
     await js(`document.getElementById('add-input').value = 'https://scratch.mit.edu/projects/106'`);
     await js(`document.getElementById('add-customize').click()`);
@@ -141,7 +260,93 @@ export async function runSmokeTest(ctx: {
   await js(`document.getElementById('nav-settings').click()`);
   await wait(800);
   log('gear x before/after opening settings:', before, await gearX());
-  await shot(win, 'settings-appearance');
+  // The Store tab (real store.json from GitHub, or the sample Store with FLAGSHIP_STORE_FIXTURE).
+  await js(`document.getElementById('tab-store').click()`);
+  for (let i = 0; i < 30 && !(await js(`!!document.querySelector('#store-view .scard') || !document.getElementById('store-empty').hidden`)); i++) await wait(300);
+  await wait(1500); // thumbnails
+  log('store front page:', await js(`[document.querySelector('#store-hero .hero-title')?.textContent, ...[...document.querySelectorAll('#store-rows .srow-title, #store-rows .folder-text b')].map(h => h.textContent)].join(' | ')`));
+  log('store thumbnail loaded:', await js(`(() => { const i = document.querySelector('#store-view .scard img'); return i ? i.complete && i.naturalWidth > 0 : 'no card'; })()`));
+  await shot(win, 'store');
+  const [w0, h0] = win.getSize();
+  win.setSize(1900, 900);
+  await wait(800);
+  await shot(win, 'store-wide');
+  win.setSize(w0, h0);
+  await wait(400);
+  await js(`window.scrollTo(0, 650)`);
+  await wait(400);
+  await shot(win, 'store-scrolled');
+  await js(`window.scrollTo(0, 0)`);
+  // Search as you type → Browse with results
+  await js(`(() => { const s = document.getElementById('store-search'); s.value = 'cozy'; s.dispatchEvent(new Event('input')); })()`);
+  await wait(500);
+  log('search "cozy":', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`));
+  await shot(win, 'store-search');
+  await js(`document.getElementById('browse-back').click()`);
+  await wait(300);
+  // The All games folder
+  await js(`document.querySelector('.folder-tile')?.click()`);
+  await wait(500);
+  log('all games folder:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`), '| ✅ anywhere:', await js(`document.body.innerText.includes('Verified')`));
+  await shot(win, 'store-browse');
+  // Details
+  await js(`document.querySelector('#browse-grid .scard-art')?.click()`);
+  await wait(500);
+  log('details:', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-preset').textContent`));
+  log('Copy ID button shown (curator tools on?):', await js(`!document.getElementById('details-copy-id').hidden`), await js(`window.flagship && 'n/a'`));
+  await shot(win, 'store-details');
+  // About this game: the creator's text from Scratch, plain text, long parts clamped with Show more.
+  await wait(500);
+  log('about:', await js(`[...document.querySelectorAll('#details-about .about-part h4')].map(h => h.textContent).join(' + ') || document.getElementById('details-about').textContent`),
+    '| show more buttons:', await js(`[...document.querySelectorAll('#details-about .about-more')].filter(b => !b.hidden).length`),
+    '| links clickable:', await js(`document.querySelectorAll('#details-about a').length`));
+  await js(`document.querySelector('#store-details .about').scrollIntoView({ block: 'start' })`);
+  await wait(300);
+  await shot(win, 'store-details-about');
+  await js(`document.querySelector('#details-about .about-more:not([hidden])')?.click()`);
+  await wait(300);
+  log('after Show more: expanded', await js(`!!document.querySelector('#details-about .about-text.open')`));
+  await js(`document.getElementById('details-close').click()`);
+  await js(`document.getElementById('browse-back').click()`);
+  await wait(300);
+  // Download progress while scrolled down: the pill floats in view, the card button shows the percentage,
+  // and the tags next to it keep their width.
+  await js(`window.scrollTo(0, document.body.scrollHeight)`); // all the way down
+  await wait(300);
+  const tagsBefore = await js(`Math.round(document.querySelector('.srow .scard .store-tags').getBoundingClientRect().width)`);
+  await js(`(() => { const b = [...document.querySelectorAll('.srow .scard .scard-add')].at(-1); b.dataset.downloading = 'x'; b.dataset.compact = 'true'; })()`);
+  win.webContents.send('library:add-progress', { stage: 'Downloading', fraction: 0.42 });
+  await wait(400);
+  log('download while scrolled: pill in view', await js(`(() => { const r = document.getElementById('status').getBoundingClientRect(); return !document.getElementById('status').hidden && r.top >= 0 && r.bottom <= innerHeight; })()`),
+    '| button:', await js(`[...document.querySelectorAll('.srow .scard .scard-add')].at(-1).textContent`),
+    '| tags width', tagsBefore, '→', await js(`Math.round(document.querySelector('.srow .scard .store-tags').getBoundingClientRect().width)`),
+    '| top bar stuck:', await js(`Math.round(document.querySelector('.topbar').getBoundingClientRect().top) === 0`));
+  await shot(win, 'store-downloading');
+  await js(`document.getElementById('status').hidden = true`);
+  await js(`window.scrollTo(0, 0)`);
+  // (the Store re-renders cards on the next refresh, which clears the fake downloading state)
+
+
+  await js(`document.querySelector('.staff')?.scrollIntoView({ block: 'start' })`);
+  await wait(500);
+  log('staff pick:', await js(`(document.querySelector('.staff-info h3')?.textContent ?? 'none') + ' · ' + (document.querySelector('.staff-quote')?.textContent ?? '')`), '| signed:', await js(`document.querySelector('.staff-signed')?.textContent ?? 'none'`));
+  await shot(win, 'store-staff');
+  await js(`window.scrollTo(0, 0)`);
+  await js(`document.getElementById('store-surprise').click()`);
+  await wait(500);
+  const first = await js(`document.getElementById('details-title').textContent`);
+  await js(`document.getElementById('details-another').click()`);
+  await wait(400);
+  log('surprise:', first, '→', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-badges').textContent`));
+  await shot(win, 'store-surprise');
+  // Clicking the creator's name in details → all their games
+  await js(`document.querySelector('#details-author .author-link')?.click()`);
+  await wait(500);
+  log('creator:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent + ' · details closed: ' + !document.getElementById('store-details').open`));
+  await shot(win, 'store-creator');
+  await js(`document.getElementById('browse-back').click()`);
+  await js(`document.getElementById('tab-library').click()`);
+  await wait(300);
   await js(`document.getElementById('themed-icon').scrollIntoView({ block: 'center' })`);
   await wait(400);
   log('app menu hint shown (no menu entry yet):', await js(`!document.getElementById('themed-icon-menu-hint').hidden`));
@@ -181,6 +386,14 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('library visible after Close:', await js(`!document.getElementById('library-view').hidden`));
   log('add-game profiles now:', await js(`[...document.querySelectorAll('#add-profile option')].map(o => o.textContent).join(' | ')`));
+
+  // About & controls for a library game (saved when it was added).
+  await js(`document.querySelector('.card-menu').click()`);
+  await js(`document.querySelector('[data-action="about"]').click()`);
+  await wait(400);
+  log('library about:', await js(`document.getElementById('about-title').textContent + ' · ' + document.getElementById('about-body').textContent`));
+  await shot(win, 'library-about');
+  await js(`document.getElementById('about-done').click()`);
 
   // Per-game: switch the game to Vanilla, then one tweak on top.
   await js(`document.querySelector('.card-menu').click()`);
@@ -303,9 +516,42 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('green flag while paused ->', await pjs(`window.__flagshipState`));
   await shot(player, 'player-running');
+
+  // Turbo mode: a real Shift+click on the green flag toggles it (without restarting), the ⚡ Turbo badge shows,
+  // an unrelated settings change doesn't undo it, and clicking the badge turns it off.
+  const flagBox = await pjs(`(() => { const r = document.getElementById('flag').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  player.webContents.sendInputEvent({ type: 'mouseDown', x: flagBox.x, y: flagBox.y, button: 'left', clickCount: 1, modifiers: ['shift'] });
+  player.webContents.sendInputEvent({ type: 'mouseUp', x: flagBox.x, y: flagBox.y, button: 'left', clickCount: 1, modifiers: ['shift'] });
+  await wait(400);
+  log('after Shift+click on the flag: turbo', await pjs(`window.__flagshipVm.runtime.turboMode`), '| ⚡ badge shown:', await pjs(`!document.getElementById('turbo').hidden`), '| state:', await pjs(`window.__flagshipState`));
+  await shot(player, 'player-turbo');
+  player.webContents.send('game:settings-changed', { id: '104' }); // an unrelated settings save
+  await wait(500);
+  log('turbo still on after an unrelated settings change:', await pjs(`window.__flagshipVm.runtime.turboMode`));
+  await pjs(`document.getElementById('turbo').click()`);
+  await wait(300);
+  log('after clicking ⚡ Turbo: turbo', await pjs(`window.__flagshipVm.runtime.turboMode`), '| badge hidden:', await pjs(`document.getElementById('turbo').hidden`));
+  // Turning it on and then off again in the game's settings works live.
+  ctx.library.setConfig('104', { profile: 'enhanced', overrides: { turbo: true } });
+  player.webContents.send('game:settings-changed', { id: '104' });
+  await wait(500);
+  const onFromSettings = await pjs(`window.__flagshipVm.runtime.turboMode`);
+  ctx.library.setConfig('104', { profile: 'enhanced', overrides: {} });
+  player.webContents.send('game:settings-changed', { id: '104' });
+  await wait(500);
+  log('turbo from settings: on →', onFromSettings, '| off again →', await pjs(`window.__flagshipVm.runtime.turboMode`));
   await pjs(`document.getElementById('quit').click()`);
   await wait(800);
   log('Quit button closed the game window:', player.isDestroyed());
   if (!player.isDestroyed()) player.close();
   await wait(500);
+
+  // Quit must work before the game has loaded (and so also when it fails to load).
+  const early = ctx.openPlayer('104');
+  await new Promise<void>((r) => early.webContents.once('dom-ready', () => r()));
+  const stateAtClick = await early.webContents.executeJavaScript(
+    `(() => { const s = window.__flagshipState; document.getElementById('quit').click(); return s; })()`, true);
+  await wait(800);
+  log('Quit while loading (state:', stateAtClick, ') closed the window:', early.isDestroyed());
+  if (!early.isDestroyed()) early.close();
 }

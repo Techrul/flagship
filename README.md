@@ -20,6 +20,7 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 
 - **Add games** by pasting a Scratch or TurboWarp link, or just the project ID
 - **Games are saved locally**, so they keep working even if they get unshared
+- **Store** of hand-picked games (every one tested in Flagship): one click adds a game with settings tuned for it (list kept in [flagship-store](https://github.com/Techrul/flagship-store))
 - **Library** with thumbnails, playtime tracking, a **favorites** shelf, sorting (recently added/played, A–Z, most played, or drag them into your own order) and a card size slider
 - **Cloud-variable saves** are kept on your computer, per game
 - **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off
@@ -141,7 +142,7 @@ Settings → Updates & about (handy for big picture).
 
 Want changes before they're released? **Settings → Updates & about → Update channel → Beta.**
 
-- Every push to the `beta` branch is built automatically (~15 minutes) and published as a pre-release like `v0.5.1-beta.42`. Betas can be buggy.
+- Every push to the `beta` branch is built automatically (~15 minutes) and published as a pre-release like `v0.6.1-beta.42`. Betas can be buggy.
 - Switching back to **Stable** keeps your beta until the next stable release is out.
 - Beta broken? **Back to stable now** goes straight back to the last stable release. Your library and settings are backed up first (to `backups/` in Flagship's data folder).
 - Running from a git clone? Stable = the `main` branch, Beta = `beta`. Switching changes branch and restarts.
@@ -167,9 +168,9 @@ The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any col
 |---|---|
 | v0.1 – v0.3 | ✅ Library, downloader, player, settings, profiles, themes, pause button |
 | v0.4 | ✅ Builds for every platform, GitHub releases, package managers |
-| v0.5 | ✅ Self-updating, beta channel, uninstall button |
+| v0.5 | ✅ Self-updating, beta channel, uninstall button, favorites, sorting |
 | Next | Per-game notes & save-code vault, collections |
-| Then | Search Scratch, curated recommendations, studio import |
+| Then | **Store**: hand-picked games with tuned presets (the list lives in [flagship-store](https://github.com/Techrul/flagship-store)), search Scratch, studio import |
 | Then | Big picture mode, controller navigation, verified controller presets |
 | Later | Save states, plugins |
 
@@ -191,6 +192,22 @@ npm start
 ## Maintainer notes
 
 <details>
+<summary>The Store</summary>
+
+The Store's game list lives in its own repo, **[Techrul/flagship-store](https://github.com/Techrul/flagship-store)**,
+so changing it never needs a Flagship release. Flagship only downloads its `store.json`.
+
+**Adding a game from Flagship:** turn on **Settings → Updates & about → Store curator tools**, tune the game until it
+plays well, then **⋯ → Add to Store…**: tick Recommended if you like, add tags and a note, and click **Copy & open the form**.
+Paste the line into the first box of the form that opens and click **Run workflow**. The game's settings become its Store preset.
+
+You can also use the forms directly in that repo: **Actions → Add to Store** (project ID, tags, note, profile, FPS,
+interpolation, controller) or **Actions → Remove from Store**. Only the repo owner can run them, so nobody else can
+change the Store.
+
+</details>
+
+<details>
 <summary>Releasing</summary>
 
 Work lands on `beta`. Tested work gets merged into `main`. Every push to either builds and tests all platforms (Actions tab).
@@ -201,7 +218,7 @@ and older ones (with their tags) are deleted, including any `-beta.N` pre-releas
 
 **Stable release:**
 1. Set `version` in `package.json` on `beta`, then merge `beta` into `main`.
-2. **Releases → Draft a new release.** Tag = `v` + that exact version (e.g. `v0.5.0`), target = `main`, **Pre-release unticked**.
+2. **Releases → Draft a new release.** Tag = `v` + that exact version (e.g. `v0.6.0`), target = `main`, **Pre-release unticked**.
 3. Publish. CI builds every platform (~15 min) and attaches the files, `SHA256SUMS.txt`, and the `latest*.yml` / `.blockmap`
    files that self-updating copies need (don't delete those).
 

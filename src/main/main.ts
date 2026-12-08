@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeImage, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, shell } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +14,8 @@ import { DesktopEntry } from './desktop-entry';
 import { performUninstall, uninstallPlan } from './uninstall';
 import { backupData, canGoBackTo } from './downgrade';
 import { Rgb, parseColor, themedIcon } from './theme-icon';
+import { STORE_ADD_FORM, STORE_REPO } from '../shared/store-entry';
+import { StoreClient } from './store';
 
 // Serves cached thumbnails to the UI as flagship-media://thumb/<id>
 protocol.registerSchemesAsPrivileged([
@@ -24,6 +26,7 @@ const RENDERER_DIR = path.join(__dirname, '..', 'renderer');
 let library: Library;
 let settings: SettingsStore;
 let customThemes: CustomThemes;
+let store: StoreClient;
 let updater: Updater;
 let desktopEntry: DesktopEntry;
 const ICON = path.join(app.getAppPath(), 'assets', 'icon.png');
@@ -36,6 +39,23 @@ let autoUpdate: AutoUpdater | null = null;
 const channel = () => effectiveChannel(settings.get().updateChannel, app.getVersion()); // set for appimage / nsis / system installs
 let libraryWindow: BrowserWindow | null = null;
 const playerWindows = new Map<string, BrowserWindow>();
+
+/** How the Store downloads. Smoke test only: a local sample Store (FLAGSHIP_STORE_FIXTURE folder) instead of GitHub. */
+function storeFetch(): ConstructorParameters<typeof StoreClient>[1] {
+  const fixture = process.env.FLAGSHIP_SMOKE && process.env.FLAGSHIP_STORE_FIXTURE;
+  if (!fixture) return (url, init) => net.fetch(url, init);
+  return async (url) => {
+    const thumb = /\/project\/(\d+)_480x360\.png$/.exec(url);
+    const about = /api\.scratch\.mit\.edu\/projects\/(\d+)$/.exec(url);
+    if (about) {
+      const aboutFile = path.join(fixture, 'about', `${about[1]}.json`);
+      return fs.existsSync(aboutFile) ? new Response(fs.readFileSync(aboutFile)) : new Response('', { status: 404 });
+    }
+    const file = thumb ? path.join(fixture, 'thumbs', `${thumb[1]}.png`) : path.join(fixture, 'store.json');
+    if (!fs.existsSync(file)) return new Response('', { status: 404 });
+    return new Response(fs.readFileSync(file));
+  };
+}
 
 // ----- app icon that follows the theme -----
 let iconAccent: Rgb | null = null; // reported by the windows once the theme is applied
@@ -149,6 +169,8 @@ function openPlayer(id: string): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Keep loading at full speed even if the window is in the background; turned back on once loaded.
+      backgroundThrottling: false,
     },
   });
   win.loadFile(path.join(RENDERER_DIR, 'player', 'player.html'), { query: { id } });
@@ -157,10 +179,42 @@ function openPlayer(id: string): BrowserWindow {
     return { action: 'deny' };
   });
 
+  // ----- Quitting must always work, even if the game's page is busy or frozen -----
+  // A frozen page can't run its own Quit button, so closing is backed up from here.
+  let forceTimer: NodeJS.Timeout | undefined;
+  win.on('close', () => {
+    // The window's X, Quit and Ctrl+W all end up here. If the page doesn't let go quickly, force it.
+    if (!forceTimer) forceTimer = setTimeout(() => { if (!win.isDestroyed()) win.destroy(); }, 1500);
+  });
+  win.webContents.on('before-input-event', (event, input) => {
+    // Ctrl+W / Cmd+W is handled here, before the page, so it works even when the page can't respond.
+    if (input.type === 'keyDown' && (input.control || input.meta) && !input.alt && input.key.toLowerCase() === 'w') {
+      event.preventDefault();
+      win.close();
+    }
+  });
+  let askingAboutHang = false;
+  win.on('unresponsive', async () => {
+    if (askingAboutHang || win.isDestroyed()) return;
+    askingAboutHang = true;
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      buttons: ['Quit game', 'Wait'],
+      defaultId: 0,
+      cancelId: 1,
+      title: 'Not responding',
+      message: `${game.title} isn't responding`,
+      detail: "Big games can take a while to load. You can wait, or quit it (your other games and the library aren't affected).",
+    });
+    askingAboutHang = false;
+    if (response === 0 && !win.isDestroyed()) win.destroy();
+  });
+
   // Playtime = how long the player window was open.
   const openedAt = Date.now();
   playerWindows.set(id, win);
   win.on('closed', () => {
+    clearTimeout(forceTimer);
     playerWindows.delete(id);
     library.recordSession(id, (Date.now() - openedAt) / 1000);
     libraryWindow?.webContents.send('library:changed');
@@ -194,6 +248,11 @@ function registerIpc(): void {
     }
   });
 
+  // Store curator tools: opens the Store repo or its Add to Store form. Fixed addresses, so nothing else can be opened this way.
+  ipcMain.handle('store:get', (_event, force: unknown) => store.get(force === true));
+  ipcMain.handle('store:about', (_event, id: unknown) => store.about(String(id)));
+  ipcMain.handle('store:open', (_event, which: unknown) => shell.openExternal(which === 'form' ? STORE_ADD_FORM : STORE_REPO));
+
   ipcMain.handle('library:favorite', (_event, id: string, favorite: boolean) => {
     const game = library.setFavorite(String(id), favorite === true);
     libraryWindow?.webContents.send('library:changed');
@@ -210,10 +269,15 @@ function registerIpc(): void {
   ipcMain.handle('game:get', (_event, id: string) => library.get(String(id)) ?? null);
 
   // The player asks for its project file; it comes back as raw bytes.
-  ipcMain.handle('game:project', (_event, id: string) => library.readProject(String(id)));
+  ipcMain.handle('game:project', (_event, id: string) => library.readProjectAsync(String(id)));
 
   // ----- settings -----
   ipcMain.handle('settings:get', () => settings.get());
+
+  // A game finished loading (or failed to): background windows can be slowed down again to save power.
+  ipcMain.on('player:loaded', (event) => {
+    if (!event.sender.isDestroyed()) event.sender.setBackgroundThrottling(true);
+  });
 
   ipcMain.on('theme:accent', (_event, color: unknown) => {
     const rgb = parseColor(color);
@@ -442,6 +506,12 @@ function registerMediaProtocol(): void {
       return new Response(fs.readFileSync(file), { headers: { 'content-type': 'text/css', 'cache-control': 'no-store' } });
     }
     const id = url.pathname.replace(/^\//, '');
+    if (url.host === 'store-thumb') {
+      // Store thumbnails: downloaded from Scratch by the main process and cached, so the page itself never
+      // loads anything from the internet.
+      return store.thumbnail(id).then((file) =>
+        file ? net.fetch(pathToFileURL(file).toString()) : new Response('Not found', { status: 404 }));
+    }
     if (url.host !== 'thumb' || !/^\d{1,12}$/.test(id)) {
       return new Response('Not found', { status: 404 });
     }
@@ -455,6 +525,7 @@ app.whenReady().then(async () => {
   library = new Library(path.join(app.getPath('userData'), 'library'));
   settings = new SettingsStore(app.getPath('userData'));
   customThemes = new CustomThemes(path.join(app.getPath('userData'), 'themes'));
+  store = new StoreClient(path.join(app.getPath('userData'), 'store-cache'), storeFetch());
   updater = new Updater(app.getAppPath());
   install = currentInstall();
   if (install.kind === 'appimage' || install.kind === 'nsis' || install.kind === 'system') {
@@ -465,6 +536,9 @@ app.whenReady().then(async () => {
       if (process.env.FLAGSHIP_QUIT_WHEN_UPDATE_READY && state.phase === 'ready') app.quit();
     });
   }
+  // A beta build follows the beta channel by default. Save that as a real choice, so updating to a stable
+  // release (which beats its own betas) doesn't quietly drop you off the beta channel.
+  if (settings.get().updateChannel === null && app.getVersion().includes('-')) settings.update({ updateChannel: 'beta' });
   autoUpdate?.setBeta(channel() === 'beta');
   autoUpdate?.setAutoDownload(settings.get().autoDownloadUpdates || Boolean(process.env.FLAGSHIP_QUIT_WHEN_UPDATE_READY));
   // Testing only: run "Back to stable now" against FLAGSHIP_UPDATE_FEED (skips the GitHub lookup and backup).

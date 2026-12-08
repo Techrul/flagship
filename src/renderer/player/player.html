@@ -11,7 +11,7 @@
 </head>
 <body>
   <header class="controls">
-    <button id="flag" class="control" title="Green flag (start / restart)" aria-label="Green flag">
+    <button id="flag" class="control" title="Green flag (start / restart) · Shift+click: turbo mode" aria-label="Green flag">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path class="flag-pole" d="M4 2.5v15" /><path class="flag-cloth" d="M5 3.2c2.6-1.4 5 1.4 9.6-.2v7.4c-4.6 1.6-7-1.2-9.6.2z" /></svg>
     </button>
     <button id="pause" class="control" title="Pause" aria-label="Pause" hidden>
@@ -21,6 +21,7 @@
       <svg viewBox="0 0 20 20" aria-hidden="true"><rect class="stop-fill" x="4.5" y="4.5" width="11" height="11" rx="2" /></svg>
     </button>
     <h1 id="title" class="title">Loading…</h1>
+    <button id="turbo" class="control wide turbo" title="Turbo mode is on. Click to turn it off (or Shift+click the green flag)" hidden>⚡ Turbo</button>
     <button id="fullscreen" class="control wide" title="Fullscreen (F11)">⛶ Fullscreen</button>
     <button id="quit" class="control wide quit" title="Quit game (Ctrl+W)">✕ Quit</button>
   </header>
@@ -31,6 +32,7 @@
       <div id="loading" class="loading">
         <div class="spinner"></div>
         <span id="loading-text">Loading game…</span>
+        <div id="load-bar" class="load-bar" hidden><div id="load-bar-fill" class="load-bar-fill"></div></div>
       </div>
       <button class="click-to-play" hidden>
         <span class="play-circle">

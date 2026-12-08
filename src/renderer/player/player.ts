@@ -26,11 +26,16 @@ function showError(message: string) {
 }
 
 /** Settings that can be changed while the game runs. */
+let settingsTurbo: boolean | null = null; // what the settings last said, so a Shift+click toggle isn't undone by unrelated changes
+
 function applyLiveSettings(scaffolding: any, s: PlayerSettings, username: string) {
   const vm = scaffolding.vm;
   vm.setFramerate(s.framerate);
   vm.setInterpolation(s.interpolation);
-  vm.setTurboMode(s.turbo);
+  if (s.turbo !== settingsTurbo) {
+    settingsTurbo = s.turbo;
+    vm.setTurboMode(s.turbo);
+  }
   scaffolding.renderer.setUseHighQualityRender(s.highQualityPen);
   vm.setRuntimeOptions({
     maxClones: s.infiniteClones ? Infinity : 300,
@@ -44,8 +49,44 @@ function applyLiveSettings(scaffolding: any, s: PlayerSettings, username: string
   (window as any).__flagshipSettings = { ...s, username }; // read by the smoke test
 }
 
+// ----- Quit and fullscreen -----
+// Hooked up before anything loads, so they work while a game is loading or after it failed to load.
+let gameReady = false; // once true, the game's own handlers manage the fullscreen top bar
+
+const toggleFullscreen = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen(); // whole window, so the top bar can slide in
+};
+$('quit').addEventListener('click', () => window.close());
+$('paused-quit').addEventListener('click', () => window.close());
+$('fullscreen').addEventListener('click', toggleFullscreen);
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'F11') {
+    event.preventDefault();
+    toggleFullscreen();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
+    event.preventDefault();
+    window.close();
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  $('fullscreen').textContent = document.fullscreenElement ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+  // Still loading (or failed): keep the top bar visible so Quit stays reachable.
+  if (!gameReady) document.body.classList.toggle('show-controls', !!document.fullscreenElement);
+});
+
+// How long each loading step took (ms since the window started), for testing load speed.
+const loadTimes: Record<string, number> = {};
+(window as unknown as { __flagshipLoadTimes: typeof loadTimes }).__flagshipLoadTimes = loadTimes;
+const mark = (step: string) => { loadTimes[step] = Math.round(performance.now()); };
+
 async function main() {
+  mark('start');
   state('loading');
+  // Start reading the game file right away, while the player sets itself up.
+  const projectFile = api.getProject(id);
+  projectFile.catch(() => {}); // handled where it's awaited
   const [game, appSettings, settings] = await Promise.all([
     api.getGame(id), api.getSettings(), api.getEffectiveSettings(id),
   ]);
@@ -62,6 +103,7 @@ async function main() {
   scaffolding.editableLists = false;
   scaffolding.setup();
   scaffolding.appendTo($('stage'));
+  mark('playerReady');
 
   // Must be set before the project loads, since it decides how scripts get compiled.
   scaffolding.vm.setCompilerOptions({ enabled: settings.compiler, warpTimer: settings.warpTimer });
@@ -87,14 +129,32 @@ async function main() {
   api.onSettingsChanged((s) => { username = s.username; refresh(); });
   api.onGameSettingsChanged((p) => { if (p.id === id) refresh(); });
 
-  scaffolding.storage.onprogress = (total: number, loaded: number) => {
-    if (total > 0) loadingText.textContent = `Loading assets… ${Math.round((loaded / total) * 100)}%`;
-  };
-
+  // Progress bar: TurboWarp counts the game's images and sounds as it gets them ready.
+  const bar = $<HTMLDivElement>('load-bar');
+  const barFill = $<HTMLDivElement>('load-bar-fill');
+  let lastPaint = 0;
+  scaffolding.vm.on('ASSET_PROGRESS', (finished: number, total: number) => {
+    if (!loadTimes.firstAsset) mark('firstAsset');
+    if (total <= 0) return;
+    const done = finished >= total;
+    if (done) mark('allAssets');
+    const now = performance.now();
+    if (!done && now - lastPaint < 50) return; // big games fire this hundreds of times
+    lastPaint = now;
+    bar.hidden = false;
+    barFill.style.width = `${(finished / total) * 100}%`;
+    loadingText.textContent = done ? 'Starting…' : `Loading images and sounds… ${finished} / ${total}`;
+  });
   try {
-    const data = await api.getProject(id);
+    loadingText.textContent = 'Reading game…';
+    const data = await projectFile;
+    mark('fileRead');
+    loadingText.textContent = 'Unpacking…';
     await scaffolding.loadProject(data);
+    mark('loaded');
+    api.loadFinished();
   } catch (error) {
+    api.loadFinished();
     return showError(`Couldn't load this game: ${(error as Error).message}. Try re-downloading it from the library.`);
   }
 
@@ -139,8 +199,6 @@ async function main() {
     if (started) vm.setPaused(!vm.isPaused());
   });
   $('resume').addEventListener('click', () => vm.setPaused(false));
-  $('quit').addEventListener('click', () => window.close());
-  $('paused-quit').addEventListener('click', () => window.close());
 
   if (settings.autoplay) {
     start();
@@ -154,19 +212,23 @@ async function main() {
     document.addEventListener('keydown', startKeys); // Enter/Space also start, without a focus box
   }
 
-  $('flag').addEventListener('click', () => {
+  $('flag').addEventListener('click', (event) => {
+    // Shift+click toggles turbo mode, like on Scratch (without starting the game).
+    if (event.shiftKey) return vm.setTurboMode(!vm.runtime.turboMode);
     if (!started) return start();
     scaffolding.greenFlag(); // also unpauses
   });
+  // "⚡ Turbo" shows in the top bar while turbo mode is on; clicking it turns it off.
+  const turbo = $<HTMLButtonElement>('turbo');
+  const showTurbo = () => { turbo.hidden = !vm.runtime.turboMode; };
+  vm.on('TURBO_MODE_ON', showTurbo);
+  vm.on('TURBO_MODE_OFF', showTurbo);
+  showTurbo();
+  turbo.addEventListener('click', () => vm.setTurboMode(false));
   $('stop').addEventListener('click', () => {
     if (vm.isPaused()) vm.setPaused(false); // stopping a paused game shouldn't leave it frozen
     scaffolding.stopAll();
   });
-
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen(); // whole window, so the top bar can slide in
-  };
 
   // Fullscreen top bar: shows near the top edge, while paused, and before the game starts.
   let hideControls: number | undefined;
@@ -183,22 +245,11 @@ async function main() {
   });
   vm.runtime.on('RUNTIME_PAUSED', () => revealControls(true));
   vm.runtime.on('RUNTIME_UNPAUSED', () => revealControls(false));
-  $('fullscreen').addEventListener('click', toggleFullscreen);
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'F11') {
-      event.preventDefault();
-      toggleFullscreen();
-    }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
-      event.preventDefault();
-      window.close();
-    }
-  });
+  gameReady = true;
   // Scaffolding only re-measures on window resize; fullscreen changes need a nudge.
   document.addEventListener('fullscreenchange', () => {
     revealControls(!!document.fullscreenElement && (!started || vm.isPaused()));
     if (!document.fullscreenElement) document.body.classList.remove('show-controls');
-    $('fullscreen').textContent = document.fullscreenElement ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
     scaffolding.relayout();
   });
 }
