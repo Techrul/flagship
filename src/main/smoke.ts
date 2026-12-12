@@ -28,6 +28,26 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_OVERFLOW_CHECK) {
+    // Nothing may stick out sideways (that makes a horizontal scrollbar), at a few window widths.
+    const offenders = `(() => {
+      const vw = document.documentElement.clientWidth;
+      const out = [...document.querySelectorAll('body *')].filter((e) => e.offsetParent !== null && e.getBoundingClientRect().right > vw + 1)
+        .map((e) => (e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + [...e.classList].join('.')) + ' right=' + Math.round(e.getBoundingClientRect().right));
+      return 'page ' + document.documentElement.scrollWidth + ' / window ' + vw + (out.length ? ' | ' + out.slice(0, 6).join(', ') : ' | nothing sticks out');
+    })()`;
+    for (const width of [860, 1000, 1200, 1400]) {
+      win.setSize(width, 800);
+      await wait(400);
+      for (const tab of ['tab-library', 'tab-store', 'tab-downloads']) {
+        await js(`document.getElementById('${tab}').click()`);
+        await wait(700);
+        log(`${width}px ${tab}:`, await js(offenders));
+        if (tab === 'tab-store') await shot(win, `topbar-${width}`);
+      }
+    }
+    return;
+  }
   if (process.env.FLAGSHIP_DOWNLOADS_TEST) {
     // Queue three games from the Store, pause / resume / cancel, and check the Downloads page.
     const list = () => js(`window.flagship.listDownloads().then((l) => l.map((i) => i.id + ':' + i.status + ':' + Math.round(i.fraction * 100)).join(' '))`);
@@ -376,6 +396,15 @@ export async function runSmokeTest(ctx: {
   await wait(500);
   log('staff pick:', await js(`(document.querySelector('.staff-info h3')?.textContent ?? 'none') + ' · ' + (document.querySelector('.staff-quote')?.textContent ?? '')`), '| signed:', await js(`document.querySelector('.staff-signed')?.textContent ?? 'none'`));
   await shot(win, 'store-staff');
+  // Hovering the Staff pick lifts it (like the other cards) and sweeps a gold shine across.
+  const staffBox = await js(`(() => { const r = document.querySelector('.staff-card').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  const staffBefore = await js(`getComputedStyle(document.querySelector('.staff-card')).transform`);
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: staffBox.x, y: staffBox.y });
+  await wait(450);
+  log('staff pick hover: transform', staffBefore, '→', await js(`getComputedStyle(document.querySelector('.staff-card')).transform`),
+    '| shine moving:', await js(`getComputedStyle(document.querySelector('.staff-card'), '::after').transform`));
+  await shot(win, 'store-staff-hover');
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
   await js(`window.scrollTo(0, 0)`);
   await js(`document.getElementById('store-surprise').click()`);
   // Mid-roll: the dice is spinning, and its face changes; the details wait until it lands.
