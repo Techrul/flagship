@@ -1114,3 +1114,8 @@ body:has(#status:not([hidden])) main { padding-bottom: 110px; }
 }
 .scard-touch .icon { width: 17px; height: 17px; }
 .browse-touch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-dim); cursor: pointer; white-space: nowrap; }
+
+/* The ✕ on a Store game's picture: it has its own dark background, so it needs its own hover. */
+.details-hero .icon-button { transition: background 0.15s ease, transform 0.15s ease; }
+.details-hero .icon-button:hover { background: rgba(0, 0, 0, 0.85); transform: scale(1.08); }
+.details-hero .icon-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

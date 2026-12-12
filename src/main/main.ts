@@ -451,6 +451,28 @@ function registerIpc(): void {
 
   ipcMain.handle('app:version', () => app.getVersion());
 
+  // The system's own dialog boxes (instead of the browser's confirm/alert), attached to the window that asked.
+  ipcMain.handle('dialog:show', async (event, raw: unknown) => {
+    const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const confirmLabel = text(r.confirm, 40) || 'OK';
+    const options: Electron.MessageBoxOptions = r.kind === 'error'
+      ? { type: 'error', buttons: ['OK'], title: 'Flagship', message: text(r.message, 300), detail: text(r.detail, 1000) || undefined }
+      : {
+        type: r.danger ? 'warning' : 'question',
+        buttons: [confirmLabel, 'Cancel'],
+        defaultId: r.danger ? 1 : 0, // for anything destructive, Enter means Cancel
+        cancelId: 1,
+        noLink: true,
+        title: 'Flagship',
+        message: text(r.message, 300),
+        detail: text(r.detail, 1000) || undefined,
+      };
+    const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+    return r.kind === 'error' ? true : response === 0;
+  });
+
   // ----- app menu shortcut -----
   const menuAction = (fn: () => unknown) => {
     try {

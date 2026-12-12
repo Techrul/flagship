@@ -593,6 +593,23 @@ async function refreshOwned(): Promise<void> {
 }
 
 /** Shows the Store, downloading a fresh copy if the saved one is old (or `force`). */
+/** The Store's entry for a game, if it's in the Store (loads the Store list if it hasn't been yet; it's cached). */
+export async function storeGameFor(id: string): Promise<StoreGame | undefined> {
+  if (!last) {
+    try { last = await api.getStore(false); } catch { return undefined; }
+  }
+  const game = last?.data.games[id];
+  return game && !game.unavailable ? game : undefined;
+}
+
+/** Opens a game's Store page (from the library's ⋯ menu). */
+export async function viewInStore(id: string, show: () => void): Promise<void> {
+  const game = await storeGameFor(id);
+  if (!game) return;
+  show(); // switches to the Store tab (which redraws it)
+  openDetails(game);
+}
+
 export async function showStore(force = false): Promise<void> {
   const refresh = $<HTMLButtonElement>('store-refresh');
   refresh.disabled = true;

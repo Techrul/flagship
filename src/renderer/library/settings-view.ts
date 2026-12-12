@@ -1,4 +1,5 @@
 // The Settings page, the per-game settings dialog, profile pickers, and update checks.
+import { ask, tell } from '../shared/dialogs';
 import { api, Game } from '../shared/api';
 import { applyTheme } from '../shared/theme-runtime';
 import { renderSettingsForm } from './settings-form';
@@ -57,7 +58,7 @@ export async function initSettings(opts: { onClose(): void; onChange(): void }):
   });
   $('themed-icon-add-menu').addEventListener('click', async () => {
     const res = await api.addToMenu();
-    if (!res.ok) alert(res.error);
+    if (!res.ok) void tell(res.error);
     renderSettingsPage(); // updates this hint and the App menu row
   });
   $<HTMLInputElement>('themed-icon').addEventListener('change', (event) => {
@@ -201,7 +202,7 @@ function renderProfiles(): void {
     disabled: profile.builtIn,
     onChange: async (key, value) => {
       const res = await api.updateProfile(profile.id, { settings: { [key]: value } });
-      if (!res.ok) alert(res.error);
+      if (!res.ok) void tell(res.error);
     },
   });
 }
@@ -209,17 +210,17 @@ function renderProfiles(): void {
 function initProfileButtons(): void {
   $('profile-new').addEventListener('click', async () => {
     const res = await api.createProfile('', current.defaultProfile);
-    if (res.ok) { selectedProfileId = res.result; renderProfiles(); } else alert(res.error);
+    if (res.ok) { selectedProfileId = res.result; renderProfiles(); } else void tell(res.error);
   });
   $('profile-duplicate').addEventListener('click', async () => {
     const source = selectedProfile();
     const res = await api.createProfile(`${source.name} copy`, source.id);
-    if (res.ok) { selectedProfileId = res.result; renderProfiles(); } else alert(res.error);
+    if (res.ok) { selectedProfileId = res.result; renderProfiles(); } else void tell(res.error);
   });
   $('profile-make-default').addEventListener('click', () => api.setSettings({ defaultProfile: selectedProfile().id }));
   $('profile-delete').addEventListener('click', async () => {
     const profile = selectedProfile();
-    if (!confirm(`Delete the "${profile.name}" profile? Games using it will switch to your default profile.`)) return;
+    if (!(await ask(`Delete the "${profile.name}" profile?`, { detail: 'Games using it will switch to your default profile.', confirm: 'Delete', danger: true }))) return;
     selectedProfileId = current.defaultProfile === profile.id ? 'enhanced' : current.defaultProfile;
     await api.deleteProfile(profile.id);
   });
@@ -561,7 +562,7 @@ function initUninstall(): void {
     setTimeout(() => ($('uninstall-copy').textContent = 'Copy'), 1500);
   });
   confirmButton.addEventListener('click', async () => {
-    if (deleteData.checked && !confirm('Delete your whole library, notes and settings? This can\'t be undone.')) return;
+    if (deleteData.checked && !(await ask('Delete your whole library, notes and settings?', { detail: "This can't be undone.", confirm: 'Delete everything', danger: true }))) return;
     confirmButton.disabled = true;
     confirmButton.textContent = 'Uninstalling…';
     error.hidden = true;
@@ -630,7 +631,7 @@ async function initChannel(): Promise<void> {
   // Beta builds only. (Git clones go back by picking Stable, which switches to main right away.)
   $('downgrade-row').hidden = !appVersion.includes('-') || installKind === 'git';
   $('downgrade').addEventListener('click', async () => {
-    if (!confirm('Go back to the last stable release now?\n\nYour library and settings are backed up first, and you\'ll be on the Stable channel from now on.')) return;
+    if (!(await ask('Go back to the last stable release now?', { detail: "Your library and settings are backed up first, and you'll be on the Stable channel from now on.", confirm: 'Go back to stable' }))) return;
     const button = $<HTMLButtonElement>('downgrade');
     button.disabled = true;
     $('downgrade-hint').textContent = 'Finding the last stable release…';
@@ -657,7 +658,7 @@ async function initChannel(): Promise<void> {
       return;
     }
     const branch = choice === 'stable' ? 'main' : 'beta';
-    if (!confirm(`Switch this copy to the ${branch} branch? Flagship rebuilds and restarts (takes a minute).`)) {
+    if (!(await ask(`Switch this copy to the ${branch} branch?`, { detail: 'Flagship rebuilds and restarts (takes a minute).', confirm: 'Switch' }))) {
       showGitBranch(gitBranch);
       return;
     }

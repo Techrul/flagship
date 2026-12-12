@@ -79,3 +79,18 @@
 /* Line icons (see shared/icons.ts) */
 .icon { width: 1.15em; height: 1.15em; flex-shrink: 0; vertical-align: -0.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 i[data-icon] { display: inline-flex; font-style: normal; }
+
+/* ---------- Scrollbars that match the theme ----------
+   Electron draws its own scrollbars (it can't use the system's on Linux or Windows), so these are styled to fit:
+   slim and rounded with no arrow buttons, thicker and brighter on hover, the theme's accent while dragging. */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-thumb {
+  min-height: 40px;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-dim) 38%, transparent) padding-box;
+}
+::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: color-mix(in srgb, var(--text-dim) 65%, transparent); }
+::-webkit-scrollbar-thumb:active { background-color: var(--accent); }

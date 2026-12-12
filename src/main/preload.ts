@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('flagship', {
   openStore: (which: 'repo' | 'form') => ipcRenderer.invoke('store:open', which),
   getStore: (force = false) => ipcRenderer.invoke('store:get', force),
   getStoreAbout: (id: string) => ipcRenderer.invoke('store:about', id),
+  showDialog: (options: unknown) => ipcRenderer.invoke('dialog:show', options),
   removeGame: (id: string) => ipcRenderer.invoke('library:remove', id),
   playGame: (id: string) => ipcRenderer.invoke('game:play', id),
   getGame: (id: string) => ipcRenderer.invoke('game:get', id),

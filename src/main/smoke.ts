@@ -1,6 +1,7 @@
 // Dev-only: FLAGSHIP_SMOKE=<dir> npm start  -> imports a fixture game, clicks through the main flows,
 // saves screenshots into <dir>, then quits.
 import type { BrowserWindow } from 'electron';
+import { dialog } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Library } from './library';
@@ -102,6 +103,17 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'downloads-page-done');
     log('pill after:', await js(`document.getElementById('status').hidden ? 'hidden' : document.getElementById('status-text').textContent`));
     log('finished rows:', await js(`[...document.querySelectorAll('.dl-row .dl-status')].map((e) => e.textContent).join(' | ')`));
+    // A downloaded Store game: its ⋯ menu has View in Store, which opens its Store page.
+    await js(`document.getElementById('tab-library').click()`);
+    await wait(600);
+    const storeId = ids[0];
+    await js(`document.querySelector('.card[data-id="${storeId}"] .card-menu').click()`);
+    await wait(400);
+    log('View in Store shown for a Store game:', await js(`!document.querySelector('.card[data-id="${storeId}"] [data-action="view-store"]').hidden`));
+    await js(`document.querySelector('.card[data-id="${storeId}"] [data-action="view-store"]').click()`);
+    await wait(900);
+    log('…opens:', await js(`document.getElementById('store-details').open + ' · ' + document.getElementById('details-title').textContent + ' · store tab active ' + document.getElementById('tab-store').classList.contains('active')`));
+    await shot(win, 'view-in-store');
     return;
   }
   if (process.env.FLAGSHIP_QUIT_FROZEN) {
@@ -379,6 +391,13 @@ export async function runSmokeTest(ctx: {
     '| row:', await js(`[...document.querySelectorAll('.srow-title')].some((h) => /Works with touch/.test(h.textContent))`));
   log('Copy ID button shown (curator tools on?):', await js(`!document.getElementById('details-copy-id').hidden`), await js(`window.flagship && 'n/a'`));
   await shot(win, 'store-details');
+  // The ✕ reacts to hover.
+  const closeBox = await js(`(() => { const r = document.getElementById('details-close').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  const closeBefore = await js(`getComputedStyle(document.getElementById('details-close')).backgroundColor`);
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: closeBox.x, y: closeBox.y });
+  await wait(300);
+  log('details ✕ hover: background', closeBefore, '→', await js(`getComputedStyle(document.getElementById('details-close')).backgroundColor`));
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
   // About this game: the creator's text from Scratch, plain text, long parts clamped with Show more.
   await wait(500);
   log('about:', await js(`[...document.querySelectorAll('#details-about .about-part h4')].map(h => h.textContent).join(' + ') || document.getElementById('details-about').textContent`),
@@ -479,6 +498,28 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('library visible after Close:', await js(`!document.getElementById('library-view').hidden`));
   log('add-game profiles now:', await js(`[...document.querySelectorAll('#add-profile option')].map(o => o.textContent).join(' | ')`));
+
+  // Remove asks with the system's own dialog (answered here, since a real one would wait for a person):
+  // the right buttons, Cancel as the default, and Cancel keeps the game.
+  const realBox = dialog.showMessageBox;
+  let asked: Electron.MessageBoxOptions | null = null;
+  (dialog as unknown as { showMessageBox: unknown }).showMessageBox = async (...args: unknown[]) => {
+    asked = (args.length > 1 ? args[1] : args[0]) as Electron.MessageBoxOptions;
+    return { response: 1, checkboxChecked: false };
+  };
+  await js(`document.querySelector('.card-menu').click()`);
+  await js(`document.querySelector('[data-action="remove"]').click()`);
+  await wait(500);
+  (dialog as unknown as { showMessageBox: unknown }).showMessageBox = realBox;
+  const removeBox = asked as Electron.MessageBoxOptions | null;
+  log('remove asks natively:', removeBox ? `"${removeBox.message}" [${removeBox.buttons?.join(' / ')}] default=${removeBox.buttons?.[removeBox.defaultId ?? 0]}` : 'NO DIALOG',
+    '| still in library after Cancel:', await js(`window.flagship.listGames().then((g) => g.some((x) => x.id === '104'))`));
+
+  // View in Store: only for games in the Store (the test game isn't), and it opens that game's Store page.
+  await js(`document.querySelector('.card-menu').click()`);
+  await wait(400);
+  log('View in Store shown for a game not in the Store:', await js(`!document.querySelector('[data-action="view-store"]').hidden`));
+  await js(`document.body.click()`);
 
   // About & controls for a library game (saved when it was added).
   await js(`document.querySelector('.card-menu').click()`);

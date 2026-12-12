@@ -2,8 +2,9 @@ import { api, Game } from '../shared/api';
 import { resolveProfile } from '../../shared/settings';
 import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared/library-sort';
 import { initStoreCurator, openAddToStore } from './store-curator';
-import { initStoreView, showStore } from './store-view';
+import { initStoreView, showStore, storeGameFor, viewInStore } from './store-view';
 import { fillIcons } from '../shared/icons';
+import { ask } from '../shared/dialogs';
 import { currentDownload, currentDownloads, downloadActions, initDownloadsView, onDownloads, statusLine } from './downloads-view';
 import { formatBytes, isActive } from '../../shared/downloads';
 import type { DownloadItem } from '../../shared/downloads';
@@ -164,6 +165,8 @@ function renderCard(game: Game): HTMLElement {
     const wasHidden = menu.hidden;
     closeAllMenus();
     menu.hidden = !wasHidden;
+    // "View in Store" only for games that are in the Store.
+    if (wasHidden) void storeGameFor(game.id).then((g) => { menu.querySelector<HTMLElement>('[data-action="view-store"]')!.hidden = !g; });
   });
 
   menu.addEventListener('click', async (event) => {
@@ -171,12 +174,13 @@ function renderCard(game: Game): HTMLElement {
     if (action === 'favorite') api.setFavorite(game.id, !game.favorite);
     if (action === 'store') openAddToStore(game);
     if (action === 'about') openAbout(game);
+    if (action === 'view-store') void viewInStore(game.id, () => showView('store'));
     if (action === 'settings') openGameSettings(game);
     if (action === 'scratch') api.openOnScratch(game.id);
     if (action === 'redownload') await addGame(game.id, game.profile);
     if (action === 'remove') {
       // Notes live with the game, so removal is a real loss; confirm first.
-      if (confirm(`Remove "${game.title}" from your library? Its notes and cached files will be deleted.`)) {
+      if (await ask(`Remove "${game.title}" from your library?`, { detail: 'Its notes and cached files will be deleted.', confirm: 'Remove', danger: true })) {
         await api.removeGame(game.id);
         await refresh();
       }

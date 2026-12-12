@@ -46,6 +46,8 @@ export interface FlagshipApi {
   getStore(force?: boolean): Promise<StoreResult>;
   /** A Store game's instructions and notes from its Scratch page (cached for a day). */
   getStoreAbout(id: string): Promise<StoreAbout>;
+  /** A system dialog box (see shared/dialogs.ts). */
+  showDialog(options: { kind: 'confirm' | 'error'; message: string; detail: string; confirm: string; danger: boolean }): Promise<boolean>;
   removeGame(id: string): Promise<void>;
   playGame(id: string): Promise<void>;
   getGame(id: string): Promise<Game | null>;
