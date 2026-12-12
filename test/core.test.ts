@@ -1004,3 +1004,22 @@ test('store search: a pasted link finds exactly that game; a number finds the ID
   assert.deepEqual(ids('2048').sort(), ['2048', '5']); // the game with that ID, and the one with it in its title
   assert.deepEqual(ids('https://scratch.mit.edu/projects/999/'), []); // not in the Store
 });
+
+test('downloads: the game file is packed compressing only what shrinks, and stays a valid project', async () => {
+  const JSZip = (await import('@turbowarp/jszip')).default;
+  const { packProject } = await import('../src/main/scratch');
+  const raw = new JSZip();
+  const json = JSON.stringify({ targets: [], monitors: [], meta: { semver: '3.0.0' }, padding: 'x'.repeat(20000) });
+  const png = new Uint8Array(5000).map((_, i) => (i * 2654435761) % 251); // stands in for already-compressed data
+  raw.file('project.json', json);
+  raw.file('abc.svg', '<svg>' + '<rect/>'.repeat(2000) + '</svg>');
+  raw.file('def.png', png);
+  const packed = await packProject(await raw.generateAsync({ type: 'uint8array', compression: 'STORE' }));
+  const back = await JSZip.loadAsync(packed);
+  assert.equal(await back.file('project.json')!.async('string'), json);
+  assert.deepEqual(await back.file('def.png')!.async('uint8array'), png);
+  // project.json and the SVG got compressed (small), the PNG was stored as-is.
+  assert.ok(packed.length < 5000 + 3000, `packed size ${packed.length}`);
+  const info = (back.files['def.png'] as unknown as { _data: { compression: { magic: string } } })._data.compression.magic;
+  assert.equal(info, '\x00\x00'); // STORE
+});

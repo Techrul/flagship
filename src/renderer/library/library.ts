@@ -65,7 +65,8 @@ function showStatus(text: string, opts: { error?: boolean; progress?: number; au
 
 api.onAddProgress(({ stage, fraction }) => {
   const pct = stage === 'Downloading' ? ` ${Math.round(fraction * 100)}%` : '';
-  showStatus(`${stage}…${pct}`, { progress: stage === 'Saving' ? 1 : fraction });
+  // After the download: packing the game file, the thumbnail and saving. Say so instead of sitting at 100%.
+  showStatus(stage === 'Saving' ? 'Downloaded, saving to your library…' : `${stage}…${pct}`, { progress: stage === 'Saving' ? 1 : fraction });
 });
 
 // ---------- formatting ----------

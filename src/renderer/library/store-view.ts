@@ -67,8 +67,13 @@ function byline(container: Element, game: StoreGame, extras: (string | false)[] 
 let downloadPct: number | null = null;
 
 function showDownloadProgress(button: HTMLElement, fraction: number | null): void {
-  const pct = fraction === null ? null : Math.round(fraction * 100);
   const compact = button.dataset.compact === 'true';
+  if (fraction === -1) {
+    withIcon(button, 'download', 'Saving…'); // downloaded; packing and saving it
+    button.style.setProperty('--pct', '100%');
+    return;
+  }
+  const pct = fraction === null ? null : Math.round(fraction * 100);
   withIcon(button, 'download', pct === null ? (compact ? '…' : 'Downloading…') : compact ? `${pct}%` : `Downloading… ${pct}%`);
   button.style.setProperty('--pct', `${pct ?? 0}%`);
 }
@@ -540,7 +545,7 @@ export async function showStore(force = false): Promise<void> {
 export function initStoreView(h: StoreViewHooks): void {
   // Download progress on the buttons themselves (one game downloads at a time).
   api.onAddProgress(({ stage, fraction }) => {
-    downloadPct = stage === 'Downloading' ? fraction : stage === 'Saving' ? 1 : null;
+    downloadPct = stage === 'Downloading' ? fraction : stage === 'Saving' ? -1 : null; // -1: saving
     for (const b of document.querySelectorAll<HTMLElement>('[data-downloading]')) showDownloadProgress(b, downloadPct);
   });
 
