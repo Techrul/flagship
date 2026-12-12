@@ -1023,3 +1023,104 @@ test('downloads: the game file is packed compressing only what shrinks, and stay
   const info = (back.files['def.png'] as unknown as { _data: { compression: { magic: string } } })._data.compression.magic;
   assert.equal(info, '\x00\x00'); // STORE
 });
+
+// ---------- Download manager ----------
+import { DownloadManager, DownloadSteps } from '../src/main/downloads';
+
+/** Fake downloads that only move forward when the test says so. */
+function fakeSteps() {
+  const log: string[] = [];
+  const pending = new Map<string, { progress: (f: number) => void; finish: () => void; fail: (m: string) => void }>();
+  let paused = false;
+  const steps: DownloadSteps = {
+    lookUp: async (id) => ({ title: `Game ${id}`, author: 'me', thumbnailUrl: '' }),
+    download: (id, onProgress, signal) => new Promise((resolve, reject) => {
+      log.push(`start ${id}`);
+      signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
+      pending.set(id, {
+        progress: onProgress,
+        finish: () => resolve({ data: new Uint8Array([1]), type: 'sb3' }),
+        fail: (m) => reject(new Error(m)),
+      });
+    }),
+    thumbnail: async () => null,
+    save: (meta) => { log.push(`saved ${(meta as { title: string }).title}`); return meta; },
+    setPaused: (p) => { paused = p; log.push(p ? 'paused' : 'unpaused'); },
+  };
+  return { steps, log, pending, isPaused: () => paused };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test('downloads: one at a time, in order; joining a running download; progress and results', async () => {
+  const { steps, log, pending } = fakeSteps();
+  const seen: string[] = [];
+  const m = new DownloadManager(steps, (items) => seen.push(items.map((i) => `${i.id}:${i.status}`).join(',')));
+  const a = m.enqueue('1', null, {}, { title: 'One' });
+  const b = m.enqueue('2', null, {});
+  const again = m.enqueue('1', null, {}); // same game: joins the first
+  await tick();
+  assert.deepEqual(log, ['start 1']);
+  assert.equal(m.list()[1].status, 'queued');
+  assert.equal(m.list()[0].title, 'Game 1'); // the hint is replaced by Scratch's title
+  pending.get('1')!.progress(0.5);
+  assert.equal(m.list()[0].fraction, 0.5);
+  pending.get('1')!.finish();
+  assert.deepEqual(await a, await again);
+  assert.equal((await a).ok, true);
+  await tick();
+  assert.deepEqual(log.slice(1), ['unpaused', 'saved Game 1', 'start 2']);
+  pending.get('2')!.fail('Scratch returned an error');
+  const rb = await b;
+  assert.equal(rb.ok, false);
+  assert.equal(m.list()[1].status, 'failed');
+  assert.equal(m.list()[1].error, 'Scratch returned an error');
+  m.clearFinished();
+  assert.deepEqual(m.list(), []);
+  assert.ok(seen.length > 3);
+});
+
+test('downloads: pause holds the download, resume continues it, cancel stops it and the next one starts', async () => {
+  const { steps, log, pending, isPaused } = fakeSteps();
+  const m = new DownloadManager(steps);
+  const a = m.enqueue('1', null, {});
+  const b = m.enqueue('2', null, {});
+  await tick();
+  pending.get('1')!.progress(0.3);
+  m.pause('1');
+  assert.equal(isPaused(), true);
+  assert.equal(m.list()[0].status, 'paused');
+  pending.get('1')!.progress(0.35); // a request that was already under way still reports
+  assert.equal(m.list()[0].status, 'paused');
+  m.resume('1');
+  assert.equal(isPaused(), false);
+  assert.equal(m.list()[0].status, 'downloading');
+  m.cancel('1');
+  const ra = await a;
+  assert.deepEqual([ra.ok, ra.cancelled], [false, true]);
+  assert.equal(m.list()[0].status, 'cancelled');
+  await tick();
+  assert.ok(log.includes('start 2')); // the queue moved on
+  pending.get('2')!.finish();
+  assert.equal((await b).ok, true);
+});
+
+test('downloads: a queued download can be paused (skipped) or cancelled without starting', async () => {
+  const { steps, log, pending } = fakeSteps();
+  const m = new DownloadManager(steps);
+  m.enqueue('1', null, {});
+  const two = m.enqueue('2', null, {});
+  const three = m.enqueue('3', null, {});
+  await tick();
+  m.pause('2');
+  m.cancel('3');
+  assert.deepEqual((await three).cancelled, true);
+  pending.get('1')!.finish();
+  await tick(); await tick();
+  assert.ok(!log.includes('start 2') && !log.includes('start 3')); // 2 is paused, 3 cancelled
+  m.resume('2');
+  await tick();
+  assert.ok(log.includes('start 2'));
+  pending.get('2')!.finish();
+  assert.equal((await two).ok, true);
+  assert.deepEqual(m.list().map((i) => `${i.id}:${i.status}`), ['1:done', '2:done', '3:cancelled']);
+});

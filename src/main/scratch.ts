@@ -15,11 +15,12 @@ export { parseProjectInput } from '../shared/project-input';
 
 export class ScratchError extends Error {}
 
-export async function fetchMetadata(id: string): Promise<ScratchMetadata> {
+export async function fetchMetadata(id: string, signal?: AbortSignal): Promise<ScratchMetadata> {
   let response: Response;
   try {
-    response = await fetch(`https://api.scratch.mit.edu/projects/${id}`);
-  } catch {
+    response = await fetch(`https://api.scratch.mit.edu/projects/${id}`, { signal });
+  } catch (error) {
+    if (signal?.aborted) throw error;
     throw new ScratchError("Couldn't reach Scratch. Check your internet connection.");
   }
   if (response.status === 404) {
@@ -43,9 +44,12 @@ export async function fetchMetadata(id: string): Promise<ScratchMetadata> {
 export async function downloadProject(
   id: string,
   onProgress?: (fraction: number) => void,
+  signal?: AbortSignal,
 ): Promise<{ data: Uint8Array; type: string }> {
+  installPauseGate();
   try {
     const project = await SBDL.downloadProjectFromID(id, {
+      signal,
       // The downloader would compress everything again, which takes seconds on big games (and makes them
       // slower to open) for almost no gain: images and MP3s are already compressed. We pack it ourselves below.
       compress: false,
@@ -57,8 +61,43 @@ export async function downloadProject(
     const data = new Uint8Array(project.arrayBuffer);
     return { data: project.type === 'sb' ? data : await packProject(data), type: project.type };
   } catch (error) {
+    if (signal?.aborted) throw error;
     throw new ScratchError(`Downloading the project failed: ${(error as Error).message}`);
   }
+}
+
+// ----- Pausing downloads -----
+// The downloader has no pause of its own, so while paused, new requests for the game's files (on Scratch's
+// project and asset servers only) wait here. Requests already under way finish. Cancelling still works while paused.
+let pauseGate: Promise<void> | null = null;
+let releasePause: (() => void) | null = null;
+let gateInstalled = false;
+const PAUSABLE = /^https:\/\/(assets|projects)\.scratch\.mit\.edu\//;
+
+export function setDownloadsPaused(paused: boolean): void {
+  if (paused && !pauseGate) pauseGate = new Promise((resolve) => { releasePause = resolve; });
+  if (!paused && pauseGate) {
+    releasePause?.();
+    pauseGate = null;
+    releasePause = null;
+  }
+}
+
+function installPauseGate(): void {
+  if (gateInstalled) return;
+  gateInstalled = true;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    while (pauseGate && PAUSABLE.test(url) && !init?.signal?.aborted) {
+      const signal = init?.signal;
+      await Promise.race([
+        pauseGate,
+        new Promise<void>((resolve) => signal?.addEventListener('abort', () => resolve(), { once: true })),
+      ]);
+    }
+    return realFetch(input, init);
+  }) as typeof fetch;
 }
 
 // Files that get noticeably smaller when compressed: the project code, vector images and raw audio.

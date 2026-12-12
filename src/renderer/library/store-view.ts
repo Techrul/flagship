@@ -5,6 +5,9 @@ import { api } from '../shared/api';
 import { icon, withIcon } from '../shared/icons';
 import { parseProjectInput } from '../../shared/project-input';
 import { aboutMessage, renderAbout } from './about';
+import { onDownloads, statusLine } from './downloads-view';
+import { isActive } from '../../shared/downloads';
+import type { DownloadItem } from '../../shared/downloads';
 import { getSettings } from './settings-view';
 import type { StoreGame, StoreResult } from '../../shared/store';
 import type { PlayerSettings } from '../../shared/settings';
@@ -17,7 +20,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 export interface StoreViewHooks {
   /** Adds a game with the Store's preset; resolves true if it worked. */
-  addGame(id: string, profile: string | null, overrides: Partial<PlayerSettings>): Promise<boolean>;
+  addGame(id: string, profile: string | null, overrides: Partial<PlayerSettings>, hint?: { title?: string; author?: string }): Promise<boolean>;
+  openDownloads(): void;
   libraryIds(): Promise<Set<string>>;
 }
 
@@ -26,7 +30,6 @@ let last: StoreResult | null = null;
 let owned = new Set<string>();
 let mode: 'home' | 'browse' = 'home';
 const options: BrowseOptions = { query: '', tag: null, sort: 'loves', author: null };
-const adding = new Set<string>();
 
 const thumb = (id: string) => `flagship-media://store-thumb/${id}`;
 const compact = (n: number) =>
@@ -63,19 +66,14 @@ function byline(container: Element, game: StoreGame, extras: (string | false)[] 
   container.replaceChildren(...parts);
 }
 
-// How far the current download is (0–1), shown on its Download buttons; null before the first progress report.
-let downloadPct: number | null = null;
+// Downloads that are queued, running or paused, by game ID (from the download manager).
+let downloading = new Map<string, DownloadItem>();
 
-function showDownloadProgress(button: HTMLElement, fraction: number | null): void {
+function showDownloadProgress(button: HTMLElement, item: DownloadItem): void {
   const compact = button.dataset.compact === 'true';
-  if (fraction === -1) {
-    withIcon(button, 'download', 'Saving…'); // downloaded; packing and saving it
-    button.style.setProperty('--pct', '100%');
-    return;
-  }
-  const pct = fraction === null ? null : Math.round(fraction * 100);
-  withIcon(button, 'download', pct === null ? (compact ? '…' : 'Downloading…') : compact ? `${pct}%` : `Downloading… ${pct}%`);
-  button.style.setProperty('--pct', `${pct ?? 0}%`);
+  withIcon(button, item.status === 'paused' ? 'pause' : 'download', statusLine(item, true).replace('Paused at ', compact ? '' : 'Paused '));
+  button.style.setProperty('--pct', `${Math.round((item.status === 'saving' ? 1 : item.fraction) * 100)}%`);
+  button.title = `${statusLine(item)}. Click to see your downloads`;
 }
 
 /** The Download / Play / Downloading… / Unavailable button, shared by cards, the spotlight and details. */
@@ -95,28 +93,18 @@ function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { ad
     fresh.title = 'In your library';
     fresh.classList.add('owned');
     fresh.addEventListener('click', (event) => { event.stopPropagation(); api.playGame(game.id); });
-  } else if (adding.has(game.id)) {
+  } else if (downloading.has(game.id)) {
     fresh.dataset.downloading = game.id;
     fresh.dataset.compact = String(fresh.classList.contains('scard-add'));
-    showDownloadProgress(fresh, downloadPct);
-    fresh.disabled = true;
+    showDownloadProgress(fresh, downloading.get(game.id)!);
+    fresh.addEventListener('click', (event) => { event.stopPropagation(); hooks.openDownloads(); });
   } else {
     withIcon(fresh, 'download', labels.add);
     fresh.title = game.preset ? 'Downloads it to your library, with settings tuned for this game' : 'Downloads it to your library, with your default settings';
-    fresh.addEventListener('click', async (event) => {
+    fresh.addEventListener('click', (event) => {
       event.stopPropagation();
-      adding.add(game.id);
-      render();
-      if ($<HTMLDialogElement>('store-details').open) openDetails(game);
-      try {
-        await hooks.addGame(game.id, game.preset?.profile ?? null, game.preset?.settings ?? {});
-      } finally {
-        adding.delete(game.id);
-        if (!adding.size) downloadPct = null;
-        await refreshOwned();
-        render();
-        if ($<HTMLDialogElement>('store-details').open) openDetails(game, surpriseLabel);
-      }
+      // Queued with the download manager; its updates redraw this button (see applyDownloads).
+      void hooks.addGame(game.id, game.preset?.profile ?? null, game.preset?.settings ?? {}, { title: game.title, author: game.author });
     });
   }
 }
@@ -471,7 +459,32 @@ async function loadAbout(game: StoreGame): Promise<void> {
 let surpriseLabel: string | false = false; // the 🎲 badge on the details now showing, if it came from Try something new
 const surpriseSeen = new Set<string>(); // games Try something new already showed this session
 
+let detailsGame: StoreGame | null = null;
+
+/**
+ * Keeps the Store's buttons in step with the download manager: progress updates redraw the buttons in place;
+ * a game starting or finishing redraws the page (it may now be in your library).
+ */
+function applyDownloads(items: DownloadItem[]): void {
+  const before = downloading;
+  downloading = new Map(items.filter(isActive).map((i) => [i.id, i]));
+  const startedOrEnded = [...before.keys()].some((id) => !downloading.has(id)) || [...downloading.keys()].some((id) => !before.has(id));
+  if (!startedOrEnded) {
+    for (const b of document.querySelectorAll<HTMLElement>('[data-downloading]')) {
+      const item = downloading.get(b.dataset.downloading!);
+      if (item) showDownloadProgress(b, item);
+    }
+    return;
+  }
+  void refreshOwned().then(() => {
+    if (!last) return;
+    render();
+    if ($<HTMLDialogElement>('store-details').open && detailsGame) openDetails(detailsGame, surpriseLabel);
+  });
+}
+
 function openDetails(game: StoreGame, surprise: string | false = false): void {
+  detailsGame = game;
   surpriseLabel = surprise;
   const dialog = $<HTMLDialogElement>('store-details');
   loadAbout(game);
@@ -544,10 +557,7 @@ export async function showStore(force = false): Promise<void> {
 
 export function initStoreView(h: StoreViewHooks): void {
   // Download progress on the buttons themselves (one game downloads at a time).
-  api.onAddProgress(({ stage, fraction }) => {
-    downloadPct = stage === 'Downloading' ? fraction : stage === 'Saving' ? -1 : null; // -1: saving
-    for (const b of document.querySelectorAll<HTMLElement>('[data-downloading]')) showDownloadProgress(b, downloadPct);
-  });
+  onDownloads(applyDownloads);
 
   hooks = h;
   $('store-refresh').addEventListener('click', () => showStore(true));

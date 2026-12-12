@@ -3,7 +3,8 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { Library } from './library';
-import { downloadProject, downloadThumbnail, fetchMetadata, parseProjectInput, ScratchError } from './scratch';
+import { downloadProject, downloadThumbnail, fetchMetadata, parseProjectInput, ScratchError, setDownloadsPaused } from './scratch';
+import { DownloadManager } from './downloads';
 import { runSmokeTest } from './smoke';
 import { SettingsStore } from './settings-store';
 import { CustomThemes } from './custom-themes';
@@ -27,6 +28,7 @@ let library: Library;
 let settings: SettingsStore;
 let customThemes: CustomThemes;
 let store: StoreClient;
+let downloads: DownloadManager;
 let updater: Updater;
 let desktopEntry: DesktopEntry;
 const ICON = path.join(app.getAppPath(), 'assets', 'icon.png');
@@ -222,31 +224,43 @@ function openPlayer(id: string): BrowserWindow {
   return win;
 }
 
+// ----- Fake downloads, for the UI smoke test only (it can't reach Scratch) -----
+const fakeDownloads = !!process.env.FLAGSHIP_SMOKE && !!process.env.FLAGSHIP_FAKE_DOWNLOADS;
+let fakePaused = false;
+async function fakeLookUp(id: string) {
+  return { id, title: `Test game ${id}`, author: 'tester', instructions: '', description: '', thumbnailUrl: '' };
+}
+async function fakeDownload(onProgress: (f: number) => void, signal: AbortSignal): Promise<{ data: Uint8Array; type: string }> {
+  for (let step = 1; step <= 40; ) {
+    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+    await new Promise((r) => setTimeout(r, 100));
+    if (fakePaused) continue; // paused: no progress
+    onProgress(step / 40);
+    step++;
+  }
+  return { data: new Uint8Array(fs.readFileSync(process.env.FLAGSHIP_FAKE_DOWNLOADS!)), type: 'sb3' };
+}
+
 function registerIpc(): void {
   ipcMain.handle('library:list', () => library.list());
 
-  ipcMain.handle('library:add', async (event, input: string, profile: string | null = null, overrides: unknown = {}) => {
+  ipcMain.handle('library:add', async (_event, input: string, profile: string | null = null, overrides: unknown = {}, hint: unknown = {}) => {
     const id = parseProjectInput(String(input));
     if (!id) {
       return { ok: false, error: "That doesn't look like a Scratch project link or ID." };
     }
-    const progress = (stage: string, fraction = 0) =>
-      event.sender.send('library:add-progress', { id, stage, fraction });
-    try {
-      progress('Looking up project');
-      const meta = await fetchMetadata(id);
-      progress('Downloading', 0);
-      const project = await downloadProject(id, (f) => progress('Downloading', f));
-      progress('Saving');
-      const thumbnail = await downloadThumbnail(meta.thumbnailUrl);
-      const { thumbnailUrl: _unused, ...rest } = meta;
-      const game = library.add(rest, project, thumbnail, typeof profile === 'string' ? profile : null, overrides);
-      return { ok: true, game };
-    } catch (error) {
-      const message = error instanceof ScratchError ? error.message : `Something went wrong: ${(error as Error).message}`;
-      return { ok: false, error: message };
-    }
+    const h = hint && typeof hint === 'object' ? (hint as Record<string, unknown>) : {};
+    const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 120) : undefined);
+    return downloads.enqueue(id, typeof profile === 'string' ? profile : null, overrides, { title: text(h.title), author: text(h.author) });
   });
+
+  // ----- the Downloads page -----
+  ipcMain.handle('downloads:list', () => downloads.list());
+  ipcMain.handle('downloads:pause', (_event, id: unknown) => downloads.pause(String(id)));
+  ipcMain.handle('downloads:resume', (_event, id: unknown) => downloads.resume(String(id)));
+  ipcMain.handle('downloads:cancel', (_event, id: unknown) => downloads.cancel(String(id)));
+  ipcMain.handle('downloads:clear', () => downloads.clearFinished());
+  ipcMain.handle('downloads:retry', (_event, id: unknown) => { void downloads.retry(String(id)); });
 
   // Store curator tools: opens the Store repo or its Add to Store form. Fixed addresses, so nothing else can be opened this way.
   ipcMain.handle('store:get', (_event, force: unknown) => store.get(force === true));
@@ -526,6 +540,22 @@ app.whenReady().then(async () => {
   settings = new SettingsStore(app.getPath('userData'));
   customThemes = new CustomThemes(path.join(app.getPath('userData'), 'themes'));
   store = new StoreClient(path.join(app.getPath('userData'), 'store-cache'), storeFetch());
+
+  // Games download one at a time through here (pause / resume / cancel on the Downloads page).
+  const friendly = (error: unknown, signal: AbortSignal) =>
+    signal.aborted || error instanceof ScratchError ? error : new Error(`Something went wrong: ${(error as Error).message}`);
+  downloads = new DownloadManager({
+    lookUp: (id, signal) => (fakeDownloads ? fakeLookUp(id) : fetchMetadata(id, signal)).catch((e: unknown) => { throw friendly(e, signal); }),
+    download: (id, onProgress, signal) => (fakeDownloads ? fakeDownload(onProgress, signal) : downloadProject(id, onProgress, signal))
+      .catch((e: unknown) => { throw friendly(e, signal); }),
+    thumbnail: (url) => downloadThumbnail(url),
+    save: (meta, project, thumbnail, profile, overrides) => {
+      const game = library.add(meta as never, project, thumbnail, profile, overrides);
+      libraryWindow?.webContents.send('library:changed'); // also for downloads retried from the Downloads page
+      return game;
+    },
+    setPaused: (paused) => { fakePaused = paused; setDownloadsPaused(paused); },
+  }, (items) => libraryWindow?.webContents.send('downloads:changed', items));
   updater = new Updater(app.getAppPath());
   install = currentInstall();
   if (install.kind === 'appimage' || install.kind === 'nsis' || install.kind === 'system') {

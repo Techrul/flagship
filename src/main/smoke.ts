@@ -28,6 +28,55 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_DOWNLOADS_TEST) {
+    // Queue three games from the Store, pause / resume / cancel, and check the Downloads page.
+    const list = () => js(`window.flagship.listDownloads().then((l) => l.map((i) => i.id + ':' + i.status + ':' + Math.round(i.fraction * 100)).join(' '))`);
+    await js(`document.getElementById('tab-store').click()`);
+    await wait(1500);
+    // The spotlight at the width from the bug report: Details must not run into the side list.
+    win.setSize(1230, 900);
+    await wait(500);
+    log('spotlight at 1230px: buttons inside their column', await js(`(() => {
+      const side = document.querySelector('.hero-side'); const actions = document.querySelector('.hero .hero-actions');
+      if (!side || getComputedStyle(side).display === 'none') return 'side list hidden at this width';
+      return [...actions.children].every((b) => b.getBoundingClientRect().right <= side.getBoundingClientRect().left);
+    })()`));
+    win.setSize(1600, 1000);
+    await wait(500);
+    const ids: string[] = await js(`[...document.querySelectorAll('.srow .scard')].slice(0, 3).map((c) => c.dataset.id)`);
+    for (const id of ids) {
+      await js(`document.querySelector('.srow .scard[data-id="${id}"] .scard-add').click()`);
+      await wait(150);
+    }
+    await wait(600);
+    log('queued three:', await list());
+    log('pill:', await js(`document.getElementById('status-text').textContent`), '| pill buttons:', await js(`[...document.querySelectorAll('#status-actions button')].map((b) => b.textContent).join(', ')`));
+    log('store buttons:', await js(`${JSON.stringify(ids)}.map((id) => document.querySelector('.srow .scard[data-id="' + id + '"] .scard-add').textContent).join(' | ')`));
+    log('tab badge:', await js(`document.getElementById('downloads-badge').textContent`));
+    await shot(win, 'downloads-store');
+    // Pause from the pill: progress stops.
+    await js(`[...document.querySelectorAll('#status-actions button')].find((b) => /Pause/.test(b.textContent)).click()`);
+    await wait(400);
+    const pausedAt = await list();
+    await wait(1200);
+    log('paused:', pausedAt, '→ 1.2 s later:', await list());
+    await js(`document.getElementById('tab-downloads').click()`);
+    await wait(400);
+    await shot(win, 'downloads-page-paused');
+    // Resume, then cancel the second one from its row.
+    await js(`[...document.querySelectorAll('.dl-row button')].find((b) => /Resume/.test(b.textContent)).click()`);
+    await wait(300);
+    await js(`[...document.querySelectorAll('.dl-row')][1].querySelector('button:last-child').click()`);
+    await wait(300);
+    log('after resume + cancelling the 2nd:', await list());
+    for (let i = 0; i < 40 && /queued|downloading|starting|saving/.test(await list()); i++) await wait(500);
+    log('finished:', await list());
+    log('library now has', await js(`window.flagship.listGames().then((g) => g.length)`), 'games');
+    await wait(300);
+    await shot(win, 'downloads-page-done');
+    log('pill after:', await js(`document.getElementById('status').hidden ? 'hidden' : document.getElementById('status-text').textContent`));
+    return;
+  }
   if (process.env.FLAGSHIP_QUIT_FROZEN) {
     // A completely frozen game page: Ctrl+W and the window's X must still close it.
     for (const how of (process.env.FLAGSHIP_QUIT_FROZEN === 'hang' ? ['not-responding'] : ['ctrl+w', 'x button', 'not-responding'])) {
@@ -309,22 +358,11 @@ export async function runSmokeTest(ctx: {
   await js(`document.getElementById('details-close').click()`);
   await js(`document.getElementById('browse-back').click()`);
   await wait(300);
-  // Download progress while scrolled down: the pill floats in view, the card button shows the percentage,
-  // and the tags next to it keep their width.
-  await js(`window.scrollTo(0, document.body.scrollHeight)`); // all the way down
+  // Scrolled all the way down, the top bar stays at the top.
+  await js(`window.scrollTo(0, document.body.scrollHeight)`);
   await wait(300);
-  const tagsBefore = await js(`Math.round(document.querySelector('.srow .scard .store-tags').getBoundingClientRect().width)`);
-  await js(`(() => { const b = [...document.querySelectorAll('.srow .scard .scard-add')].at(-1); b.dataset.downloading = 'x'; b.dataset.compact = 'true'; })()`);
-  win.webContents.send('library:add-progress', { stage: 'Downloading', fraction: 0.42 });
-  await wait(400);
-  log('download while scrolled: pill in view', await js(`(() => { const r = document.getElementById('status').getBoundingClientRect(); return !document.getElementById('status').hidden && r.top >= 0 && r.bottom <= innerHeight; })()`),
-    '| button:', await js(`[...document.querySelectorAll('.srow .scard .scard-add')].at(-1).textContent`),
-    '| tags width', tagsBefore, '→', await js(`Math.round(document.querySelector('.srow .scard .store-tags').getBoundingClientRect().width)`),
-    '| top bar stuck:', await js(`Math.round(document.querySelector('.topbar').getBoundingClientRect().top) === 0`));
-  await shot(win, 'store-downloading');
-  await js(`document.getElementById('status').hidden = true`);
+  log('top bar stuck when scrolled:', await js(`Math.round(document.querySelector('.topbar').getBoundingClientRect().top) === 0`));
   await js(`window.scrollTo(0, 0)`);
-  // (the Store re-renders cards on the next refresh, which clears the fake downloading state)
 
 
   await js(`document.querySelector('.staff')?.scrollIntoView({ block: 'start' })`);

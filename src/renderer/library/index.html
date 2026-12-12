@@ -17,6 +17,7 @@
     <nav class="tabs" aria-label="Sections">
       <button id="tab-library" class="tab active" type="button"><i data-icon="library"></i><span>Library</span></button>
       <button id="tab-store" class="tab" type="button"><i data-icon="store"></i><span>Store</span></button>
+      <button id="tab-downloads" class="tab" type="button"><i data-icon="download"></i><span>Downloads</span><span id="downloads-badge" class="tab-badge" hidden>0</span></button>
     </nav>
     <form id="add-form" class="add-form">
       <input id="add-input" type="text" autocomplete="off" spellcheck="false"
@@ -35,6 +36,7 @@
   <div id="status" class="status" hidden>
     <span id="status-text"></span>
     <div class="progress"><div id="progress-bar"></div></div>
+    <div id="status-actions" class="status-actions"></div>
   </div>
 
   <div id="update-banner" class="update-banner" hidden>
@@ -152,6 +154,19 @@
       </svg>
       <h2 id="store-empty-title">The Store is empty</h2>
       <p id="store-empty-text">No games here yet. Check back soon!</p>
+    </div>
+  </main>
+
+  <main id="downloads-view" class="downloads-view" hidden>
+    <div class="downloads-head">
+      <h1>Downloads</h1>
+      <span id="downloads-summary" class="dim"></span>
+      <span class="foot-spacer"></span>
+      <button id="downloads-clear" class="secondary-button" type="button" hidden>Clear finished</button>
+    </div>
+    <div id="downloads-list" class="downloads-list"></div>
+    <div id="downloads-empty" class="empty-small">
+      <p>Nothing downloading right now. Find something new in the <button id="downloads-to-store" class="link-button" type="button">Store</button>.</p>
     </div>
   </main>
 

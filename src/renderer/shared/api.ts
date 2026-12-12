@@ -3,6 +3,7 @@ import type { AppSettings, PlayerSettings } from '../../shared/settings';
 import type { UpdateCheck } from '../../main/updater';
 import type { InstallKind, UninstallPlan, UpdateState } from '../../shared/updates';
 import type { StoreAbout, StoreResult } from '../../shared/store';
+import type { DownloadItem } from '../../shared/downloads';
 import type { MenuStatus } from '../../main/desktop-entry';
 import type { CustomThemeInfo } from '../../shared/themes';
 
@@ -25,11 +26,19 @@ export interface Game {
 
 export type Result<T> = { ok: true; result: T } | { ok: false; error: string };
 
-export type AddResult = { ok: true; game: Game } | { ok: false; error: string };
+export type AddResult = { ok: true; game: Game } | { ok: false; error: string; cancelled?: boolean };
 
 export interface FlagshipApi {
   listGames(): Promise<Game[]>;
-  addGame(input: string, profile: string | null, overrides?: Partial<PlayerSettings>): Promise<AddResult>;
+  /** Queues a download (hint: title and creator to show until Scratch answers). Resolves when it's done, failed or cancelled. */
+  addGame(input: string, profile: string | null, overrides?: Partial<PlayerSettings>, hint?: { title?: string; author?: string }): Promise<AddResult>;
+  listDownloads(): Promise<DownloadItem[]>;
+  pauseDownload(id: string): Promise<void>;
+  resumeDownload(id: string): Promise<void>;
+  cancelDownload(id: string): Promise<void>;
+  retryDownload(id: string): Promise<void>;
+  clearDownloads(): Promise<void>;
+  onDownloadsChanged(callback: (items: DownloadItem[]) => void): void;
   setFavorite(id: string, favorite: boolean): Promise<Game | null>;
   openStore(which: 'repo' | 'form'): Promise<void>;
   getStore(force?: boolean): Promise<StoreResult>;
@@ -67,7 +76,6 @@ export interface FlagshipApi {
   onUpdateState(callback: (state: UpdateState) => void): void;
   listCustomThemes(): Promise<CustomThemeInfo[]>;
   openThemesFolder(): Promise<void>;
-  onAddProgress(callback: (p: { id: string; stage: string; fraction: number }) => void): void;
   onLibraryChanged(callback: () => void): void;
   onSettingsChanged(callback: (settings: AppSettings) => void): void;
   onGameSettingsChanged(callback: (p: { id: string }) => void): void;

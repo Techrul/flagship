@@ -4,6 +4,10 @@ import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared
 import { initStoreCurator, openAddToStore } from './store-curator';
 import { initStoreView, showStore } from './store-view';
 import { fillIcons } from '../shared/icons';
+import { currentDownload, currentDownloads, downloadActions, initDownloadsView, onDownloads, statusLine } from './downloads-view';
+import { isActive } from '../../shared/downloads';
+import type { DownloadItem } from '../../shared/downloads';
+import { parseProjectInput } from '../../shared/project-input';
 import { renderAbout } from './about';
 import {
   GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
@@ -28,16 +32,20 @@ const template = $<HTMLTemplateElement>('card-template');
 const libraryView = $<HTMLElement>('library-view');
 const settingsView = $<HTMLElement>('settings-view');
 const storeView = $<HTMLElement>('store-view');
+const downloadsView = $<HTMLElement>('downloads-view');
 const settingsButton = $<HTMLButtonElement>('nav-settings');
-let lastMainView: 'library' | 'store' = 'library'; // where closing Settings goes back to
+type MainView = 'library' | 'store' | 'downloads';
+let lastMainView: MainView = 'library'; // where closing Settings goes back to
 
-function showView(view: 'library' | 'settings' | 'store') {
+function showView(view: MainView | 'settings') {
   libraryView.hidden = view !== 'library';
   settingsView.hidden = view !== 'settings';
   storeView.hidden = view !== 'store';
+  downloadsView.hidden = view !== 'downloads';
   settingsButton.classList.toggle('active', view === 'settings');
   $('tab-library').classList.toggle('active', view === 'library');
   $('tab-store').classList.toggle('active', view === 'store');
+  $('tab-downloads').classList.toggle('active', view === 'downloads');
   if (view !== 'settings') lastMainView = view;
   if (view === 'settings') renderSettingsPage();
   if (view === 'store') showStore();
@@ -47,6 +55,7 @@ settingsButton.addEventListener('click', () => showView(settingsView.hidden ? 's
 $('nav-library').addEventListener('click', () => showView('library'));
 $('tab-library').addEventListener('click', () => showView('library'));
 $('tab-store').addEventListener('click', () => showView('store'));
+$('tab-downloads').addEventListener('click', () => showView('downloads'));
 document.addEventListener('keydown', (event) => {
   const dialogOpen = document.querySelector('dialog[open]');
   if (event.key === 'Escape' && !settingsView.hidden && !dialogOpen) showView(lastMainView);
@@ -54,8 +63,12 @@ document.addEventListener('keydown', (event) => {
 
 // ---------- status bar ----------
 let hideTimer: number | undefined;
+let pillShowsDownload = false;
 function showStatus(text: string, opts: { error?: boolean; progress?: number; autoHide?: boolean } = {}) {
   window.clearTimeout(hideTimer);
+  pillShowsDownload = false;
+  $('status-actions').replaceChildren();
+  status.classList.remove('clickable');
   status.hidden = false;
   status.classList.toggle('error', !!opts.error);
   statusText.textContent = text;
@@ -63,11 +76,25 @@ function showStatus(text: string, opts: { error?: boolean; progress?: number; au
   if (opts.autoHide) hideTimer = window.setTimeout(() => { status.hidden = true; }, 4000);
 }
 
-api.onAddProgress(({ stage, fraction }) => {
-  const pct = stage === 'Downloading' ? ` ${Math.round(fraction * 100)}%` : '';
-  // After the download: packing the game file, the thumbnail and saving. Say so instead of sitting at 100%.
-  showStatus(stage === 'Saving' ? 'Downloaded, saving to your library…' : `${stage}…${pct}`, { progress: stage === 'Saving' ? 1 : fraction });
-});
+// While something downloads, the pill shows it with Pause / Cancel; clicking its text opens the Downloads page.
+function showDownloadPill(items: DownloadItem[]): void {
+  const active = items.filter(isActive);
+  const current = currentDownload(active);
+  if (!current) {
+    if (pillShowsDownload) { status.hidden = true; pillShowsDownload = false; $('status-actions').replaceChildren(); }
+    return;
+  }
+  window.clearTimeout(hideTimer);
+  pillShowsDownload = true;
+  status.hidden = false;
+  status.classList.remove('error');
+  status.classList.add('clickable');
+  const more = active.length - 1;
+  statusText.textContent = `${current.title}: ${statusLine(current)}${more > 0 ? ` · ${more} more queued` : ''}`;
+  progressBar.style.width = `${Math.round((current.status === 'saving' ? 1 : current.fraction) * 100)}%`;
+  $('status-actions').replaceChildren(...downloadActions(current));
+}
+statusText.addEventListener('click', () => { if (pillShowsDownload) showView('downloads'); });
 
 // ---------- formatting ----------
 function formatPlaytime(seconds: number): string {
@@ -320,29 +347,28 @@ customizeButton.addEventListener('click', async () => {
   renderAddProfile(); // cancelled: back to whatever was picked before
 });
 
-let busy = false;
-async function addGame(text: string, profile: string | null, overrides?: GameConfig['overrides'], fromStore = false): Promise<boolean> {
-  if (busy || !text.trim()) return false;
-  busy = true;
-  addButton.disabled = true;
-  showStatus('Looking up project…');
-  try {
-    const result = await api.addGame(text, profile, overrides);
-    if (result.ok) {
-      if (!fromStore) {
-        input.value = '';
-        if (overrides) { customAdd = null; renderAddProfile(); } // custom settings were for that game
-      }
-      showStatus(`Added "${result.game.title}" ✓${fromStore ? ' It\'s in your Library.' : ''}`, { progress: 1, autoHide: true });
-      await refresh();
-      return true;
-    }
-    showStatus(result.error, { error: true });
+/** Queues a download. More can be queued while one is running; they go one at a time (see the Downloads page). */
+async function addGame(text: string, profile: string | null, overrides?: GameConfig['overrides'], fromStore = false, hint?: { title?: string; author?: string }): Promise<boolean> {
+  if (!text.trim()) return false;
+  if (!parseProjectInput(text)) {
+    showStatus("That doesn't look like a Scratch project link or ID.", { error: true });
     return false;
-  } finally {
-    busy = false;
-    addButton.disabled = false;
   }
+  if (!fromStore) {
+    input.value = ''; // it's in the queue now
+    if (overrides) { customAdd = null; renderAddProfile(); } // custom settings were for that game
+  }
+  const result = await api.addGame(text, profile, overrides, hint);
+  if (result.ok) {
+    await refresh();
+    // The pill keeps showing the queue while more are downloading.
+    if (!currentDownload(currentDownloads().filter(isActive))) {
+      showStatus(`Added "${result.game.title}" ✓${fromStore ? " It's in your Library." : ''}`, { progress: 1, autoHide: true });
+    }
+    return true;
+  }
+  if (!result.cancelled) showStatus(result.error, { error: true });
+  return false;
 }
 
 form.addEventListener('submit', (event) => {
@@ -354,8 +380,11 @@ form.addEventListener('submit', (event) => {
 api.onLibraryChanged(refresh);
 api.onGameSettingsChanged(refresh);
 initStoreCurator();
+initDownloadsView(() => showView('store'));
+onDownloads(showDownloadPill);
 initStoreView({
-  addGame: (id, profile, overrides) => addGame(id, profile, overrides, true),
+  addGame: (id, profile, overrides, hint) => addGame(id, profile, overrides, true, hint),
+  openDownloads: () => showView('downloads'),
   libraryIds: async () => new Set((await api.listGames()).map((g) => g.id)),
 });
 initSettings({

@@ -3,6 +3,8 @@
 
 const PATHS: Record<string, string[]> = {
   plus: ['M12 5v14', 'M5 12h14'],
+  pause: ['M8 5v14', 'M16 5v14'],
+  x: ['M6 6l12 12', 'M18 6L6 18'],
   // Two books standing (with a band on each spine) and one leaning, all closed shapes.
   library: [
     'M5 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M4 8h4',

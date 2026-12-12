@@ -7,7 +7,14 @@ const on = (channel: string) => (callback: (payload: any) => void) => {
 
 contextBridge.exposeInMainWorld('flagship', {
   listGames: () => ipcRenderer.invoke('library:list'),
-  addGame: (input: string, profile: string | null, overrides?: unknown) => ipcRenderer.invoke('library:add', input, profile, overrides ?? {}),
+  addGame: (input: string, profile: string | null, overrides?: unknown, hint?: unknown) => ipcRenderer.invoke('library:add', input, profile, overrides ?? {}, hint ?? {}),
+  listDownloads: () => ipcRenderer.invoke('downloads:list'),
+  pauseDownload: (id: string) => ipcRenderer.invoke('downloads:pause', id),
+  resumeDownload: (id: string) => ipcRenderer.invoke('downloads:resume', id),
+  cancelDownload: (id: string) => ipcRenderer.invoke('downloads:cancel', id),
+  retryDownload: (id: string) => ipcRenderer.invoke('downloads:retry', id),
+  clearDownloads: () => ipcRenderer.invoke('downloads:clear'),
+  onDownloadsChanged: on('downloads:changed'),
   setFavorite: (id: string, favorite: boolean) => ipcRenderer.invoke('library:favorite', id, favorite),
   openStore: (which: 'repo' | 'form') => ipcRenderer.invoke('store:open', which),
   getStore: (force = false) => ipcRenderer.invoke('store:get', force),
@@ -43,7 +50,6 @@ contextBridge.exposeInMainWorld('flagship', {
   onUpdateState: on('updates:state'),
   listCustomThemes: () => ipcRenderer.invoke('themes:list'),
   openThemesFolder: () => ipcRenderer.invoke('themes:open-folder'),
-  onAddProgress: on('library:add-progress'),
   onLibraryChanged: on('library:changed'),
   onSettingsChanged: on('settings:changed'),
   onGameSettingsChanged: on('game:settings-changed'),
