@@ -116,6 +116,9 @@ function renderCard(game: StoreGame): HTMLElement {
   img.src = thumb(game.id);
   img.addEventListener('error', () => img.classList.add('missing'));
   card.querySelector('.scard-loves')!.textContent = `♥ ${compact(game.loves)}`;
+  const touchBadge = card.querySelector<HTMLElement>('.scard-touch')!;
+  touchBadge.hidden = !game.touch;
+  if (game.touch) touchBadge.replaceChildren(icon('touch'));
   card.querySelector('.scard-title')!.textContent = game.title;
   card.querySelector<HTMLElement>('.scard-title')!.title = game.title;
   byline(card.querySelector('.scard-author')!, game);
@@ -157,7 +160,7 @@ function renderHero(game: StoreGame | null): void {
   heroImg.onerror = () => heroImg.classList.add('missing'); // no broken-image icon if the thumbnail can't load
   heroImg.src = thumb(game.id);
   hero.querySelector('.hero-title')!.textContent = game.title;
-  byline(hero.querySelector('.hero-author')!, game);
+  byline(hero.querySelector('.hero-author')!, game, [game.touch && '👆 Works with touch']);
   const note = hero.querySelector<HTMLElement>('.hero-note')!;
   note.textContent = game.note;
   note.hidden = !game.note;
@@ -245,7 +248,7 @@ function staffSection(): HTMLElement | null {
   title.textContent = game.title;
   const author = document.createElement('p');
   author.className = 'dim';
-  byline(author, game);
+  byline(author, game, [game.touch && '👆 Works with touch']);
   info.append(title, author);
   if (pick.message) {
     const quote = document.createElement('blockquote');
@@ -337,12 +340,16 @@ function renderHome(): void {
   const spot = spotlight(data, now);
   renderHero(spot);
   const gameCount = Object.values(data.games).filter((g) => !g.unavailable).length;
+  const touchGames = Object.values(data.games).filter((g) => g.touch && !g.unavailable).sort((a, b) => b.loves - a.loves);
   const pastPicks = data.staffPicks.slice(1).map((p) => data.games[p.id]).filter((g) => g && !g.unavailable);
   const rows: (HTMLElement | null)[] = [
     staffSection(),
     row('⭐ Recommended this week', data.recommended.length > 8 ? 'A new mix every Monday' : '', recommendedThisWeek(data, now, 8, spot?.id)),
     folderTile(gameCount),
     row('🆕 New in the Store', '', newInStore(data, 12), () => openBrowse({ sort: 'newest', tag: null, query: '' })),
+    touchGames.length >= 3
+      ? row('👆 Works with touch', 'Play these on a touchscreen', touchGames.slice(0, 12), () => openBrowse({ touchOnly: true, tag: null, query: '' }))
+      : null,
     row('🏆 Past staff picks', '', pastPicks),
     tagSection(tagCounts(data)),
     ...tagShelvesThisWeek(data, now, 2, 3).map(({ tag, games }) =>
@@ -356,12 +363,15 @@ function renderBrowse(): void {
   const results = browse(data, options);
   $('browse-title').textContent = options.author ? `Games by ${options.author}`
     : options.query ? `Results for "${options.query}"`
-    : options.tag ? `Tagged "${options.tag}"` : 'All games';
+    : options.tag ? `Tagged "${options.tag}"` : options.touchOnly ? 'Works with touch' : 'All games';
+  $<HTMLInputElement>('browse-touch').checked = !!options.touchOnly;
   $('browse-count').textContent = plural(results.length, 'game');
   $<HTMLSelectElement>('browse-sort').value = options.sort;
-  // On a creator's page, only their tags (and counts).
-  const scope = options.author
-    ? { ...data, games: Object.fromEntries(Object.entries(data.games).filter(([, g]) => g.author.toLowerCase() === options.author!.toLowerCase())) }
+  // On a creator's page or with "Works with touch" on, the tags (and counts) are for just those games.
+  const inScope = (g: StoreGame) =>
+    (!options.author || g.author.toLowerCase() === options.author.toLowerCase()) && (!options.touchOnly || g.touch);
+  const scope = options.author || options.touchOnly
+    ? { ...data, games: Object.fromEntries(Object.entries(data.games).filter(([, g]) => inScope(g))) }
     : data;
   $('browse-tags').replaceChildren(...[{ tag: null as string | null, count: 0 }, ...tagCounts(scope)].map(({ tag, count }) => {
     const chip = document.createElement('button');
@@ -417,7 +427,7 @@ function render(): void {
 }
 
 function openBrowse(next: Partial<BrowseOptions>): void {
-  Object.assign(options, { author: null }, next); // a new browse forgets the creator unless it's for one
+  Object.assign(options, { author: null, touchOnly: false }, next); // a new browse starts without the creator / touch filters unless asked
   if (next.query === '') $<HTMLInputElement>('store-search').value = '';
   mode = 'browse';
   render();
@@ -429,6 +439,7 @@ function backToStore(): void {
   options.query = '';
   options.tag = null;
   options.author = null;
+  options.touchOnly = false;
   $<HTMLInputElement>('store-search').value = '';
   render();
   window.scrollTo(0, 0);
@@ -498,7 +509,7 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
   $<HTMLImageElement>('details-img-bg').src = thumb(game.id);
   const isStaffPick = last?.data.staffPicks[0]?.id === game.id;
   $('details-badges').textContent = [
-    surprise, isStaffPick && '🏆 Staff pick', game.recommended && '⭐ Recommended',
+    surprise, isStaffPick && '🏆 Staff pick', game.recommended && '⭐ Recommended', game.touch && '👆 Works with touch',
   ].filter(Boolean).join('   ');
   $('details-title').textContent = game.title;
   byline($('details-author'), game);
@@ -603,6 +614,7 @@ export function initStoreView(h: StoreViewHooks): void {
   $('store-surprise').addEventListener('click', () => surpriseMe(undefined, $('store-surprise')));
   $<HTMLSelectElement>('browse-sort').replaceChildren(...BROWSE_SORTS.map((s) => new Option(s.label, s.id)));
   $('browse-sort').addEventListener('change', () => { options.sort = $<HTMLSelectElement>('browse-sort').value as BrowseSort; render(); });
+  $('browse-touch').addEventListener('change', () => { options.touchOnly = $<HTMLInputElement>('browse-touch').checked; render(); });
   $('browse-back').addEventListener('click', backToStore);
 
   // Search: results appear as you type; clearing the box (or Escape) goes back to the front page.

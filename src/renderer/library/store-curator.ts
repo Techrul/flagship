@@ -11,6 +11,7 @@ let current: Game | null = null;
 function choices(): StoreEntryChoices {
   return {
     recommended: $<HTMLInputElement>('store-recommended').checked,
+    touch: $<HTMLInputElement>('store-touch').checked,
     tags: $<HTMLInputElement>('store-tags').value,
     note: $<HTMLInputElement>('store-note').value,
     includeSettings: $<HTMLInputElement>('store-include-settings').checked,
@@ -36,6 +37,7 @@ export function openAddToStore(game: Game): void {
   $('store-preset-summary').textContent =
     `(${preset.profile === 'enhanced' ? 'Enhanced' : 'Vanilla'}${changes ? ` + ${changes} change${changes === 1 ? '' : 's'}` : ''})`;
   $<HTMLInputElement>('store-recommended').checked = false;
+  $<HTMLInputElement>('store-touch').checked = false;
   $<HTMLInputElement>('store-tags').value = '';
   $<HTMLInputElement>('store-note').value = '';
   $<HTMLInputElement>('store-include-settings').checked = true;
@@ -46,7 +48,7 @@ export function openAddToStore(game: Game): void {
 
 export function initStoreCurator(): void {
   const dialog = $<HTMLDialogElement>('store-dialog');
-  for (const id of ['store-recommended', 'store-tags', 'store-note', 'store-include-settings']) {
+  for (const id of ['store-recommended', 'store-touch', 'store-tags', 'store-note', 'store-include-settings']) {
     $(id).addEventListener('input', validate);
   }
   $('store-close').addEventListener('click', () => dialog.close());

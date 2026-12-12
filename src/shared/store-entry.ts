@@ -9,6 +9,7 @@ export const MAX_STORE_NOTE = 200;
 
 export interface StoreEntryChoices {
   recommended: boolean;
+  touch: boolean;
   tags: string;            // as typed: "Platformer, controller"
   note: string;
   includeSettings: boolean; // the game's tuned settings become its Store preset
@@ -58,6 +59,7 @@ export function storeEntryLine(
     id: game.id,
     verified: true, // every Store game; kept for older copies of the Store's form script
     recommended: choices.recommended,
+    touch: choices.touch,
     ...(tags.length ? { tags } : {}),
     ...(note ? { note } : {}),
     ...(choices.includeSettings ? { preset: storePreset(game, app) } : {}),

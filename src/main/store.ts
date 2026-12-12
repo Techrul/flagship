@@ -46,6 +46,7 @@ export function parseStore(raw: unknown): StoreData {
       views: count(stats.views),
       verified: g.verified === true,
       recommended: g.recommended === true,
+      touch: g.touch === true,
       unavailable: g.unavailable === true,
       preset: presetIn
         ? { profile: profile ?? 'enhanced', settings: sanitizePlayerSettings(presetIn.settings, true) }

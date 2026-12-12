@@ -1105,3 +1105,12 @@ body:has(#status:not([hidden])) main { padding-bottom: 110px; }
 }
 
 .card-stats { margin-top: 2px; }
+
+/* ---------- Works with touch ---------- */
+.scard-touch {
+  position: absolute; top: 8px; left: 8px; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: var(--radius-control);
+  background: rgba(0, 0, 0, 0.6); color: #fff; backdrop-filter: blur(4px);
+}
+.scard-touch .icon { width: 17px; height: 17px; }
+.browse-touch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-dim); cursor: pointer; white-space: nowrap; }

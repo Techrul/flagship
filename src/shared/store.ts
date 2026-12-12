@@ -12,6 +12,8 @@ export interface StoreGame {
   views: number;
   verified: boolean;
   recommended: boolean;
+  /** Plays well on a touchscreen (its own on-screen buttons, or tap controls). Set by the curator. */
+  touch: boolean;
   unavailable: boolean; // unshared or deleted on Scratch
   preset: { profile: 'enhanced' | 'vanilla'; settings: Partial<PlayerSettings> } | null;
 }

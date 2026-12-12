@@ -690,14 +690,14 @@ test('store entry: preset is a built-in profile plus only what differs', () => {
 
 test('store entry: the pasteable line, and the same checks as the Store', () => {
   const game = { id: '10128407', profile: 'vanilla', settings: { framerate: 60 } };
-  const line = storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: 'Platformer, controller', note: ' Works\ngreat ', includeSettings: true });
+  const line = storeEntryLine(game, APP_DEFAULTS, { recommended: false, touch: true, tags: 'Platformer, controller', note: ' Works\ngreat ', includeSettings: true });
   assert.deepEqual(JSON.parse(line), {
-    id: '10128407', verified: true, recommended: false, tags: ['platformer', 'controller'], note: 'Works great',
+    id: '10128407', verified: true, recommended: false, touch: true, tags: ['platformer', 'controller'], note: 'Works great',
     preset: { profile: 'vanilla', settings: { framerate: 60 } },
   });
-  assert.equal(JSON.parse(storeEntryLine(game, APP_DEFAULTS, { recommended: true, tags: '', note: '', includeSettings: false })).preset, undefined);
-  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: '<b>', note: '', includeSettings: true }), /isn't a valid tag/);
-  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: '', note: 'x'.repeat(201), includeSettings: true }), /too long/);
+  assert.equal(JSON.parse(storeEntryLine(game, APP_DEFAULTS, { recommended: true, touch: false, tags: '', note: '', includeSettings: false })).preset, undefined);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, touch: false, tags: '<b>', note: '', includeSettings: true }), /isn't a valid tag/);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, touch: false, tags: '', note: 'x'.repeat(201), includeSettings: true }), /too long/);
   assert.deepEqual(parseStoreTags('a, A ,b c'), [['a', 'b-c'], null]);
 });
 
@@ -775,7 +775,7 @@ function sampleStore(n: number, recommended: number): StoreData {
     games[id] = {
       id, title: `Game ${i}`, author: i % 2 ? 'alice' : 'Bob', note: i === 3 ? 'Very cozy dungeon' : '',
       tags: [i % 3 === 0 ? 'cozy' : 'platformer', ...(i % 4 === 0 ? ['controller'] : [])],
-      loves: i * 10, favorites: i, views: (n - i) * 100, verified: i !== n, recommended: i <= recommended,
+      loves: i * 10, favorites: i, views: (n - i) * 100, verified: i !== n, recommended: i <= recommended, touch: i % 5 === 0,
       unavailable: false, preset: null,
     };
   }
@@ -1243,4 +1243,12 @@ test('library: each game\'s size on disk (project + thumbnail), and sorting by s
   assert.equal(lib.sizeOf('999'), 0); // not in the library
   const games = lib.list().map((g) => ({ ...g, sizeBytes: lib.sizeOf(g.id) }));
   assert.deepEqual(sortGames(games, 'size', false).map((g) => g.id), ['200', '104']);
+});
+
+test('store: Works with touch is read from the Store, and browse can show only those', async () => {
+  const { browse } = await import('../src/shared/store-browse');
+  const data = parseStore({ verified: ['1', '2', '3'], recommended: [], touch: ['2'], games: { 1: { title: 'A' }, 2: { title: 'B', touch: true }, 3: { title: 'C', touch: 'yes' } } });
+  assert.deepEqual(Object.values(data.games).map((g) => g.touch), [false, true, false]); // only a real true counts
+  assert.deepEqual(browse(data, { query: '', tag: null, sort: 'title', touchOnly: true }).map((g) => g.id), ['2']);
+  assert.equal(browse(data, { query: '', tag: null, sort: 'title' }).length, 3);
 });

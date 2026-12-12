@@ -366,10 +366,17 @@ export async function runSmokeTest(ctx: {
   await wait(500);
   log('all games folder:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`), '| ✅ anywhere:', await js(`document.body.innerText.includes('Verified')`));
   await shot(win, 'store-browse');
+  await js(`document.getElementById('browse-touch').click()`);
+  await wait(300);
+  log('browse, works with touch only:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`));
+  await shot(win, 'store-browse-touch');
+  await js(`document.getElementById('browse-touch').click()`);
   // Details
   await js(`document.querySelector('#browse-grid .scard-art')?.click()`);
   await wait(500);
   log('details:', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-preset').textContent`));
+  log('touch: badges on cards', await js(`document.querySelectorAll('.scard-touch:not([hidden])').length`),
+    '| row:', await js(`[...document.querySelectorAll('.srow-title')].some((h) => /Works with touch/.test(h.textContent))`));
   log('Copy ID button shown (curator tools on?):', await js(`!document.getElementById('details-copy-id').hidden`), await js(`window.flagship && 'n/a'`));
   await shot(win, 'store-details');
   // About this game: the creator's text from Scratch, plain text, long parts clamped with Show more.

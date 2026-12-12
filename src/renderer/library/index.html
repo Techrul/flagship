@@ -135,6 +135,7 @@
         <h2 id="browse-title">All games</h2>
         <span id="browse-count" class="count"></span>
         <div class="library-tools">
+          <label class="browse-touch" title="Games that play well on a touchscreen"><input id="browse-touch" type="checkbox"> <span>👆 Works with touch</span></label>
           <label class="sort-pick"><span class="dim">Sort</span><select id="browse-sort" aria-label="Sort"></select></label>
         </div>
       </div>
@@ -377,6 +378,7 @@
     <div class="dialog-body store-form">
       <div class="store-checks">
         <label><input id="store-recommended" type="checkbox"> <span>⭐ Recommended</span></label>
+        <label><input id="store-touch" type="checkbox"> <span>👆 Works with touch <span class="dim">(its own on-screen buttons, or tap controls)</span></span></label>
       </div>
       <label class="store-field"><span>Tags <span class="dim">comma-separated, e.g. platformer, controller</span></span>
         <input id="store-tags" type="text" spellcheck="false" autocomplete="off" maxlength="220">
@@ -479,6 +481,7 @@
       <button class="scard-art" type="button" title="Details">
         <img alt="" draggable="false" loading="lazy">
         <span class="scard-loves"></span>
+        <span class="scard-touch" title="Works with touch" hidden><i data-icon="touch"></i></span>
       </button>
       <div class="scard-body">
         <h3 class="scard-title"></h3>

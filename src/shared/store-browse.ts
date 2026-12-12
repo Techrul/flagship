@@ -104,6 +104,8 @@ export interface BrowseOptions {
   sort: BrowseSort;
   /** Only games by this creator (from clicking their name). Matched exactly, ignoring case. */
   author?: string | null;
+  /** Only games that work with touch. */
+  touchOnly?: boolean;
 }
 
 const fold = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
@@ -120,6 +122,7 @@ export function browse(data: StoreData, options: BrowseOptions): StoreGame[] {
   return Object.values(data.games)
     .filter((g) => !options.tag || g.tags.includes(options.tag))
     .filter((g) => !options.author || g.author.toLowerCase() === options.author.toLowerCase())
+    .filter((g) => !options.touchOnly || g.touch)
     .filter((g) => {
       if (isLink) return g.id === ref;
       if (ref && g.id === ref) return true;
