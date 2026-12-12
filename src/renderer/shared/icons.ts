@@ -31,7 +31,24 @@ const PATHS: Record<string, string[]> = {
   gamepad: ['M7 8h10a4 4 0 0 1 4 4.5l-.5 3a2.5 2.5 0 0 1-4.3 1.2L14.5 15h-5l-1.7 1.7a2.5 2.5 0 0 1-4.3-1.2l-.5-3A4 4 0 0 1 7 8z', 'M8 10.5v3', 'M6.5 12h3', 'M15.5 11h.01', 'M17.5 13h.01'],
 };
 
+// The six faces of the dice (for the "Try something new" roll).
+const DICE_BOX = 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z';
+const PIP: Record<string, [number, number]> = { tl: [8.5, 8.5], tr: [15.5, 8.5], ml: [8.5, 12], c: [12, 12], mr: [15.5, 12], bl: [8.5, 15.5], br: [15.5, 15.5] };
+const FACES = [['c'], ['tl', 'br'], ['tl', 'c', 'br'], ['tl', 'tr', 'bl', 'br'], ['tl', 'tr', 'c', 'bl', 'br'], ['tl', 'tr', 'ml', 'mr', 'bl', 'br']];
+FACES.forEach((pips, i) => {
+  PATHS[`dice${i + 1}`] = [DICE_BOX, ...pips.map((p) => `M${PIP[p][0]} ${PIP[p][1]}h.01`)];
+});
+
 const NS = 'http://www.w3.org/2000/svg';
+
+/** Redraws an icon in place (used to change the dice's face while it rolls). */
+export function setIcon(svg: SVGSVGElement, name: string): void {
+  svg.replaceChildren(...(PATHS[name] ?? []).map((d) => {
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    return path;
+  }));
+}
 
 export function icon(name: keyof typeof PATHS | string, className = 'icon'): SVGSVGElement {
   const svg = document.createElementNS(NS, 'svg');

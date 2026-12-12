@@ -2,7 +2,7 @@
 // "folder") and a Browse page with search, tags and sorting. Data comes from Techrul/flagship-store.
 // Everything shown here came from the internet, so it only ever goes onto the page as text, never as HTML.
 import { api } from '../shared/api';
-import { icon, withIcon } from '../shared/icons';
+import { icon, setIcon, withIcon } from '../shared/icons';
 import { parseProjectInput } from '../../shared/project-input';
 import { aboutMessage, renderAbout } from './about';
 import { onDownloads, statusLine } from './downloads-view';
@@ -490,7 +490,7 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
   loadAbout(game);
   // From "Try something new": say so, and offer another roll.
   $('details-another').hidden = !surprise;
-  $('details-another').onclick = () => surpriseMe(game.id);
+  $('details-another').onclick = () => surpriseMe(game.id, $('details-another'));
   const detailsImg = $<HTMLImageElement>('details-img');
   detailsImg.classList.remove('missing');
   detailsImg.onerror = () => detailsImg.classList.add('missing');
@@ -526,8 +526,39 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
 }
 
 /** 🎲 Try something new: a random game you don't have yet. */
-function surpriseMe(current?: string): void {
-  if (!last) return;
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let rolling = false;
+
+/** The dice on the button tumbles, its face changing as it goes, and lands on a random face. */
+async function rollDice(button: HTMLElement): Promise<void> {
+  const svg = button.querySelector<SVGSVGElement>('svg.icon');
+  if (!svg || reduceMotion()) return;
+  const face = () => `dice${1 + Math.floor(Math.random() * 6)}`;
+  svg.classList.remove('rolling');
+  void svg.getBoundingClientRect(); // restart the animation if it's clicked again quickly
+  svg.classList.add('rolling');
+  const flips = setInterval(() => setIcon(svg, face()), 70);
+  await sleep(560);
+  clearInterval(flips);
+  setIcon(svg, face()); // where it landed
+  svg.classList.remove('rolling');
+}
+
+/** Plays an entrance animation on the details: a pop when it opens, a shuffle when it changes to another game. */
+function animateDetails(kind: 'pop' | 'shuffle'): void {
+  if (reduceMotion()) return;
+  const el = kind === 'pop' ? $('store-details') : $('store-details').querySelector<HTMLElement>('.details-body-wrap') ?? $('store-details');
+  const cls = kind === 'pop' ? 'surprise-pop' : 'surprise-shuffle';
+  el.classList.remove(cls);
+  void el.getBoundingClientRect();
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+}
+
+/** 🎲 Try something new: roll the dice, then show a random game you don't have yet. */
+async function surpriseMe(current?: string, button?: HTMLElement): Promise<void> {
+  if (!last || rolling) return;
   const pick = pickSurprise(last.data, owned, { current, seen: surpriseSeen });
   if (!pick) return;
   const labels = {
@@ -535,7 +566,15 @@ function surpriseMe(current?: string): void {
     'only-one': "🎲 The only Store game you don't have yet",
     'have-all': '🎲 You have every Store game! Here\'s one you own',
   };
-  openDetails(pick.game, labels[pick.kind]);
+  rolling = true;
+  try {
+    if (button) await rollDice(button);
+    const wasOpen = $<HTMLDialogElement>('store-details').open;
+    openDetails(pick.game, labels[pick.kind]);
+    animateDetails(wasOpen ? 'shuffle' : 'pop');
+  } finally {
+    rolling = false;
+  }
 }
 
 async function refreshOwned(): Promise<void> {
@@ -561,7 +600,7 @@ export function initStoreView(h: StoreViewHooks): void {
 
   hooks = h;
   $('store-refresh').addEventListener('click', () => showStore(true));
-  $('store-surprise').addEventListener('click', () => surpriseMe());
+  $('store-surprise').addEventListener('click', () => surpriseMe(undefined, $('store-surprise')));
   $<HTMLSelectElement>('browse-sort').replaceChildren(...BROWSE_SORTS.map((s) => new Option(s.label, s.id)));
   $('browse-sort').addEventListener('change', () => { options.sort = $<HTMLSelectElement>('browse-sort').value as BrowseSort; render(); });
   $('browse-back').addEventListener('click', backToStore);

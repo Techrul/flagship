@@ -378,10 +378,21 @@ export async function runSmokeTest(ctx: {
   await shot(win, 'store-staff');
   await js(`window.scrollTo(0, 0)`);
   await js(`document.getElementById('store-surprise').click()`);
+  // Mid-roll: the dice is spinning, and its face changes; the details wait until it lands.
+  const diceFrames: string[] = [];
+  const diceBox = await js(`(() => { const r = document.getElementById('store-surprise').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`);
+  await wait(120);
+  const openEarly = await js(`document.getElementById('store-details').open`); // still rolling: not yet
+  for (let i = 0; i < 4; i++) {
+    await wait(110);
+    diceFrames.push(await js(`(() => { const s = document.querySelector('#store-surprise svg'); return getComputedStyle(s).transform + ' ' + s.innerHTML.length; })()`));
+    fs.writeFileSync(path.join(ctx.outDir, `dice-roll-${i}.png`), (await win.webContents.capturePage(diceBox)).toPNG());
+  }
+  log('dice while rolling:', [...new Set(diceFrames)].length, 'different frames of', diceFrames.length, '| details open mid-roll:', openEarly);
   await wait(500);
   const first = await js(`document.getElementById('details-title').textContent`);
   await js(`document.getElementById('details-another').click()`);
-  await wait(400);
+  await wait(900);
   log('surprise:', first, '→', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-badges').textContent`));
   await shot(win, 'store-surprise');
   // Clicking the creator's name in details → all their games
