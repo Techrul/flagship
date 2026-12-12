@@ -1103,3 +1103,5 @@ body:has(#status:not([hidden])) main { padding-bottom: 110px; }
   .add-profile { max-width: 130px; }
   .topbar { gap: 12px; padding-inline: 18px; }
 }
+
+.card-stats { margin-top: 2px; }

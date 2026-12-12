@@ -22,6 +22,8 @@ export interface Game {
   profile: string | null;
   settings: Partial<PlayerSettings>;
   favorite: boolean;
+  /** Disk space the game takes (project file + thumbnail). */
+  sizeBytes: number;
 }
 
 export type Result<T> = { ok: true; result: T } | { ok: false; error: string };

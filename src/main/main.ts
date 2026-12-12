@@ -243,7 +243,8 @@ async function fakeDownload(onProgress: (f: number) => void, signal: AbortSignal
 }
 
 function registerIpc(): void {
-  ipcMain.handle('library:list', () => library.list());
+  // Sizes are measured fresh each time (a handful of files per game), so they're never out of date.
+  ipcMain.handle('library:list', () => library.list().map((g) => ({ ...g, sizeBytes: library.sizeOf(g.id) })));
 
   ipcMain.handle('library:add', async (_event, input: string, profile: string | null = null, overrides: unknown = {}, hint: unknown = {}) => {
     const id = parseProjectInput(String(input));

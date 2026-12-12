@@ -1233,3 +1233,14 @@ test('downloads: speed, size and time left; paused time is not counted', async (
   item = m.list()[0];
   assert.deepEqual([item.status, item.speed, item.etaSeconds, item.bytes], ['done', 0, null, 10_000_000]);
 });
+
+test('library: each game\'s size on disk (project + thumbnail), and sorting by size', () => {
+  const lib = tempLibrary();
+  lib.add(meta, { data: new Uint8Array(3000), type: 'sb3' }, new Uint8Array(500));
+  lib.add({ ...meta, id: '200', title: 'Big' }, { data: new Uint8Array(90000), type: 'sb3' }, null);
+  assert.equal(lib.sizeOf('104'), 3500);
+  assert.equal(lib.sizeOf('200'), 90000);
+  assert.equal(lib.sizeOf('999'), 0); // not in the library
+  const games = lib.list().map((g) => ({ ...g, sizeBytes: lib.sizeOf(g.id) }));
+  assert.deepEqual(sortGames(games, 'size', false).map((g) => g.id), ['200', '104']);
+});

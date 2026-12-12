@@ -69,6 +69,22 @@ export class Library {
       (b.lastPlayedAt ?? b.addedAt).localeCompare(a.lastPlayedAt ?? a.addedAt));
   }
 
+  /** How much disk space a game takes: its project file, thumbnail and anything else in its folder. */
+  sizeOf(id: string): number {
+    const walk = (dir: string): number => {
+      let total = 0;
+      let entries: fs.Dirent[] = [];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
+      for (const e of entries) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) total += walk(p);
+        else if (e.isFile()) { try { total += fs.statSync(p).size; } catch { /* gone meanwhile */ } }
+      }
+      return total;
+    };
+    return walk(this.gameDir(id));
+  }
+
   get(id: string): Game | undefined {
     return this.games.find((g) => g.id === id);
   }

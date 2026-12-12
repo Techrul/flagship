@@ -5,7 +5,7 @@ import { initStoreCurator, openAddToStore } from './store-curator';
 import { initStoreView, showStore } from './store-view';
 import { fillIcons } from '../shared/icons';
 import { currentDownload, currentDownloads, downloadActions, initDownloadsView, onDownloads, statusLine } from './downloads-view';
-import { isActive } from '../../shared/downloads';
+import { formatBytes, isActive } from '../../shared/downloads';
 import type { DownloadItem } from '../../shared/downloads';
 import { parseProjectInput } from '../../shared/project-input';
 import { renderAbout } from './about';
@@ -126,10 +126,13 @@ function renderCard(game: Game): HTMLElement {
 
   card.querySelector('.card-title')!.textContent = game.title;
   (card.querySelector('.card-title') as HTMLElement).title = game.title;
-  const metaText = `by ${game.author} · ${formatPlaytime(game.playtimeSeconds)}`;
+  // Line 1: who made it. Line 2: playtime and how much space it takes.
   const meta = card.querySelector<HTMLElement>('.card-meta')!;
-  meta.textContent = metaText;
-  meta.title = metaText; // full text on hover if it gets cut off
+  meta.textContent = `by ${game.author}`;
+  meta.title = meta.textContent; // full text on hover if it gets cut off
+  const stats = card.querySelector<HTMLElement>('.card-stats')!;
+  stats.textContent = [formatPlaytime(game.playtimeSeconds), game.sizeBytes ? formatBytes(game.sizeBytes) : ''].filter(Boolean).join(' · ');
+  stats.title = game.sizeBytes ? `${stats.textContent} on this computer` : stats.textContent;
 
   const customCount = Object.keys(game.settings ?? {}).length;
   // Badge: the profile, if the game picked one other than the default, plus how many tweaks it has.
@@ -259,7 +262,9 @@ async function refresh() {
   $('favorites-grid').replaceChildren(...favorites.map(renderCard));
   grid.replaceChildren(...others.map(renderCard));
   empty.hidden = games.length > 0;
-  count.textContent = games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : '';
+  const totalBytes = games.reduce((sum, g) => sum + (g.sizeBytes ?? 0), 0);
+  count.textContent = games.length ? `${games.length} game${games.length === 1 ? '' : 's'} · ${formatBytes(totalBytes)}` : '';
+  count.title = games.length ? `Your games take up ${formatBytes(totalBytes)} on this computer` : '';
 }
 
 // ---------- drag to reorder ----------
