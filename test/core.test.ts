@@ -1124,3 +1124,112 @@ test('downloads: a queued download can be paused (skipped) or cancelled without 
   assert.equal((await two).ok, true);
   assert.deepEqual(m.list().map((i) => `${i.id}:${i.status}`), ['1:done', '2:done', '3:cancelled']);
 });
+
+// ---------- Pausing / cancelling / measuring Scratch downloads at the network level ----------
+import { makePausableFetch, setDownloadsPaused } from '../src/main/scratch';
+
+/** A fake server response that hands out one 1 KB chunk each time it's read, and counts the reads. */
+function fakeServer(chunks: number) {
+  const stats = { reads: 0, cancelled: false, fetches: 0 };
+  const realFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    stats.fetches++;
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (init?.signal?.aborted) return controller.error(new DOMException('aborted', 'AbortError'));
+        stats.reads++;
+        if (sent++ >= chunks) return controller.close();
+        controller.enqueue(new Uint8Array(1024));
+      },
+      cancel() { stats.cancelled = true; },
+    }, { highWaterMark: 0 });
+    return new Response(body, { status: 200 });
+  }) as typeof fetch;
+  return { realFetch, stats };
+}
+const later = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+test('download network: counts bytes; only Scratch file servers go through it', async () => {
+  const { realFetch, stats } = fakeServer(5);
+  let bytes = 0;
+  const f = makePausableFetch(realFetch, () => ({ onBytes: (n) => { bytes += n; } }));
+  const buf = await (await f('https://assets.scratch.mit.edu/internalapi/asset/a.png/get/')).arrayBuffer();
+  assert.equal(buf.byteLength, 5 * 1024);
+  assert.equal(bytes, 5 * 1024);
+  await (await f('https://example.com/other')).arrayBuffer();
+  assert.equal(bytes, 5 * 1024); // not counted, not pausable
+  assert.equal(stats.fetches, 2);
+});
+
+test('download network: pause stops a transfer that is already under way, and new ones; resume finishes them', async () => {
+  const { realFetch, stats } = fakeServer(200);
+  const f = makePausableFetch(realFetch, () => ({}));
+  const res = await f('https://assets.scratch.mit.edu/internalapi/asset/big.wav/get/');
+  const reader = res.body!.getReader();
+  for (let i = 0; i < 3; i++) await reader.read(); // a few chunks in
+  setDownloadsPaused(true);
+  const readsAtPause = stats.reads;
+  const pending = reader.read(); // the downloader keeps asking for more…
+  const second = f('https://assets.scratch.mit.edu/internalapi/asset/other.png/get/'); // …and starts another file
+  await later(60);
+  assert.ok(stats.reads <= readsAtPause + 1, `reads went from ${readsAtPause} to ${stats.reads} while paused`);
+  assert.equal(stats.fetches, 1); // the new request hasn't gone out
+  setDownloadsPaused(false);
+  await pending;
+  await second;
+  assert.equal(stats.fetches, 2);
+  let total = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.byteLength; }
+  assert.ok(total > 0);
+});
+
+test('download network: cancel stops requests even when the downloader forgot to pass the signal, also while paused', async () => {
+  const { realFetch, stats } = fakeServer(200);
+  const controller = new AbortController();
+  const f = makePausableFetch(realFetch, () => ({ signal: controller.signal }));
+  const res = await f('https://assets.scratch.mit.edu/internalapi/asset/big.wav/get/'); // no signal given here
+  const reader = res.body!.getReader();
+  await reader.read();
+  setDownloadsPaused(true);
+  const waiting = reader.read();
+  const queued = f('https://projects.scratch.mit.edu/123');
+  controller.abort();
+  await assert.rejects(waiting, (e: Error) => e.name === 'AbortError');
+  await assert.rejects(queued, (e: Error) => e.name === 'AbortError');
+  setDownloadsPaused(false);
+  assert.equal(stats.fetches, 1);
+  assert.ok(stats.cancelled);
+});
+
+test('downloads: speed, size and time left; paused time is not counted', async () => {
+  let t = 0;
+  let feed: { progress: (f: number) => void; bytes: (n: number) => void; finish: () => void } | null = null;
+  const steps: DownloadSteps = {
+    lookUp: async () => ({ title: 'G', author: 'a', thumbnailUrl: '' }),
+    download: (_id, onProgress, _signal, onBytes) => new Promise((resolve) => {
+      feed = { progress: onProgress, bytes: onBytes, finish: () => resolve({ data: new Uint8Array([1]), type: 'sb3' }) };
+    }),
+    thumbnail: async () => null,
+    save: (m) => m,
+    setPaused: () => {},
+  };
+  const m = new DownloadManager(steps, () => {}, { now: () => t });
+  const done = m.enqueue('1', null, {});
+  await tick(); await tick();
+  for (let s = 1; s <= 4; s++) { t += 1000; feed!.bytes(2_000_000); feed!.progress(s / 10); } // 2 MB/s, 10% per second
+  let item = m.list()[0];
+  assert.equal(item.bytes, 8_000_000);
+  assert.equal(item.speed, 2_000_000);
+  assert.equal(item.elapsedMs, 4000);
+  assert.equal(item.etaSeconds, 6); // 40% in 4 s → 6 s left
+  m.pause('1');
+  t += 60_000; // a minute paused
+  m.resume('1');
+  t += 1000; feed!.bytes(2_000_000); feed!.progress(0.5);
+  item = m.list()[0];
+  assert.equal(item.elapsedMs, 5000); // the pause doesn't count
+  feed!.finish();
+  await done;
+  item = m.list()[0];
+  assert.deepEqual([item.status, item.speed, item.etaSeconds, item.bytes], ['done', 0, null, 10_000_000]);
+});

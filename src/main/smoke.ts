@@ -63,6 +63,12 @@ export async function runSmokeTest(ctx: {
     await js(`document.getElementById('tab-downloads').click()`);
     await wait(400);
     await shot(win, 'downloads-page-paused');
+    await js(`[...document.querySelectorAll('.dl-row button')].find((b) => /Resume/.test(b.textContent)).click()`);
+    await wait(1600);
+    log('downloading row:', await js(`document.querySelector('.dl-downloading .dl-status')?.textContent`), '| pill:', await js(`document.getElementById('status-text').textContent`));
+    await shot(win, 'downloads-page-speed');
+    await js(`[...document.querySelectorAll('#status-actions button')].find((b) => /Pause/.test(b.textContent)).click()`);
+    await wait(300);
     // Resume, then cancel the second one from its row.
     await js(`[...document.querySelectorAll('.dl-row button')].find((b) => /Resume/.test(b.textContent)).click()`);
     await wait(300);
@@ -75,6 +81,7 @@ export async function runSmokeTest(ctx: {
     await wait(300);
     await shot(win, 'downloads-page-done');
     log('pill after:', await js(`document.getElementById('status').hidden ? 'hidden' : document.getElementById('status-text').textContent`));
+    log('finished rows:', await js(`[...document.querySelectorAll('.dl-row .dl-status')].map((e) => e.textContent).join(' | ')`));
     return;
   }
   if (process.env.FLAGSHIP_QUIT_FROZEN) {

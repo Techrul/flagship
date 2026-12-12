@@ -2,7 +2,7 @@
 import { api } from '../shared/api';
 import { withIcon } from '../shared/icons';
 import type { DownloadItem } from '../../shared/downloads';
-import { isActive } from '../../shared/downloads';
+import { formatBytes, formatDuration, isActive } from '../../shared/downloads';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -26,15 +26,26 @@ export function currentDownload(list = items): DownloadItem | undefined {
     ?? list.find((i) => i.status === 'queued' || i.status === 'paused');
 }
 
-export function statusLine(item: DownloadItem, compact = false): string {
+/** Speed, size and time left, e.g. "12.3 MB · 2.1 MB/s · about 20 s left". */
+function rates(item: DownloadItem, short = false): string {
+  const parts: string[] = [];
+  if (!short && item.bytes > 0) parts.push(formatBytes(item.bytes));
+  if (item.speed > 0) parts.push(`${formatBytes(item.speed)}/s`);
+  if (item.etaSeconds !== null) parts.push(short ? `${formatDuration(item.etaSeconds)} left` : `about ${formatDuration(item.etaSeconds)} left`);
+  return parts.join(' · ');
+}
+
+/** compact: for small buttons ("43%"); short: for the floating pill. */
+export function statusLine(item: DownloadItem, compact = false, short = false): string {
   const pct = `${Math.round(item.fraction * 100)}%`;
+  const join = (...bits: string[]) => bits.filter(Boolean).join(' · ');
   switch (item.status) {
     case 'queued': return 'Queued';
     case 'starting': return compact ? 'Starting…' : 'Looking it up on Scratch…';
-    case 'downloading': return compact ? pct : `Downloading… ${pct}`;
-    case 'paused': return item.fraction > 0 ? `Paused at ${pct}` : 'Paused';
+    case 'downloading': return compact ? pct : join(short ? pct : `Downloading… ${pct}`, rates(item, short));
+    case 'paused': return compact ? 'Paused' : join(item.fraction > 0 ? `Paused at ${pct}` : 'Paused', item.bytes && !short ? formatBytes(item.bytes) : '');
     case 'saving': return compact ? 'Saving…' : 'Downloaded, saving to your library…';
-    case 'done': return 'Downloaded';
+    case 'done': return compact ? 'Done' : join('Downloaded', item.bytes ? `${formatBytes(item.bytes)} in ${formatDuration(item.elapsedMs / 1000)}` : '');
     case 'failed': return item.error ?? 'Failed';
     case 'cancelled': return 'Cancelled';
   }

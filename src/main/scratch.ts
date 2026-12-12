@@ -45,8 +45,10 @@ export async function downloadProject(
   id: string,
   onProgress?: (fraction: number) => void,
   signal?: AbortSignal,
+  onBytes?: (n: number) => void,
 ): Promise<{ data: Uint8Array; type: string }> {
   installPauseGate();
+  current = { signal, onBytes };
   try {
     const project = await SBDL.downloadProjectFromID(id, {
       signal,
@@ -63,16 +65,23 @@ export async function downloadProject(
   } catch (error) {
     if (signal?.aborted) throw error;
     throw new ScratchError(`Downloading the project failed: ${(error as Error).message}`);
+  } finally {
+    current = {};
   }
 }
 
-// ----- Pausing downloads -----
-// The downloader has no pause of its own, so while paused, new requests for the game's files (on Scratch's
-// project and asset servers only) wait here. Requests already under way finish. Cancelling still works while paused.
+// ----- Pausing, cancelling and measuring downloads -----
+// The downloader starts up to 100 file downloads at once, can't pause, and doesn't pass its cancel signal to every
+// request. So requests to Scratch's project and asset servers go through here: while paused, no new request starts
+// and the ones under way stop reading (the connection just waits); cancelling stops all of them; and every byte
+// that arrives is counted, for the speed on the Downloads page.
 let pauseGate: Promise<void> | null = null;
 let releasePause: (() => void) | null = null;
 let gateInstalled = false;
 const PAUSABLE = /^https:\/\/(assets|projects)\.scratch\.mit\.edu\//;
+
+/** The download that's running (one at a time): its cancel signal and byte counter. */
+let current: { signal?: AbortSignal; onBytes?: (n: number) => void } = {};
 
 export function setDownloadsPaused(paused: boolean): void {
   if (paused && !pauseGate) pauseGate = new Promise((resolve) => { releasePause = resolve; });
@@ -83,21 +92,57 @@ export function setDownloadsPaused(paused: boolean): void {
   }
 }
 
+/** Waits while downloads are paused (returns early if cancelled). */
+async function whilePaused(signal?: AbortSignal): Promise<void> {
+  while (pauseGate && !signal?.aborted) {
+    let onAbort = () => {};
+    const aborted = new Promise<void>((resolve) => { onAbort = resolve; signal?.addEventListener('abort', onAbort, { once: true }); });
+    await Promise.race([pauseGate, aborted]);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+const cancelled = () => new DOMException('Cancelled', 'AbortError');
+
+/** Wraps fetch so Scratch file requests can be paused mid-transfer, cancelled, and measured. Exported for tests. */
+export function makePausableFetch(realFetch: typeof fetch, state: () => { signal?: AbortSignal; onBytes?: (n: number) => void } = () => current): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (!PAUSABLE.test(url)) return realFetch(input, init);
+    const { signal: downloadSignal, onBytes } = state();
+    const signal = init?.signal ?? downloadSignal; // the downloader forgets to pass it for most files
+    await whilePaused(signal);
+    if (signal?.aborted) throw cancelled();
+    const res = await realFetch(input, { ...init, signal });
+    if (!res.body) return res;
+    const reader = res.body.getReader();
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await whilePaused(signal); // paused: stop reading; the connection waits
+        if (signal?.aborted) {
+          controller.error(cancelled());
+          reader.cancel().catch(() => {});
+          return;
+        }
+        try {
+          const { done, value } = await reader.read();
+          if (done) return controller.close();
+          onBytes?.(value.byteLength);
+          controller.enqueue(value);
+        } catch (error) {
+          controller.error(signal?.aborted ? cancelled() : error);
+        }
+      },
+      cancel(reason) { return reader.cancel(reason); },
+    });
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  }) as typeof fetch;
+}
+
 function installPauseGate(): void {
   if (gateInstalled) return;
   gateInstalled = true;
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    while (pauseGate && PAUSABLE.test(url) && !init?.signal?.aborted) {
-      const signal = init?.signal;
-      await Promise.race([
-        pauseGate,
-        new Promise<void>((resolve) => signal?.addEventListener('abort', () => resolve(), { once: true })),
-      ]);
-    }
-    return realFetch(input, init);
-  }) as typeof fetch;
+  globalThis.fetch = makePausableFetch(globalThis.fetch);
 }
 
 // Files that get noticeably smaller when compressed: the project code, vector images and raw audio.

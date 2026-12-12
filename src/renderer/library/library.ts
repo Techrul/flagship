@@ -90,7 +90,7 @@ function showDownloadPill(items: DownloadItem[]): void {
   status.classList.remove('error');
   status.classList.add('clickable');
   const more = active.length - 1;
-  statusText.textContent = `${current.title}: ${statusLine(current)}${more > 0 ? ` · ${more} more queued` : ''}`;
+  statusText.textContent = `${current.title}: ${statusLine(current, false, true)}${more > 0 ? ` · ${more} more queued` : ''}`;
   progressBar.style.width = `${Math.round((current.status === 'saving' ? 1 : current.fraction) * 100)}%`;
   $('status-actions').replaceChildren(...downloadActions(current));
 }

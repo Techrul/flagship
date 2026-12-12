@@ -71,7 +71,7 @@ let downloading = new Map<string, DownloadItem>();
 
 function showDownloadProgress(button: HTMLElement, item: DownloadItem): void {
   const compact = button.dataset.compact === 'true';
-  withIcon(button, item.status === 'paused' ? 'pause' : 'download', statusLine(item, true).replace('Paused at ', compact ? '' : 'Paused '));
+  withIcon(button, item.status === 'paused' ? 'pause' : 'download', compact || item.status !== 'downloading' ? statusLine(item, true) : `Downloading… ${Math.round(item.fraction * 100)}%`);
   button.style.setProperty('--pct', `${Math.round((item.status === 'saving' ? 1 : item.fraction) * 100)}%`);
   button.title = `${statusLine(item)}. Click to see your downloads`;
 }

@@ -230,11 +230,12 @@ let fakePaused = false;
 async function fakeLookUp(id: string) {
   return { id, title: `Test game ${id}`, author: 'tester', instructions: '', description: '', thumbnailUrl: '' };
 }
-async function fakeDownload(onProgress: (f: number) => void, signal: AbortSignal): Promise<{ data: Uint8Array; type: string }> {
+async function fakeDownload(onProgress: (f: number) => void, signal: AbortSignal, onBytes: (n: number) => void): Promise<{ data: Uint8Array; type: string }> {
   for (let step = 1; step <= 40; ) {
     if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
     await new Promise((r) => setTimeout(r, 100));
     if (fakePaused) continue; // paused: no progress
+    onBytes(150_000 + Math.round(Math.random() * 50_000)); // ~1.75 MB/s
     onProgress(step / 40);
     step++;
   }
@@ -546,7 +547,7 @@ app.whenReady().then(async () => {
     signal.aborted || error instanceof ScratchError ? error : new Error(`Something went wrong: ${(error as Error).message}`);
   downloads = new DownloadManager({
     lookUp: (id, signal) => (fakeDownloads ? fakeLookUp(id) : fetchMetadata(id, signal)).catch((e: unknown) => { throw friendly(e, signal); }),
-    download: (id, onProgress, signal) => (fakeDownloads ? fakeDownload(onProgress, signal) : downloadProject(id, onProgress, signal))
+    download: (id, onProgress, signal, onBytes) => (fakeDownloads ? fakeDownload(onProgress, signal, onBytes) : downloadProject(id, onProgress, signal, onBytes))
       .catch((e: unknown) => { throw friendly(e, signal); }),
     thumbnail: (url) => downloadThumbnail(url),
     save: (meta, project, thumbnail, profile, overrides) => {
