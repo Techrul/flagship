@@ -116,6 +116,9 @@ function renderCard(game: StoreGame): HTMLElement {
   img.src = thumb(game.id);
   img.addEventListener('error', () => img.classList.add('missing'));
   card.querySelector('.scard-loves')!.textContent = `♥ ${compact(game.loves)}`;
+  const starBadge = card.querySelector<HTMLElement>('.scard-recommended')!;
+  starBadge.hidden = !game.recommended;
+  if (game.recommended) starBadge.replaceChildren(icon('star'));
   const touchBadge = card.querySelector<HTMLElement>('.scard-touch')!;
   touchBadge.hidden = !game.touch;
   if (game.touch) touchBadge.replaceChildren(icon('touch'));
@@ -344,7 +347,8 @@ function renderHome(): void {
   const pastPicks = data.staffPicks.slice(1).map((p) => data.games[p.id]).filter((g) => g && !g.unavailable);
   const rows: (HTMLElement | null)[] = [
     staffSection(),
-    row('⭐ Recommended this week', data.recommended.length > 8 ? 'A new mix every Monday' : '', recommendedThisWeek(data, now, 8, spot?.id)),
+    row('⭐ Recommended this week', data.recommended.length > 8 ? 'A new mix every Monday' : '', recommendedThisWeek(data, now, 8, spot?.id),
+      () => openBrowse({ recommendedOnly: true, tag: null, query: '' })),
     folderTile(gameCount),
     row('🆕 New in the Store', '', newInStore(data, 12), () => openBrowse({ sort: 'newest', tag: null, query: '' })),
     touchGames.length >= 3
@@ -363,14 +367,18 @@ function renderBrowse(): void {
   const results = browse(data, options);
   $('browse-title').textContent = options.author ? `Games by ${options.author}`
     : options.query ? `Results for "${options.query}"`
-    : options.tag ? `Tagged "${options.tag}"` : options.touchOnly ? 'Works with touch' : 'All games';
+    : options.tag ? `Tagged "${options.tag}"`
+    : options.recommendedOnly && options.touchOnly ? 'Recommended, works with touch'
+    : options.recommendedOnly ? 'Recommended' : options.touchOnly ? 'Works with touch' : 'All games';
   $<HTMLInputElement>('browse-touch').checked = !!options.touchOnly;
+  $<HTMLInputElement>('browse-recommended').checked = !!options.recommendedOnly;
   $('browse-count').textContent = plural(results.length, 'game');
   $<HTMLSelectElement>('browse-sort').value = options.sort;
   // On a creator's page or with "Works with touch" on, the tags (and counts) are for just those games.
   const inScope = (g: StoreGame) =>
-    (!options.author || g.author.toLowerCase() === options.author.toLowerCase()) && (!options.touchOnly || g.touch);
-  const scope = options.author || options.touchOnly
+    (!options.author || g.author.toLowerCase() === options.author.toLowerCase()) && (!options.touchOnly || g.touch)
+    && (!options.recommendedOnly || g.recommended);
+  const scope = options.author || options.touchOnly || options.recommendedOnly
     ? { ...data, games: Object.fromEntries(Object.entries(data.games).filter(([, g]) => inScope(g))) }
     : data;
   $('browse-tags').replaceChildren(...[{ tag: null as string | null, count: 0 }, ...tagCounts(scope)].map(({ tag, count }) => {
@@ -427,7 +435,7 @@ function render(): void {
 }
 
 function openBrowse(next: Partial<BrowseOptions>): void {
-  Object.assign(options, { author: null, touchOnly: false }, next); // a new browse starts without the creator / touch filters unless asked
+  Object.assign(options, { author: null, touchOnly: false, recommendedOnly: false }, next); // a new browse starts without the creator / touch filters unless asked
   if (next.query === '') $<HTMLInputElement>('store-search').value = '';
   mode = 'browse';
   render();
@@ -440,6 +448,7 @@ function backToStore(): void {
   options.tag = null;
   options.author = null;
   options.touchOnly = false;
+  options.recommendedOnly = false;
   $<HTMLInputElement>('store-search').value = '';
   render();
   window.scrollTo(0, 0);
@@ -610,15 +619,46 @@ export async function viewInStore(id: string, show: () => void): Promise<void> {
   openDetails(game);
 }
 
+let statusTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** A short note next to the Store's ↻ (e.g. "Up to date ✓"), fading after a few seconds. */
+function storeNote(text: string, kind: 'ok' | 'warn' = 'ok'): void {
+  const el = $('store-status');
+  clearTimeout(statusTimer);
+  el.textContent = text;
+  el.classList.toggle('store-note-warn', kind === 'warn');
+  el.classList.remove('store-note-show', 'store-note-fade');
+  void el.getBoundingClientRect();
+  el.classList.add('store-note-show');
+  if (kind === 'ok') {
+    statusTimer = setTimeout(() => {
+      el.classList.add('store-note-fade');
+      statusTimer = setTimeout(() => { el.textContent = ''; el.classList.remove('store-note-show', 'store-note-fade'); }, 400);
+    }, 4000);
+  }
+}
+
 export async function showStore(force = false): Promise<void> {
   const refresh = $<HTMLButtonElement>('store-refresh');
   refresh.disabled = true;
   if (!last) $('store-status').textContent = 'Loading…';
+  const before = last ? new Set(Object.keys(last.data.games)) : null;
+  if (force) refresh.classList.add('spinning');
+  const started = Date.now();
   try {
     [last] = await Promise.all([api.getStore(force), refreshOwned()]);
     render();
+    if (force) {
+      // Let the ↻ turn at least once, so a quick check still looks like it did something.
+      await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
+      const added = before ? Object.keys(last.data.games).filter((id) => !before.has(id)).length : 0;
+      if (last.offline) storeNote("Couldn't reach the Store, so this is the copy saved earlier", 'warn');
+      else if (added) storeNote(`Updated ✓ ${added} new game${added === 1 ? '' : 's'}`);
+      else storeNote('Up to date ✓');
+    }
   } finally {
     refresh.disabled = false;
+    refresh.classList.remove('spinning');
   }
 }
 
@@ -632,6 +672,7 @@ export function initStoreView(h: StoreViewHooks): void {
   $<HTMLSelectElement>('browse-sort').replaceChildren(...BROWSE_SORTS.map((s) => new Option(s.label, s.id)));
   $('browse-sort').addEventListener('change', () => { options.sort = $<HTMLSelectElement>('browse-sort').value as BrowseSort; render(); });
   $('browse-touch').addEventListener('change', () => { options.touchOnly = $<HTMLInputElement>('browse-touch').checked; render(); });
+  $('browse-recommended').addEventListener('change', () => { options.recommendedOnly = $<HTMLInputElement>('browse-recommended').checked; render(); });
   $('browse-back').addEventListener('click', backToStore);
 
   // Search: results appear as you type; clearing the box (or Escape) goes back to the front page.

@@ -1252,3 +1252,10 @@ test('store: Works with touch is read from the Store, and browse can show only t
   assert.deepEqual(browse(data, { query: '', tag: null, sort: 'title', touchOnly: true }).map((g) => g.id), ['2']);
   assert.equal(browse(data, { query: '', tag: null, sort: 'title' }).length, 3);
 });
+
+test('store browse: Recommended only', async () => {
+  const { browse } = await import('../src/shared/store-browse');
+  const data = parseStore({ verified: ['1', '2', '3'], recommended: ['1', '3'], games: { 1: { title: 'A', recommended: true }, 2: { title: 'B' }, 3: { title: 'C', recommended: true, touch: true } } });
+  assert.deepEqual(browse(data, { query: '', tag: null, sort: 'title', recommendedOnly: true }).map((g) => g.id), ['1', '3']);
+  assert.deepEqual(browse(data, { query: '', tag: null, sort: 'title', recommendedOnly: true, touchOnly: true }).map((g) => g.id), ['3']);
+});

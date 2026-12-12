@@ -382,11 +382,26 @@ export async function runSmokeTest(ctx: {
   await wait(300);
   log('browse, works with touch only:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`));
   await shot(win, 'store-browse-touch');
+  await js(`document.getElementById('browse-recommended').click()`);
+  await wait(300);
+  log('browse, recommended + touch:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`));
+  await js(`document.getElementById('browse-recommended').click()`);
   await js(`document.getElementById('browse-touch').click()`);
   // Details
   await js(`document.querySelector('#browse-grid .scard-art')?.click()`);
   await wait(500);
   log('details:', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-preset').textContent`));
+  log('recommended: star badges on cards', await js(`document.querySelectorAll('.scard-recommended:not([hidden])').length`),
+    '| See all on the row:', await js(`(() => { const row = [...document.querySelectorAll('.srow')].find((r) => /Recommended this week/.test(r.textContent)); const b = row?.querySelector('.srow-all'); if (!b || b.hidden) return 'none'; b.click(); return document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent; })()`));
+  await js(`document.getElementById('browse-back').click()`);
+  await wait(300);
+  // ↻: the icon turns, then a note says what happened.
+  await js(`document.getElementById('store-refresh').click()`);
+  await wait(150);
+  log('refresh: spinning', await js(`document.getElementById('store-refresh').classList.contains('spinning')`));
+  await wait(900);
+  log('refresh: note', await js(`document.getElementById('store-status').textContent`));
+  await shot(win, 'store-refreshed');
   log('touch: badges on cards', await js(`document.querySelectorAll('.scard-touch:not([hidden])').length`),
     '| row:', await js(`[...document.querySelectorAll('.srow-title')].some((h) => /Works with touch/.test(h.textContent))`));
   log('Copy ID button shown (curator tools on?):', await js(`!document.getElementById('details-copy-id').hidden`), await js(`window.flagship && 'n/a'`));
