@@ -29,6 +29,52 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_PLAYER_UI_CHECK) {
+    // Per-game username, Start in fullscreen, and a fullscreen top bar that stays out of the game's way.
+    await js(`window.flagship.setSettings({ username: 'GlobalName' })`);
+    await js(`window.flagship.setGameConfig('104', { overrides: { startFullscreen: true, autoplay: true }, username: '  CatFan99  ' })`);
+    log('saved game username:', JSON.stringify(await js(`window.flagship.getGame('104').then((g) => g.username)`)));
+    const p = ctx.openPlayer('104');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    for (let i = 0; i < 60 && (await pjs(`window.__flagshipState || ''`).catch(() => '')) !== 'running'; i++) await wait(250);
+    await wait(500);
+    const bar = `document.body.classList.contains('show-controls') ? 'bar shown' : 'bar hidden'`;
+    log('player:', await pjs(`window.__flagshipState + ' | fullscreen ' + !!document.fullscreenElement + ' | username ' + window.__flagshipSettings.username + ' | ' + (${bar}) + ' | hint ' + !document.getElementById('fs-hint').hidden`));
+    await shot(p, 'player-fullscreen-start');
+    const move = async (y: number) => p.webContents.sendInputEvent({ type: 'mouseMove', x: 300, y });
+    await move(30); await wait(150); await move(28); await wait(400);
+    log('mouse near the top (y=30):', await pjs(bar));
+    await move(1); await wait(80); await move(0); await wait(350);
+    log('mouse at the edge (y=0):', await pjs(bar));
+    await shot(p, 'player-fullscreen-bar');
+    await move(20); await wait(500);
+    log('mouse on the bar (y=20):', await pjs(bar));
+    await move(300); await wait(600);
+    log('mouse back on the game (y=300):', await pjs(bar));
+    await move(0); await wait(350);
+    p.webContents.sendInputEvent({ type: 'mouseDown', x: 300, y: 300, button: 'left', clickCount: 1 });
+    p.webContents.sendInputEvent({ type: 'mouseUp', x: 300, y: 300, button: 'left', clickCount: 1 });
+    await wait(100);
+    log('shown, then clicked the game:', await pjs(bar));
+    // Changing the name while the game runs; clearing it falls back to Settings.
+    await js(`window.flagship.setGameConfig('104', { username: 'Renamed' })`);
+    await wait(400);
+    log('renamed live:', await pjs(`window.__flagshipSettings.username`));
+    await js(`window.flagship.setGameConfig('104', { username: '   ' })`);
+    await wait(400);
+    log('cleared:', await pjs(`window.__flagshipSettings.username`));
+    p.close();
+    // The game's settings window, with its username box.
+    await js(`window.flagship.setGameConfig('104', { username: 'CatFan99', overrides: {} })`);
+    await wait(300);
+    await js(`document.querySelector('.card[data-id="104"] .card-menu-button, .card .menu-button')?.click()`);
+    await wait(200);
+    await js(`[...document.querySelectorAll('[data-action="settings"]')][0]?.click()`);
+    await wait(500);
+    log('dialog:', await js(`document.getElementById('game-settings').open + ' | ' + document.getElementById('game-username').value + ' | ' + document.getElementById('game-settings-summary').textContent`));
+    await shot(win, 'game-settings-username');
+    return;
+  }
   if (process.env.FLAGSHIP_TOUR_CHECK) {
     // The welcome tour, started from Settings: every step's card must be fully on screen, at two window sizes.
     const check = `(() => {

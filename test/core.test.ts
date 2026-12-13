@@ -42,6 +42,25 @@ test('library adds, persists, and reloads games', () => {
   assert.deepEqual([...reloaded.readProject('104')], [1, 2, 3]);
 });
 
+test('per-game username: trimmed, capped, blank means the global one, kept on re-download', () => {
+  const lib = tempLibrary();
+  lib.add(meta, project, null);
+  assert.equal(lib.get('104')!.username, null);
+  lib.setConfig('104', { username: '  CatFan99  ' });
+  assert.equal(new Library(lib.root).get('104')!.username, 'CatFan99');
+  lib.add(meta, project, null); // re-download
+  assert.equal(lib.get('104')!.username, 'CatFan99');
+  lib.setConfig('104', { username: 'x'.repeat(50) });
+  assert.equal(lib.get('104')!.username!.length, 32);
+  lib.setConfig('104', { username: 42 });
+  assert.equal(lib.get('104')!.username, null);
+  lib.setConfig('104', { username: 'Back' });
+  lib.setConfig('104', { profile: null }); // not mentioned = unchanged
+  assert.equal(lib.get('104')!.username, 'Back');
+  lib.setConfig('104', { username: '   ' });
+  assert.equal(lib.get('104')!.username, null);
+});
+
 test('re-downloading keeps notes, playtime and added date', () => {
   const lib = tempLibrary();
   const first = lib.add(meta, project, null);

@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('flagship', {
   installKind: () => ipcRenderer.invoke('updates:install-kind'),
   reportAccent: (color: string) => ipcRenderer.send('theme:accent', color),
   loadFinished: () => ipcRenderer.send('player:loaded'),
+  enterFullscreen: () => ipcRenderer.send('player:fullscreen'),
   downgrade: () => ipcRenderer.invoke('updates:downgrade'),
   uninstallPlan: () => ipcRenderer.invoke('uninstall:plan'),
   uninstall: (deleteData: boolean) => ipcRenderer.invoke('uninstall:run', deleteData),

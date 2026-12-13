@@ -451,8 +451,17 @@
         </div>
         <div class="setting-control"><select id="game-profile"></select></div>
       </div>
+      <div id="game-username-row" class="setting-row">
+        <div class="setting-text">
+          <div class="setting-label"><label for="game-username">Username</label></div>
+          <p id="game-username-note" class="setting-description"></p>
+        </div>
+        <div class="setting-control">
+          <input id="game-username" class="text-input" type="text" maxlength="32" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
       <p id="game-settings-summary" class="intro"></p>
-      <p id="game-settings-live-note" class="intro dim">Most changes apply right away, even if the game is open. Stage size, compiler, warp timer, controller, mouse lock, cloud saves and skip-click-to-play apply the next time you launch it.</p>
+      <p id="game-settings-live-note" class="intro dim">Most changes apply right away, even if the game is open. Stage size, compiler, warp timer, controller, mouse lock, cloud saves, skip-click-to-play and start-in-fullscreen apply the next time you launch it.</p>
       <div id="game-settings-form"></div>
     </div>
     <footer class="dialog-foot">

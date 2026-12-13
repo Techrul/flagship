@@ -18,6 +18,7 @@ export interface Game {
   profile: string | null;            // setting profile id, or null = use the default profile
   settings: Partial<PlayerSettings>; // per-game overrides on top of the profile
   favorite: boolean;
+  username: string | null;           // what this game sees as your Scratch username; null = the global one
 }
 
 interface LibraryFile {
@@ -27,6 +28,11 @@ interface LibraryFile {
 
 const VALID_ID = /^\d{1,12}$/;
 const PROFILE_ID = /^[a-z0-9-]{1,40}$/;
+
+/** A per-game username: trimmed, at most 32 characters (like the global one). Blank or invalid = none. */
+function cleanUsername(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, 32) : null;
+}
 
 export class Library {
   private readonly indexPath: string;
@@ -49,6 +55,7 @@ export class Library {
         profile: typeof g.profile === 'string' && PROFILE_ID.test(g.profile) ? g.profile : null,
         settings: sanitizePlayerSettings(g.settings, true), // older libraries have no settings field
         favorite: g.favorite === true,
+        username: cleanUsername(g.username),
       }));
     } catch {
       // Never silently destroy a corrupt library: keep a copy and start fresh.
@@ -99,7 +106,7 @@ export class Library {
   }
 
   add(
-    meta: Omit<Game, 'projectFile' | 'hasThumbnail' | 'addedAt' | 'lastPlayedAt' | 'playtimeSeconds' | 'notes' | 'settings' | 'profile' | 'favorite'>,
+    meta: Omit<Game, 'projectFile' | 'hasThumbnail' | 'addedAt' | 'lastPlayedAt' | 'playtimeSeconds' | 'notes' | 'settings' | 'profile' | 'favorite' | 'username'>,
     project: { data: Uint8Array; type: string },
     thumbnail: Uint8Array | null,
     profile: string | null = null, // only used for new games; re-downloads keep their profile + settings
@@ -123,6 +130,7 @@ export class Library {
       profile: existing ? existing.profile : (profile && PROFILE_ID.test(profile) ? profile : null),
       settings: existing ? existing.settings : sanitizePlayerSettings(overrides, true),
       favorite: existing?.favorite ?? false,
+      username: existing?.username ?? null,
     };
     this.games = [...this.games.filter((g) => g.id !== meta.id), game];
     this.save();
@@ -148,14 +156,15 @@ export class Library {
     return fs.promises.readFile(path.join(this.gameDir(id), game.projectFile));
   }
 
-  /** Sets a game's profile (null = default) and replaces its overrides ({} = none). */
-  setConfig(id: string, config: { profile?: unknown; overrides?: unknown }): Game | undefined {
+  /** Sets a game's profile (null = default), replaces its overrides ({} = none), and its username (null or '' = the global one). */
+  setConfig(id: string, config: { profile?: unknown; overrides?: unknown; username?: unknown }): Game | undefined {
     const game = this.get(id);
     if (!game) return undefined;
     if (config.profile === null || (typeof config.profile === 'string' && PROFILE_ID.test(config.profile))) {
       game.profile = config.profile;
     }
     if (config.overrides !== undefined) game.settings = sanitizePlayerSettings(config.overrides, true);
+    if (config.username !== undefined) game.username = cleanUsername(config.username);
     this.save();
     return game;
   }

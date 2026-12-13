@@ -19,6 +19,7 @@ export interface PlayerSettings {
   pointerLock: boolean;
   pauseButton: boolean;
   autoplay: boolean;
+  startFullscreen: boolean;
 }
 
 /** Exactly how Scratch itself runs games. */
@@ -39,6 +40,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   pointerLock: false,
   pauseButton: false,
   autoplay: false,
+  startFullscreen: false,
 };
 
 /**
@@ -256,6 +258,10 @@ export const PLAYER_SETTING_GROUPS: SettingGroup[] = [
       {
         key: 'autoplay', type: 'toggle', label: 'Skip "Click to play"',
         description: 'Starts games immediately. Sound may stay muted until you click the game once.',
+      },
+      {
+        key: 'startFullscreen', type: 'toggle', label: 'Start in fullscreen',
+        description: 'Opens the game fullscreen. Press F11 or Esc to leave it. Touch the very top of the screen to bring back the buttons.',
       },
     ],
   },

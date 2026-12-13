@@ -291,6 +291,12 @@ function registerIpc(): void {
   ipcMain.handle('settings:get', () => settings.get());
 
   // A game finished loading (or failed to): background windows can be slowed down again to save power.
+  // "Start in fullscreen": browsers only allow fullscreen after a click, so main asks for it on the player's behalf.
+  // The code is fixed, and only runs in a player window.
+  ipcMain.on('player:fullscreen', (event) => {
+    if (event.sender.isDestroyed() || !event.sender.getURL().includes('/player/player.html')) return;
+    event.sender.executeJavaScript('document.fullscreenElement || document.documentElement.requestFullscreen().catch(() => {})', true).catch(() => {});
+  });
   ipcMain.on('player:loaded', (event) => {
     if (!event.sender.isDestroyed()) event.sender.setBackgroundThrottling(true);
   });
@@ -341,7 +347,7 @@ function registerIpc(): void {
 
   /** config = { profile?: id | null, overrides?: {...} } */
   ipcMain.handle('game:set-config', (_event, id: string, config: any) => {
-    const game = library.setConfig(String(id), { profile: config?.profile, overrides: config?.overrides });
+    const game = library.setConfig(String(id), { profile: config?.profile, overrides: config?.overrides, username: config?.username });
     if (game) broadcast('game:settings-changed', { id: game.id });
     return game ?? null;
   });

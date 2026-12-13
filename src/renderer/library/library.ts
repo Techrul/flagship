@@ -143,7 +143,7 @@ function renderCard(game: Game): HTMLElement {
   stats.textContent = [formatPlaytime(game.playtimeSeconds), game.sizeBytes ? formatBytes(game.sizeBytes) : ''].filter(Boolean).join(' · ');
   stats.title = game.sizeBytes ? `${stats.textContent} on this computer` : stats.textContent;
 
-  const customCount = Object.keys(game.settings ?? {}).length;
+  const customCount = Object.keys(game.settings ?? {}).length + (game.username ? 1 : 0);
   // Badge: the profile, if the game picked one other than the default, plus how many tweaks it has.
   const settings = getSettings();
   const explicit = game.profile && settings.profiles.some((p) => p.id === game.profile) && game.profile !== settings.defaultProfile;

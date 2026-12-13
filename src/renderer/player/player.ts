@@ -93,6 +93,7 @@ async function main() {
   applyTheme(appSettings);
   api.onSettingsChanged((s) => applyTheme(s));
   if (!game) return showError("This game isn't in your library anymore.");
+  if (settings.startFullscreen) api.enterFullscreen(); // straight away, so the loading screen is fullscreen too
   document.title = `${game.title} — Flagship`;
   $('title').textContent = game.title;
 
@@ -107,7 +108,9 @@ async function main() {
 
   // Must be set before the project loads, since it decides how scripts get compiled.
   scaffolding.vm.setCompilerOptions({ enabled: settings.compiler, warpTimer: settings.warpTimer });
-  let username = appSettings.username;
+  // This game's own username if it has one, else the one from Settings.
+  let globalUsername = appSettings.username;
+  let username = game.username ?? globalUsername;
   applyLiveSettings(scaffolding, settings, username);
 
   // Many Scratch games keep their saves in cloud variables; this keeps them on this computer, per game.
@@ -125,8 +128,12 @@ async function main() {
   });
 
   // Settings edited in the library while this game is open.
-  const refresh = async () => applyLiveSettings(scaffolding, await api.getEffectiveSettings(id), username);
-  api.onSettingsChanged((s) => { username = s.username; refresh(); });
+  const refresh = async () => {
+    const [effective, latest] = await Promise.all([api.getEffectiveSettings(id), api.getGame(id)]);
+    username = latest?.username ?? globalUsername;
+    applyLiveSettings(scaffolding, effective, username);
+  };
+  api.onSettingsChanged((s) => { globalUsername = s.username; refresh(); });
   api.onGameSettingsChanged((p) => { if (p.id === id) refresh(); });
 
   // Progress bar: TurboWarp counts the game's images and sounds as it gets them ready.
@@ -167,6 +174,8 @@ async function main() {
   const start = () => {
     if (started) return;
     started = true;
+    // Started while fullscreen (e.g. "Start in fullscreen"): the bar goes away and the hint says how to get it back.
+    if (document.fullscreenElement) { revealControls(false, 0); showHint(); }
     overlay.hidden = true;
     overlay.classList.remove('solid');
     playButton.hidden = true;
@@ -200,18 +209,6 @@ async function main() {
   });
   $('resume').addEventListener('click', () => vm.setPaused(false));
 
-  if (settings.autoplay) {
-    start();
-  } else {
-    // Browsers only allow sound after a click, so wait for one before starting, like Scratch does.
-    state('ready');
-    loading.hidden = true;
-    overlay.classList.remove('solid'); // the game's first frame shows, dimmed, behind Click to play
-    playButton.hidden = false;
-    playButton.addEventListener('click', start, { once: true });
-    document.addEventListener('keydown', startKeys); // Enter/Space also start, without a focus box
-  }
-
   $('flag').addEventListener('click', (event) => {
     // Shift+click toggles turbo mode, like on Scratch (without starting the game).
     if (event.shiftKey) return vm.setTurboMode(!vm.runtime.turboMode);
@@ -230,28 +227,68 @@ async function main() {
     scaffolding.stopAll();
   });
 
-  // Fullscreen top bar: shows near the top edge, while paused, and before the game starts.
+  // Fullscreen top bar: shows while paused, before the game starts, and when the mouse is pushed against the
+  // very top edge for a moment. It covers the top of the game, so it stays out of the way of anything the game
+  // has up there: just passing near the top doesn't open it, and it hides once the mouse moves off it.
+  const controls = document.querySelector<HTMLElement>('.controls')!;
   let hideControls: number | undefined;
-  const revealControls = (show: boolean) => {
+  let edgeTimer: number | undefined;
+  const revealControls = (show: boolean, delay = 350) => {
     window.clearTimeout(hideControls);
     if (show) document.body.classList.add('show-controls');
     else hideControls = window.setTimeout(() => {
-      if (!started || vm.isPaused() || document.querySelector('.controls:hover')) return;
+      if (!started || vm.isPaused() || controls.matches(':hover') || controls.contains(document.activeElement)) return;
       document.body.classList.remove('show-controls');
-    }, 900);
+    }, delay);
   };
   document.addEventListener('mousemove', (event) => {
-    if (document.fullscreenElement) revealControls(event.clientY < 56 || !!document.querySelector('.controls:hover'));
+    if (!document.fullscreenElement) return;
+    if (document.body.classList.contains('show-controls')) {
+      revealControls(event.clientY <= controls.getBoundingClientRect().height + 12);
+    } else if (event.clientY <= 2) {
+      edgeTimer ??= window.setTimeout(() => { edgeTimer = undefined; revealControls(true); }, 180);
+    } else {
+      window.clearTimeout(edgeTimer);
+      edgeTimer = undefined;
+    }
   });
+  // Clicking the game puts the bar away straight away.
+  $('stage-wrap').addEventListener('pointerdown', () => {
+    if (document.fullscreenElement && started && !vm.isPaused()) revealControls(false, 0);
+  });
+  // When going fullscreen mid-game, say once where the buttons went.
+  const hint = $<HTMLDivElement>('fs-hint');
+  let hintTimer: number | undefined;
+  const showHint = () => {
+    hint.hidden = false;
+    hint.classList.remove('fade');
+    window.clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(() => hint.classList.add('fade'), 2600);
+  };
+  hint.addEventListener('transitionend', () => { if (hint.classList.contains('fade')) hint.hidden = true; });
   vm.runtime.on('RUNTIME_PAUSED', () => revealControls(true));
   vm.runtime.on('RUNTIME_UNPAUSED', () => revealControls(false));
   gameReady = true;
   // Scaffolding only re-measures on window resize; fullscreen changes need a nudge.
   document.addEventListener('fullscreenchange', () => {
-    revealControls(!!document.fullscreenElement && (!started || vm.isPaused()));
-    if (!document.fullscreenElement) document.body.classList.remove('show-controls');
+    revealControls(!!document.fullscreenElement && (!started || vm.isPaused()), 0);
+    if (!document.fullscreenElement) { document.body.classList.remove('show-controls'); hint.hidden = true; }
+    else if (started && !vm.isPaused()) showHint();
     scaffolding.relayout();
   });
+
+  // Last, once everything above is hooked up.
+  if (settings.autoplay) {
+    start();
+  } else {
+    // Browsers only allow sound after a click, so wait for one before starting, like Scratch does.
+    state('ready');
+    loading.hidden = true;
+    overlay.classList.remove('solid'); // the game's first frame shows, dimmed, behind Click to play
+    playButton.hidden = false;
+    playButton.addEventListener('click', start, { once: true });
+    document.addEventListener('keydown', startKeys); // Enter/Space also start, without a focus box
+  }
 }
 
 main().catch((error) => showError(`Something went wrong: ${(error as Error).message}`));

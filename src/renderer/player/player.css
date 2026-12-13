@@ -207,3 +207,13 @@ body { display: flex; flex-direction: column; }
 /* Turbo mode indicator (click to turn off) */
 .control.turbo { color: #ffc83d; border-color: color-mix(in srgb, #ffc83d 45%, var(--border)); font-weight: 700; }
 .control.turbo:hover { background: color-mix(in srgb, #ffc83d 14%, var(--surface)); }
+
+/* "Push the mouse to the top edge for controls": shown for a moment when a game goes fullscreen. */
+.fs-hint {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 30; pointer-events: none;
+  padding: 7px 14px; border-radius: 999px; font-size: 13px; white-space: nowrap;
+  background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--text); border: 1px solid var(--border);
+  backdrop-filter: blur(8px); transition: opacity 0.5s ease;
+}
+.fs-hint.fade { opacity: 0; }
+:root:not(:fullscreen) .fs-hint { display: none; }

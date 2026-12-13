@@ -242,6 +242,7 @@ export async function openGameSettings(game: Game): Promise<void> {
     kicker: 'Game settings',
     title: game.title,
     config: { profile: game.profile, overrides: game.settings },
+    username: game.username,
     save: (config) => api.setGameConfig(game.id, config).then(() => {}),
   });
 }
@@ -255,14 +256,37 @@ function openSettingsDialog(opts: {
   kicker: string;
   title: string;
   config: GameConfig;
-  save?: (config: GameConfig) => Promise<void>; // live mode; without it the dialog is a draft with Cancel / Use
+  username?: string | null; // existing games only: their own username (null = the one in Settings)
+  save?: (config: GameConfig & { username: string | null }) => Promise<void>; // live mode; without it the dialog is a draft with Cancel / Use
 }): Promise<GameConfig | null> {
   const dialog = $<HTMLDialogElement>('game-settings');
   const draft = !opts.save;
   let profileChoice: string | null = opts.config.profile;
   let overrides: Partial<PlayerSettings> = { ...opts.config.overrides };
   const profileSelect = $<HTMLSelectElement>('game-profile');
-  const save = () => opts.save?.({ profile: profileChoice, overrides }) ?? Promise.resolve();
+  let username: string | null = opts.username ?? null;
+  const save = () => opts.save?.({ profile: profileChoice, overrides, username }) ?? Promise.resolve();
+
+  // Per-game username (existing games only; a new game can get one once it's downloaded).
+  const usernameInput = $<HTMLInputElement>('game-username');
+  $('game-username-row').hidden = draft;
+  usernameInput.value = username ?? '';
+  const renderUsername = () => {
+    const global = current.username;
+    usernameInput.placeholder = global || 'Nobody';
+    $('game-username-note').textContent = username
+      ? 'This game sees you as this name. Clear it to use the username from Settings.'
+      : `What this game sees as your Scratch username. Blank uses the one from Settings${global ? ` (${global})` : ''}.`;
+  };
+  let usernameTimer: number | undefined;
+  usernameInput.oninput = () => {
+    window.clearTimeout(usernameTimer);
+    usernameTimer = window.setTimeout(async () => {
+      username = usernameInput.value.trim() || null;
+      await save();
+      render();
+    }, 400);
+  };
 
   $('game-settings-kicker').textContent = opts.kicker;
   $('game-settings-title').textContent = opts.title;
@@ -276,8 +300,10 @@ function openSettingsDialog(opts: {
     fillProfileSelect(profileSelect, profileChoice, true);
     const values = effectiveSettings(profile.settings, overrides);
     const overridden = new Set(Object.keys(overrides) as (keyof PlayerSettings)[]);
-    $('game-settings-summary').textContent = overridden.size
-      ? `${overridden.size} setting${overridden.size === 1 ? '' : 's'} changed just for this game. Everything else follows ${profile.name}.`
+    const changes = overridden.size + (username ? 1 : 0);
+    renderUsername();
+    $('game-settings-summary').textContent = changes
+      ? `${changes} setting${changes === 1 ? '' : 's'} changed just for this game. Everything else follows ${profile.name}.`
       : `This game follows the ${profile.name} profile. Change anything below to adjust it just for this game.`;
     renderSettingsForm($('game-settings-form'), {
       values,
@@ -311,6 +337,9 @@ function openSettingsDialog(opts: {
   };
   $('game-settings-reset').onclick = async () => {
     overrides = {};
+    window.clearTimeout(usernameTimer);
+    username = null;
+    usernameInput.value = '';
     await save();
     render();
   };
@@ -318,6 +347,13 @@ function openSettingsDialog(opts: {
   return new Promise((resolve) => {
     let result: GameConfig | null = null;
     $('game-settings-close').onclick = () => dialog.close();
+    // A name typed just before closing still gets saved.
+    dialog.addEventListener('close', () => {
+      if (usernameTimer === undefined || draft) return;
+      window.clearTimeout(usernameTimer);
+      const typed = usernameInput.value.trim() || null;
+      if (typed !== username) { username = typed; void save(); }
+    }, { once: true });
     $('game-settings-cancel').onclick = () => dialog.close();
     $('game-settings-confirm').onclick = () => {
       result = { profile: profileChoice, overrides };

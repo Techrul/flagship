@@ -22,6 +22,8 @@ export interface Game {
   profile: string | null;
   settings: Partial<PlayerSettings>;
   favorite: boolean;
+  /** What this game sees as your Scratch username; null = the one in Settings. */
+  username: string | null;
   /** Disk space the game takes (project file + thumbnail). */
   sizeBytes: number;
 }
@@ -53,7 +55,7 @@ export interface FlagshipApi {
   getGame(id: string): Promise<Game | null>;
   getProject(id: string): Promise<Uint8Array>;
   openOnScratch(id: string): Promise<void>;
-  setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings> }): Promise<Game | null>;
+  setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings>; username?: string | null }): Promise<Game | null>;
   getEffectiveSettings(id: string): Promise<PlayerSettings>;
   getSettings(): Promise<AppSettings>;
   setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale' | 'themedIcon' | 'libraryScale' | 'customOrder' | 'storeCurator' | 'tourSeen'>>): Promise<AppSettings>;
@@ -73,6 +75,8 @@ export interface FlagshipApi {
   reportAccent(color: string): void;
   /** Tells the app this game window finished loading (or failed to), so it can save power again in the background. */
   loadFinished(): void;
+  /** Puts the player window into fullscreen without needing a click (for "Start in fullscreen"). */
+  enterFullscreen(): void;
   downgrade(): Promise<Result<{ mode: 'auto' | 'manual'; version: string; backup: string; command?: string }>>;
   uninstallPlan(): Promise<UninstallPlan & { dataFolder: string }>;
   uninstall(deleteData: boolean): Promise<Result<null>>;
