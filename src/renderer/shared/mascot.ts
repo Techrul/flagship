@@ -1,7 +1,7 @@
 // The Flagship mascot: a little flag on a pole with a face, drawn in the theme's colors.
-// Moods: wave (hello), cheer (done!), sleepy (nothing going on), curious (can't find it).
+// Moods: wave (hello), cheer (done!), sleepy (nothing going on), curious (can't find it), sad (something broke).
 
-export type Mood = 'wave' | 'cheer' | 'sleepy' | 'curious';
+export type Mood = 'wave' | 'cheer' | 'sleepy' | 'curious' | 'sad';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -20,6 +20,14 @@ function face(mood: Mood): SVGElement {
     eyes.append(
       el('path', { d: 'M34.5 27.5 Q37.5 22.5 40.5 27.5' }, 'mascot-line'),
       el('path', { d: 'M48.5 26.5 Q51.5 21.5 54.5 26.5' }, 'mascot-line'),
+    );
+  } else if (mood === 'sad') {
+    // Eyes looking down, worried brows.
+    eyes.append(
+      el('ellipse', { cx: 37.5, cy: 27, rx: 2.5, ry: 3.2 }, 'mascot-eye'),
+      el('ellipse', { cx: 51.5, cy: 26, rx: 2.5, ry: 3.2 }, 'mascot-eye'),
+      el('path', { d: 'M34 21.5 L40 20' }, 'mascot-line mascot-brow'),
+      el('path', { d: 'M48.5 19 L54.5 20.5' }, 'mascot-line mascot-brow'),
     );
   } else if (mood === 'sleepy') {
     eyes.append(
@@ -43,6 +51,7 @@ function face(mood: Mood): SVGElement {
   if (mood === 'cheer') g.append(el('path', { d: 'M40 31 Q45 30 50 30.2 Q49 36.5 45 36.6 Q41 36.6 40 31 Z' }, 'mascot-mouth-open'));
   else if (mood === 'curious') g.append(el('ellipse', { cx: 45.5, cy: 32.5, rx: 1.7, ry: 2 }, 'mascot-mouth-open'));
   else if (mood === 'sleepy') g.append(el('path', { d: 'M42.5 32.5 Q45 33.8 47.5 32.2' }, 'mascot-line'));
+  else if (mood === 'sad') g.append(el('path', { d: 'M40.5 35 Q45 30.8 49.5 34.4' }, 'mascot-line'));
   else g.append(el('path', { d: 'M40.5 31 Q45 35.5 49.5 30.3' }, 'mascot-line'));
   return g;
 }

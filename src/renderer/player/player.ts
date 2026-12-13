@@ -1,5 +1,6 @@
 import { api } from '../shared/api';
 import { applyTheme } from '../shared/theme-runtime';
+import { fillMascots } from '../shared/mascot';
 import type { PlayerSettings } from '../../shared/settings';
 
 // TurboWarp's player and its addons are loaded by <script> tags.
@@ -15,12 +16,16 @@ const loading = $<HTMLDivElement>('loading');
 const loadingText = $<HTMLSpanElement>('loading-text');
 const playButton = document.querySelector<HTMLButtonElement>('.click-to-play')!;
 const errorText = $<HTMLParagraphElement>('error');
+fillMascots();
 
-function showError(message: string) {
-  state(`error: ${message}`);
+/** detail: the technical reason, shown small underneath for bug reports. */
+function showError(message: string, detail?: string) {
+  state(`error: ${message}${detail ? ` (${detail})` : ''}`);
+  $('error-detail').hidden = !detail;
+  $('error-detail').textContent = detail ?? '';
   loading.hidden = true;
   playButton.hidden = true;
-  errorText.hidden = false;
+  $('error-box').hidden = false;
   errorText.textContent = message;
   overlay.hidden = false;
 }
@@ -53,27 +58,33 @@ function applyLiveSettings(scaffolding: any, s: PlayerSettings, username: string
 // Hooked up before anything loads, so they work while a game is loading or after it failed to load.
 let gameReady = false; // once true, the game's own handlers manage the fullscreen top bar
 
-const toggleFullscreen = () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen(); // whole window, so the top bar can slide in
+// Fullscreen is the window's (main process). The page follows along: html.fullscreen, and a
+// "flagship-fullscreen" event for the parts below that react to it.
+let isFullscreen = false;
+const setFullscreenState = (on: boolean) => {
+  if (on === isFullscreen) return;
+  isFullscreen = on;
+  document.documentElement.classList.toggle('fullscreen', on);
+  window.dispatchEvent(new Event('flagship-fullscreen'));
 };
+api.onFullscreenChanged(setFullscreenState);
+void api.isFullscreen().then(setFullscreenState); // "Start in fullscreen" opens it that way
+const toggleFullscreen = () => api.setFullscreen(!isFullscreen);
 $('quit').addEventListener('click', () => window.close());
 $('paused-quit').addEventListener('click', () => window.close());
+$('error-quit').addEventListener('click', () => window.close());
 $('fullscreen').addEventListener('click', toggleFullscreen);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'F11') {
-    event.preventDefault();
-    toggleFullscreen();
-  }
+  // F11 and Esc are handled by the main process, so they work even while a big game keeps this page busy.
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
     event.preventDefault();
     window.close();
   }
 });
-document.addEventListener('fullscreenchange', () => {
-  $('fullscreen').textContent = document.fullscreenElement ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+window.addEventListener('flagship-fullscreen', () => {
+  $('fullscreen').textContent = isFullscreen ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
   // Still loading (or failed): keep the top bar visible so Quit stays reachable.
-  if (!gameReady) document.body.classList.toggle('show-controls', !!document.fullscreenElement);
+  if (!gameReady) document.body.classList.toggle('show-controls', isFullscreen);
 });
 
 // How long each loading step took (ms since the window started), for testing load speed.
@@ -93,7 +104,6 @@ async function main() {
   applyTheme(appSettings);
   api.onSettingsChanged((s) => applyTheme(s));
   if (!game) return showError("This game isn't in your library anymore.");
-  if (settings.startFullscreen) api.enterFullscreen(); // straight away, so the loading screen is fullscreen too
   document.title = `${game.title} — Flagship`;
   $('title').textContent = game.title;
 
@@ -159,10 +169,11 @@ async function main() {
     loadingText.textContent = 'Unpacking…';
     await scaffolding.loadProject(data);
     mark('loaded');
+    scaffolding.relayout(); // in case the window changed size while loading kept the page busy
     api.loadFinished();
   } catch (error) {
     api.loadFinished();
-    return showError(`Couldn't load this game: ${(error as Error).message}. Try re-downloading it from the library.`);
+    return showError("Couldn't load this game. Its file might be damaged, so try re-downloading it from the library.", (error as Error).message);
   }
 
   let started = false;
@@ -175,7 +186,7 @@ async function main() {
     if (started) return;
     started = true;
     // Started while fullscreen (e.g. "Start in fullscreen"): the bar goes away and the hint says how to get it back.
-    if (document.fullscreenElement) { revealControls(false, 0); showHint(); }
+    if (isFullscreen) { revealControls(false, 0); showHint(); }
     overlay.hidden = true;
     overlay.classList.remove('solid');
     playButton.hidden = true;
@@ -242,7 +253,7 @@ async function main() {
     }, delay);
   };
   document.addEventListener('mousemove', (event) => {
-    if (!document.fullscreenElement) return;
+    if (!isFullscreen) return;
     if (document.body.classList.contains('show-controls')) {
       revealControls(event.clientY <= controls.getBoundingClientRect().height + 12);
     } else if (event.clientY <= 2) {
@@ -254,7 +265,7 @@ async function main() {
   });
   // Clicking the game puts the bar away straight away.
   $('stage-wrap').addEventListener('pointerdown', () => {
-    if (document.fullscreenElement && started && !vm.isPaused()) revealControls(false, 0);
+    if (isFullscreen && started && !vm.isPaused()) revealControls(false, 0);
   });
   // When going fullscreen mid-game, say once where the buttons went.
   const hint = $<HTMLDivElement>('fs-hint');
@@ -270,9 +281,9 @@ async function main() {
   vm.runtime.on('RUNTIME_UNPAUSED', () => revealControls(false));
   gameReady = true;
   // Scaffolding only re-measures on window resize; fullscreen changes need a nudge.
-  document.addEventListener('fullscreenchange', () => {
-    revealControls(!!document.fullscreenElement && (!started || vm.isPaused()), 0);
-    if (!document.fullscreenElement) { document.body.classList.remove('show-controls'); hint.hidden = true; }
+  window.addEventListener('flagship-fullscreen', () => {
+    revealControls(isFullscreen && (!started || vm.isPaused()), 0);
+    if (!isFullscreen) { document.body.classList.remove('show-controls'); hint.hidden = true; }
     else if (started && !vm.isPaused()) showHint();
     scaffolding.relayout();
   });
@@ -291,4 +302,4 @@ async function main() {
   }
 }
 
-main().catch((error) => showError(`Something went wrong: ${(error as Error).message}`));
+main().catch((error) => showError('Something went wrong while starting this game.', (error as Error).message));

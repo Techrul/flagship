@@ -1170,13 +1170,25 @@ body:has(#status:not([hidden])) main { padding-bottom: 110px; }
 .tour-mascot { width: 62px; height: 72px; flex-shrink: 0; margin-top: 2px; }
 .tour-body h2 { font-size: 17px; margin: 2px 0 6px; }
 .tour-body p { margin: 0; color: var(--text-dim); line-height: 1.45; }
+.tour-username { display: block; width: 100%; margin-top: 12px; box-sizing: border-box; }
 .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
-.tour-dots { display: flex; gap: 5px; }
+.tour-dots { display: flex; gap: 4px; flex-shrink: 0; }
 .tour-dots span { width: 6px; height: 6px; border-radius: 3px; background: var(--border); transition: width 0.2s ease, background 0.2s ease; }
 .tour-dots span.on { width: 16px; background: var(--accent); }
 .tour-actions { display: flex; gap: 8px; align-items: center; }
-.tour-actions .link-button { margin-right: 4px; }
+.tour-actions .link-button { margin-right: 4px; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .tour-hole { transition: none; }
   .tour-card.tour-in { animation: none; }
 }
+
+/* ---------- More of the mascot ---------- */
+.status-mascot { display: inline-flex; width: 24px; height: 28px; margin: -4px -4px -4px -6px; }
+.status-mascot[hidden] { display: none; }
+.status-mascot .mascot { width: 100%; height: 100%; }
+.banner-mascot { width: 26px; height: 30px; flex-shrink: 0; }
+.uninstall-mascot { width: 58px; height: 66px; margin: 0 auto 6px; }
+.about-line { position: relative; padding-left: 52px; min-height: 48px; }
+.about-mascot { position: absolute; left: 0; top: 0; width: 40px; height: 46px; }
+/* The banner is accent-colored, same as the flag, so he gets a little dark badge to stand on. */
+.banner-mascot { box-sizing: border-box; width: 32px; height: 32px; padding: 2px 3px 1px; border-radius: 50%; background: var(--bg); }

@@ -159,9 +159,12 @@ function openPlayer(id: string): BrowserWindow {
     return existing;
   }
 
+  // "Start in fullscreen" opens the window fullscreen from the start, so it never resizes mid-load.
+  const startFullscreen = effectiveSettings(resolveProfile(settings.get(), game.profile).settings, game.settings).startFullscreen;
   const win = new BrowserWindow({
     width: 960,
     height: 760,
+    fullscreen: startFullscreen,
     backgroundColor: '#000000',
     title: game.title,
     icon: currentIcon(),
@@ -194,7 +197,16 @@ function openPlayer(id: string): BrowserWindow {
       event.preventDefault();
       win.close();
     }
+    // Same for F11 (fullscreen on/off), and Esc leaves fullscreen. Esc still reaches the game too.
+    if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat) {
+      event.preventDefault();
+      win.setFullScreen(!win.isFullScreen());
+    }
+    if (input.type === 'keyDown' && input.key === 'Escape' && win.isFullScreen()) win.setFullScreen(false);
   });
+  const tellFullscreen = () => { if (!win.isDestroyed()) win.webContents.send('player:fullscreen-changed', win.isFullScreen()); };
+  win.on('enter-full-screen', tellFullscreen);
+  win.on('leave-full-screen', tellFullscreen);
   let askingAboutHang = false;
   win.on('unresponsive', async () => {
     if (askingAboutHang || win.isDestroyed()) return;
@@ -291,12 +303,16 @@ function registerIpc(): void {
   ipcMain.handle('settings:get', () => settings.get());
 
   // A game finished loading (or failed to): background windows can be slowed down again to save power.
-  // "Start in fullscreen": browsers only allow fullscreen after a click, so main asks for it on the player's behalf.
-  // The code is fixed, and only runs in a player window.
-  ipcMain.on('player:fullscreen', (event) => {
-    if (event.sender.isDestroyed() || !event.sender.getURL().includes('/player/player.html')) return;
-    event.sender.executeJavaScript('document.fullscreenElement || document.documentElement.requestFullscreen().catch(() => {})', true).catch(() => {});
+  // Fullscreen is the window's own (like F11 in any app), not the page's: on some Linux desktops the page's
+  // fullscreen left a big game laid out at the old window size while it was busy loading.
+  const playerWindowOf = (sender: Electron.WebContents) => {
+    const win = BrowserWindow.fromWebContents(sender);
+    return win && [...playerWindows.values()].includes(win) ? win : null;
+  };
+  ipcMain.on('player:set-fullscreen', (event, on: unknown) => {
+    playerWindowOf(event.sender)?.setFullScreen(on === true);
   });
+  ipcMain.handle('player:is-fullscreen', (event) => playerWindowOf(event.sender)?.isFullScreen() ?? false);
   ipcMain.on('player:loaded', (event) => {
     if (!event.sender.isDestroyed()) event.sender.setBackgroundThrottling(true);
   });

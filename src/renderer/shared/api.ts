@@ -75,8 +75,10 @@ export interface FlagshipApi {
   reportAccent(color: string): void;
   /** Tells the app this game window finished loading (or failed to), so it can save power again in the background. */
   loadFinished(): void;
-  /** Puts the player window into fullscreen without needing a click (for "Start in fullscreen"). */
-  enterFullscreen(): void;
+  /** Game windows only: the window's own fullscreen (F11 does the same from the main process). */
+  setFullscreen(on: boolean): void;
+  isFullscreen(): Promise<boolean>;
+  onFullscreenChanged(callback: (on: boolean) => void): void;
   downgrade(): Promise<Result<{ mode: 'auto' | 'manual'; version: string; backup: string; command?: string }>>;
   uninstallPlan(): Promise<UninstallPlan & { dataFolder: string }>;
   uninstall(deleteData: boolean): Promise<Result<null>>;

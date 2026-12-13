@@ -34,12 +34,14 @@
   </header>
 
   <div id="status" class="status" hidden>
+    <span id="status-mascot" class="status-mascot" hidden></span>
     <span id="status-text"></span>
     <div class="progress"><div id="progress-bar"></div></div>
     <div id="status-actions" class="status-actions"></div>
   </div>
 
   <div id="update-banner" class="update-banner" hidden>
+    <i data-mascot="cheer" class="banner-mascot"></i>
     <span id="update-banner-text"></span>
     <button id="update-banner-button" type="button">Update now</button>
     <button id="update-banner-dismiss" class="link-button" type="button">Later</button>
@@ -364,7 +366,8 @@
           <button id="uninstall-open" class="secondary-button danger-text" type="button">Uninstall Flagship…</button>
         </div>
       </div>
-      <p class="intro">
+      <p class="intro about-line">
+        <i data-mascot="wave" class="about-mascot"></i>
         <strong>Flagship</strong> <span id="app-version"></span> (beta) · MIT licensed · <a href="https://github.com/Techrul/flagship" target="_blank">GitHub</a><br>
         Games run on the <a href="https://turbowarp.org/" target="_blank">TurboWarp</a> player and are downloaded with sb-downloader.
         Scratch projects belong to their creators. Flagship isn't affiliated with the Scratch Team or Scratch Foundation.
@@ -415,6 +418,7 @@
       <button id="uninstall-close" class="icon-button" type="button" aria-label="Close">✕</button>
     </header>
     <div class="dialog-body">
+      <i data-mascot="sad" class="uninstall-mascot"></i>
       <p id="uninstall-summary"></p>
       <div id="uninstall-manual-row" class="uninstall-manual" hidden>
         <code id="uninstall-manual"></code>

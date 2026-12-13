@@ -11,6 +11,7 @@ interface Step {
   target?: string;   // element id to spotlight; none = a centered card
   view?: TourView;   // switch to this page first
   mood?: Mood;
+  askUsername?: boolean; // shows a box for the default username, saved when moving on
 }
 
 const STEPS: Step[] = [
@@ -18,6 +19,12 @@ const STEPS: Step[] = [
     title: 'Hey, welcome to Flagship! 👋',
     text: "I'm the flag around here. Want a quick tour? It takes about 30 seconds.",
     mood: 'wave',
+  },
+  {
+    title: 'What should games call you?',
+    text: 'Some Scratch games greet you by name or keep saves per player. Totally optional, and you can change it in Settings or for each game.',
+    mood: 'curious',
+    askUsername: true,
   },
   {
     view: 'store', target: 'tab-store',
@@ -68,6 +75,17 @@ const GAP = 14;  // space between the spotlight and the card
 let showView: (view: TourView) => void = () => {};
 let currentView: () => TourView = () => 'library';
 let running: { root: HTMLElement; hole: HTMLElement; card: HTMLElement; index: number; returnTo: TourView; cleanup(): void } | null = null;
+let savedUsername = ''; // what Settings says, so the box starts with it
+
+/** Saves whatever is in the username box (if this step has one and it changed). */
+function saveUsername(): void {
+  const box = running?.card.querySelector<HTMLInputElement>('.tour-username');
+  if (!box) return;
+  const name = box.value.trim().slice(0, 32);
+  if (name === savedUsername) return;
+  savedUsername = name;
+  api.setSettings({ username: name });
+}
 
 export function initTour(opts: { showView(view: TourView): void; currentView(): TourView }): void {
   showView = opts.showView;
@@ -95,12 +113,15 @@ export function startTour(): void {
 
   const onKey = (event: KeyboardEvent) => {
     if (!running) return;
+    const typing = (event.target as HTMLElement)?.tagName === 'INPUT';
+    if (typing && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return; // move the text cursor instead
     if (event.key === 'Escape') finish();
+    else if (typing && event.key === 'Enter') go(running.index + 1);
     else if (event.key === 'ArrowRight') go(running.index + 1);
     else if (event.key === 'ArrowLeft') go(running.index - 1);
     else if (event.key === 'Tab') {
       // Keep focus inside the card.
-      const buttons = [...card.querySelectorAll<HTMLButtonElement>('button')];
+      const buttons = [...card.querySelectorAll<HTMLElement>('input, button')];
       const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
       const next = event.shiftKey ? (at <= 0 ? buttons.length - 1 : at - 1) : (at + 1) % buttons.length;
       buttons[next]?.focus();
@@ -113,6 +134,11 @@ export function startTour(): void {
   window.addEventListener('resize', onResize);
 
   document.body.append(root);
+  void api.getSettings().then((s) => {
+    savedUsername = s.username;
+    const box = card.querySelector<HTMLInputElement>('.tour-username');
+    if (box && !box.value) box.value = s.username;
+  });
   running = {
     root, hole, card, index: 0, returnTo,
     cleanup() {
@@ -126,6 +152,7 @@ export function startTour(): void {
 
 function go(index: number): void {
   if (!running) return;
+  saveUsername();
   if (index >= STEPS.length) return finish();
   index = Math.max(0, index);
   running.index = index;
@@ -157,6 +184,19 @@ function render(step: Step, index: number): void {
   const body = document.createElement('div');
   body.className = 'tour-body';
   body.append(title, text);
+  let box: HTMLInputElement | null = null;
+  if (step.askUsername) {
+    box = document.createElement('input');
+    box.className = 'text-input tour-username';
+    box.type = 'text';
+    box.maxLength = 32;
+    box.spellcheck = false;
+    box.autocomplete = 'off';
+    box.placeholder = 'Your Scratch username';
+    box.value = savedUsername;
+    box.setAttribute('aria-label', 'Username');
+    body.append(box);
+  }
 
   const dots = document.createElement('div');
   dots.className = 'tour-dots';
@@ -189,7 +229,7 @@ function render(step: Step, index: number): void {
   card.classList.remove('tour-in');
   void card.offsetWidth; // restart the pop-in animation
   card.classList.add('tour-in');
-  next.focus({ preventScroll: true });
+  (box ?? next).focus({ preventScroll: true });
 }
 
 /** Moves the spotlight onto the step's element and puts the card next to it (or in the middle). */
@@ -230,6 +270,7 @@ function place(step: Step): void {
 
 function finish(): void {
   if (!running) return;
+  saveUsername();
   const { returnTo } = running;
   running.cleanup();
   running = null;

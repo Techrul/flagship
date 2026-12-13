@@ -113,7 +113,8 @@ i[data-mascot] { display: block; }
 /* The cloth ripples from the pole; how much depends on the mood. */
 .mascot-cloth { transform-box: view-box; transform-origin: 18px 29px; animation: mascot-ripple 2.6s ease-in-out infinite; }
 .mascot-wave .mascot-cloth { animation: mascot-wave 1.5s ease-in-out infinite; }
-.mascot-sleepy .mascot-cloth { transform-origin: 18px 11px; animation: mascot-droop 4.5s ease-in-out infinite; }
+.mascot-sleepy .mascot-cloth, .mascot-sad .mascot-cloth { transform-origin: 18px 11px; animation: mascot-droop 4.5s ease-in-out infinite; }
+.mascot-brow { stroke-width: 1.8; }
 .mascot-cheer { animation: mascot-hop 0.9s ease-in-out infinite; }
 .mascot-cheer .mascot-cloth { animation-duration: 0.9s; }
 .mascot-wave .mascot-eyes, .mascot-curious .mascot-eyes { transform-box: fill-box; transform-origin: center; animation: mascot-blink 4.6s infinite; }

@@ -29,6 +29,78 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_FS_LOADING) {
+    // Going fullscreen while a big game is still loading: the page must re-lay itself out to the new size.
+    ctx.library.add(
+      { id: '105', title: 'Big Loader', author: 'flagship-dev', instructions: '', description: '' },
+      { data: fs.readFileSync(process.env.FLAGSHIP_FS_LOADING), type: 'sb3' }, null,
+    );
+    const p = ctx.openPlayer('105');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    const probe = `(() => { const c = document.querySelector('.controls').getBoundingClientRect(); const s = document.getElementById('stage-wrap').getBoundingClientRect();
+      return (window.__flagshipState || '?') + ' | fs ' + document.documentElement.classList.contains('fullscreen') + ' | inner ' + innerWidth + 'x' + innerHeight + ' | bar ' + Math.round(c.width) + ' | stage ' + Math.round(s.width) + 'x' + Math.round(s.height) + ' | ' + document.getElementById('loading-text').textContent; })()`;
+    for (let i = 0; i < 400; i++) {
+      const text = await pjs(`document.getElementById('loading-text').textContent`).catch(() => '');
+      if (/images and sounds/.test(text)) break;
+      await wait(25);
+    }
+    log('window bounds before:', JSON.stringify(p.getContentBounds()));
+    log('before:', await pjs(probe));
+    p.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' });
+    p.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F11' });
+    const t0 = Date.now();
+    for (let i = 0; i < 40; i++) {
+      await wait(250);
+      const r = await pjs(probe).catch((e) => 'js error ' + e);
+      log(`+${Date.now() - t0}ms`, r, '| window', JSON.stringify(p.getContentBounds()));
+      if (i === 3) await shot(p, 'fs-loading-1s');
+      if (/running|ready/.test(r) && i > 8) break;
+    }
+    await shot(p, 'fs-loading-after');
+    p.close();
+    return;
+  }
+  if (process.env.FLAGSHIP_MASCOT_SPOTS) {
+    // Every place the mascot shows up outside the tour and empty pages.
+    win.setSize(1100, 760);
+    await js(`(() => { document.getElementById('status').hidden = true; })()`);
+    // A game that's still loading, and one that can't load.
+    ctx.library.add({ id: '105', title: 'Big Loader', author: 'x', instructions: '', description: '' },
+      { data: fs.readFileSync(process.env.FLAGSHIP_MASCOT_SPOTS), type: 'sb3' }, null);
+    ctx.library.add({ id: '106', title: 'Broken Game', author: 'x', instructions: '', description: '' },
+      { data: new Uint8Array([1, 2, 3, 4]), type: 'sb3' }, null);
+    const loadingWin = ctx.openPlayer('105');
+    for (let i = 0; i < 200; i++) {
+      if (/images and sounds/.test(await loadingWin.webContents.executeJavaScript(`document.getElementById('loading-text').textContent`).catch(() => ''))) break;
+      await wait(25);
+    }
+    await wait(300);
+    await shot(loadingWin, 'spot-player-loading');
+    loadingWin.close();
+    const broken = ctx.openPlayer('106');
+    for (let i = 0; i < 80 && !/error/.test(await broken.webContents.executeJavaScript(`window.__flagshipState || ''`).catch(() => '')); i++) await wait(100);
+    await wait(300);
+    await shot(broken, 'spot-player-error');
+    broken.close();
+    // Status pill: good news and an error.
+    await js(`document.getElementById('add-input').value = 'not a link'; document.getElementById('add-form').requestSubmit()`);
+    await wait(400);
+    await shot(win, 'spot-status-error');
+    // Update banner (shown by hand; there's no real update in the test).
+    await js(`(() => { document.getElementById('update-banner').hidden = false; document.getElementById('update-banner-text').textContent = 'Flagship 0.7.0 is out!'; })()`);
+    await wait(200);
+    await shot(win, 'spot-update-banner');
+    // Settings: the about line, and the uninstall dialog.
+    await js(`document.getElementById('nav-settings').click()`);
+    await wait(400);
+    await js(`document.getElementById('about').scrollIntoView({ block: 'end' })`);
+    await wait(300);
+    await shot(win, 'spot-about');
+    await js(`document.getElementById('uninstall-open').click()`);
+    await wait(700);
+    await shot(win, 'spot-uninstall');
+    return;
+  }
   if (process.env.FLAGSHIP_PLAYER_UI_CHECK) {
     // Per-game username, Start in fullscreen, and a fullscreen top bar that stays out of the game's way.
     await js(`window.flagship.setSettings({ username: 'GlobalName' })`);
@@ -39,7 +111,7 @@ export async function runSmokeTest(ctx: {
     for (let i = 0; i < 60 && (await pjs(`window.__flagshipState || ''`).catch(() => '')) !== 'running'; i++) await wait(250);
     await wait(500);
     const bar = `document.body.classList.contains('show-controls') ? 'bar shown' : 'bar hidden'`;
-    log('player:', await pjs(`window.__flagshipState + ' | fullscreen ' + !!document.fullscreenElement + ' | username ' + window.__flagshipSettings.username + ' | ' + (${bar}) + ' | hint ' + !document.getElementById('fs-hint').hidden`));
+    log('player:', await pjs(`window.__flagshipState + ' | fullscreen ' + document.documentElement.classList.contains('fullscreen') + ' | username ' + window.__flagshipSettings.username + ' | ' + (${bar}) + ' | hint ' + !document.getElementById('fs-hint').hidden`));
     await shot(p, 'player-fullscreen-start');
     const move = async (y: number) => p.webContents.sendInputEvent({ type: 'mouseMove', x: 300, y });
     await move(30); await wait(150); await move(28); await wait(400);
@@ -91,13 +163,17 @@ export async function runSmokeTest(ctx: {
       await wait(300);
       log('before tour, settings', await js(`document.getElementById('settings-view').hidden ? 'hidden' : 'shown'`));
       await js(`document.getElementById('tour-replay').click()`);
-      for (let step = 0; step < 9; step++) {
+      for (let step = 0; step < 10; step++) {
         await wait(650);
+        if (step === 1 && width === 1280) {
+          await js(`(() => { const b = document.querySelector('.tour-username'); b.value = '  TourTester '; })()`);
+        }
         log(`${width}px step ${step + 1}:`, await js(check));
         await shot(win, `tour-${width}-${step + 1}`);
         await js(`document.querySelector('.tour-actions .primary-button').click()`);
       }
       await wait(400);
+      log('username after the tour:', await js(`window.flagship.getSettings().then((s) => s.username)`));
       log(`${width}px after:`, await js(`(document.querySelector('.tour') ? 'tour still open' : 'tour closed') + ' | visible: ' + ['library-view','store-view','downloads-view','settings-view'].filter((id) => !document.getElementById(id).hidden).join(',')`), 'tourSeen', await js(`window.flagship.getSettings().then((s) => s.tourSeen)`));
     }
     // Esc skips from the middle.
@@ -115,7 +191,7 @@ export async function runSmokeTest(ctx: {
     }
     // A close-up of every mood, to judge the drawing itself. The cheering one only lives in the tour's last step.
     await js(`document.getElementById('tour-replay').click()`);
-    for (let i = 0; i < 8; i++) await js(`document.querySelector('.tour-actions .primary-button').click()`);
+    for (let i = 0; i < 9; i++) await js(`document.querySelector('.tour-actions .primary-button').click()`);
     await wait(300);
     await js(`(() => { const box = document.createElement('div');
       box.style.cssText = 'position:fixed;inset:0;z-index:2000;background:var(--bg);display:flex;gap:40px;align-items:center;justify-content:center';
@@ -760,7 +836,7 @@ export async function runSmokeTest(ctx: {
   // Fullscreen: the whole window, top bar visible while paused, slides in at the top edge while playing.
   await pjs(`document.getElementById('fullscreen').click()`);
   await wait(1200);
-  log('fullscreen:', await pjs(`!!document.fullscreenElement`), '| top bar shown while paused:', await pjs(`document.body.classList.contains('show-controls')`));
+  log('fullscreen:', await pjs(`document.documentElement.classList.contains('fullscreen')`), '| top bar shown while paused:', await pjs(`document.body.classList.contains('show-controls')`));
   await shot(player, 'player-fullscreen-paused');
   await pjs(`document.getElementById('resume').click()`);
   await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 300 }))`);
@@ -768,10 +844,14 @@ export async function runSmokeTest(ctx: {
   log('fullscreen, playing, mouse in the middle → top bar shown:', await pjs(`document.body.classList.contains('show-controls')`));
   await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 10 }))`);
   await wait(400);
+  log('mouse 10px from the top → top bar shown (must be false):', await pjs(`document.body.classList.contains('show-controls')`));
+  await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 0 }))`);
+  await wait(400);
   log('mouse at the top edge → top bar shown:', await pjs(`document.body.classList.contains('show-controls')`));
   await shot(player, 'player-fullscreen-topbar');
-  await pjs(`document.exitFullscreen()`);
+  await pjs(`document.getElementById('fullscreen').click()`); // leave fullscreen
   await wait(800);
+  log('left fullscreen:', !player.isFullScreen(), await pjs(`!document.documentElement.classList.contains('fullscreen')`));
   await pjs(`window.__flagshipVm.setPaused(true)`);
   await wait(300);
   log('resume button offset from stage center [x, y] px:', await centerOff('#resume'));

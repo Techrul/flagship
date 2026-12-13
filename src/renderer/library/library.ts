@@ -4,7 +4,7 @@ import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared
 import { initStoreCurator, openAddToStore } from './store-curator';
 import { initStoreView, showStore, storeGameFor, viewInStore } from './store-view';
 import { fillIcons } from '../shared/icons';
-import { fillMascots } from '../shared/mascot';
+import { fillMascots, mascot } from '../shared/mascot';
 import { initTour, startTour } from './tour';
 import { ask } from '../shared/dialogs';
 import { currentDownload, currentDownloads, downloadActions, initDownloadsView, onDownloads, statusLine } from './downloads-view';
@@ -73,9 +73,16 @@ document.addEventListener('keydown', (event) => {
 // ---------- status bar ----------
 let hideTimer: number | undefined;
 let pillShowsDownload = false;
+const statusMascot = $<HTMLSpanElement>('status-mascot');
+/** The little flag in the status pill: cheering for good news, sad for errors, gone otherwise. */
+function setStatusMascot(mood: 'cheer' | 'sad' | null) {
+  statusMascot.hidden = !mood;
+  statusMascot.replaceChildren(...(mood ? [mascot(mood)] : []));
+}
 function showStatus(text: string, opts: { error?: boolean; progress?: number; autoHide?: boolean } = {}) {
   window.clearTimeout(hideTimer);
   pillShowsDownload = false;
+  setStatusMascot(opts.error ? 'sad' : opts.autoHide && opts.progress === 1 ? 'cheer' : null);
   $('status-actions').replaceChildren();
   status.classList.remove('clickable');
   status.hidden = false;
@@ -94,6 +101,7 @@ function showDownloadPill(items: DownloadItem[]): void {
     return;
   }
   window.clearTimeout(hideTimer);
+  if (!pillShowsDownload) setStatusMascot(null);
   pillShowsDownload = true;
   status.hidden = false;
   status.classList.remove('error');

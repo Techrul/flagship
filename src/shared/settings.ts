@@ -261,7 +261,7 @@ export const PLAYER_SETTING_GROUPS: SettingGroup[] = [
       },
       {
         key: 'startFullscreen', type: 'toggle', label: 'Start in fullscreen',
-        description: 'Opens the game fullscreen. Press F11 or Esc to leave it. Touch the very top of the screen to bring back the buttons.',
+        description: 'Opens the game fullscreen. Press F11 or Esc to leave it. Push the mouse against the top of the screen to bring back the buttons.',
       },
     ],
   },
