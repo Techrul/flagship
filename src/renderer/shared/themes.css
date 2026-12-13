@@ -94,3 +94,38 @@ i[data-icon] { display: inline-flex; font-style: normal; }
 }
 ::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: color-mix(in srgb, var(--text-dim) 65%, transparent); }
 ::-webkit-scrollbar-thumb:active { background-color: var(--accent); }
+
+/* ---------- The mascot (see shared/mascot.ts): a little flag with a face, in the theme's colors ---------- */
+i[data-mascot] { display: block; }
+.mascot { display: block; overflow: visible; }
+.mascot-pole { fill: var(--text); opacity: 0.85; }
+.mascot-knob { fill: var(--accent); }
+.mascot-shadow { fill: var(--text); opacity: 0.16; }
+.mascot-flag { fill: var(--accent); stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.mascot-eye, .mascot-mouth-open { fill: var(--accent-text); }
+.mascot-shine { fill: var(--accent); }
+.mascot-line { fill: none; stroke: var(--accent-text); stroke-width: 2.4; stroke-linecap: round; }
+.mascot-cheek { fill: #ff6f91; opacity: 0.55; }
+.mascot-z { fill: var(--text-dim); font: 700 13px var(--font); animation: mascot-z 3.2s ease-in-out infinite; }
+.mascot-z2 { font-size: 10px; animation-delay: 1.1s; }
+.mascot-spark { fill: var(--accent); transform-box: fill-box; transform-origin: center; animation: mascot-spark 1.4s ease-in-out infinite; }
+
+/* The cloth ripples from the pole; how much depends on the mood. */
+.mascot-cloth { transform-box: view-box; transform-origin: 18px 29px; animation: mascot-ripple 2.6s ease-in-out infinite; }
+.mascot-wave .mascot-cloth { animation: mascot-wave 1.5s ease-in-out infinite; }
+.mascot-sleepy .mascot-cloth { transform-origin: 18px 11px; animation: mascot-droop 4.5s ease-in-out infinite; }
+.mascot-cheer { animation: mascot-hop 0.9s ease-in-out infinite; }
+.mascot-cheer .mascot-cloth { animation-duration: 0.9s; }
+.mascot-wave .mascot-eyes, .mascot-curious .mascot-eyes { transform-box: fill-box; transform-origin: center; animation: mascot-blink 4.6s infinite; }
+
+@keyframes mascot-ripple { 0%, 100% { transform: none; } 50% { transform: skewY(-3deg) scaleX(0.97); } }
+@keyframes mascot-wave { 0%, 100% { transform: skewY(2deg); } 50% { transform: skewY(-7deg) scaleX(0.94); } }
+@keyframes mascot-droop { 0%, 100% { transform: skewY(8deg) scaleX(0.96); } 50% { transform: skewY(11deg) scaleX(0.94); } }
+@keyframes mascot-hop { 0%, 100% { transform: none; } 45% { transform: translateY(-5px); } }
+@keyframes mascot-blink { 0%, 93%, 100% { transform: none; } 96% { transform: scaleY(0.1); } }
+@keyframes mascot-z { 0% { opacity: 0; transform: translateY(4px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(-6px); } }
+@keyframes mascot-spark { 0%, 100% { transform: scale(0.5); opacity: 0.3; } 50% { transform: scale(1.15); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot, .mascot * { animation: none !important; }
+}

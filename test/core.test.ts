@@ -109,6 +109,18 @@ test('settings store saves, ignores junk, keeps good values', () => {
   assert.equal(new SettingsStore(dir).get().accent, null);
 });
 
+test('the welcome tour shows once: new installs and upgrades see it, then it stays done', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-test-'));
+  assert.equal(new SettingsStore(dir).get().tourSeen, false);         // brand new
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ version: 2, theme: 'oled', accent: null, username: '', defaultProfile: 'enhanced', customProfiles: [] }));
+  const store = new SettingsStore(dir);
+  assert.equal(store.get().tourSeen, false);                          // upgrading from 0.6.0
+  store.update({ tourSeen: 'yes' });
+  assert.equal(new SettingsStore(dir).get().tourSeen, false);         // junk ignored
+  store.update({ tourSeen: true });
+  assert.equal(new SettingsStore(dir).get().tourSeen, true);          // finished or skipped
+});
+
 test('profiles: create, edit, default, delete; built-ins are protected', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-test-'));
   const store = new SettingsStore(dir);

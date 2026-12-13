@@ -4,6 +4,8 @@ import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared
 import { initStoreCurator, openAddToStore } from './store-curator';
 import { initStoreView, showStore, storeGameFor, viewInStore } from './store-view';
 import { fillIcons } from '../shared/icons';
+import { fillMascots } from '../shared/mascot';
+import { initTour, startTour } from './tour';
 import { ask } from '../shared/dialogs';
 import { currentDownload, currentDownloads, downloadActions, initDownloadsView, onDownloads, statusLine } from './downloads-view';
 import { formatBytes, isActive } from '../../shared/downloads';
@@ -16,6 +18,7 @@ import {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 fillIcons(); // the line icons written into the page's HTML
+fillMascots(); // and the little flag guy in the empty pages
 
 const grid = $<HTMLDivElement>('grid');
 const empty = $<HTMLDivElement>('empty');
@@ -57,6 +60,11 @@ $('nav-library').addEventListener('click', () => showView('library'));
 $('tab-library').addEventListener('click', () => showView('library'));
 $('tab-store').addEventListener('click', () => showView('store'));
 $('tab-downloads').addEventListener('click', () => showView('downloads'));
+initTour({
+  showView,
+  currentView: () => (!settingsView.hidden ? 'settings' : !storeView.hidden ? 'store' : !downloadsView.hidden ? 'downloads' : 'library'),
+});
+$('tour-replay').addEventListener('click', startTour);
 document.addEventListener('keydown', (event) => {
   const dialogOpen = document.querySelector('dialog[open]');
   if (event.key === 'Escape' && !settingsView.hidden && !dialogOpen) showView(lastMainView);
@@ -406,4 +414,5 @@ initSettings({
   renderAddProfile();
   refresh();
   checkForUpdates(true); // quiet: only shows a banner if there's something new
+  if (!getSettings().tourSeen) startTour(); // first launch: say hi
 });

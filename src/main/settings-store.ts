@@ -35,12 +35,16 @@ interface StoredSettings {
   libraryScale?: number;
   customOrder?: unknown;
   storeCurator?: boolean;
+  tourSeen?: boolean;
 }
 
 function cleanName(name: unknown, fallback: string): string {
   const text = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
   return text || fallback;
 }
+
+/** Settings for a new install. The smoke test drives the UI itself, so it skips the welcome tour. */
+const fresh = (): AppSettings => ({ ...structuredClone(DEFAULT_APP_SETTINGS), tourSeen: !!process.env.FLAGSHIP_SMOKE });
 
 export class SettingsStore {
   private readonly file: string;
@@ -53,13 +57,13 @@ export class SettingsStore {
   }
 
   private read(): AppSettings {
-    if (!fs.existsSync(this.file)) return structuredClone(DEFAULT_APP_SETTINGS);
+    if (!fs.existsSync(this.file)) return fresh();
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       return raw?.version === 2 ? this.fromStored(raw) : this.migrateV1(raw);
     } catch {
       fs.copyFileSync(this.file, `${this.file}.corrupt-${Date.now()}`);
-      return structuredClone(DEFAULT_APP_SETTINGS);
+      return fresh();
     }
   }
 
@@ -113,6 +117,7 @@ export class SettingsStore {
       libraryScale: clampScale(raw?.libraryScale),
       customOrder: cleanOrder(raw?.customOrder),
       storeCurator: raw?.storeCurator === true,
+      tourSeen: raw?.tourSeen === true || !!process.env.FLAGSHIP_SMOKE, // see fresh()
     };
   }
 
@@ -135,6 +140,7 @@ export class SettingsStore {
       libraryScale: this.settings.libraryScale,
       customOrder: this.settings.customOrder,
       storeCurator: this.settings.storeCurator,
+      tourSeen: this.settings.tourSeen,
     };
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(stored, null, 2));
@@ -162,6 +168,7 @@ export class SettingsStore {
     if (LIBRARY_SORTS.some((s) => s.id === patch?.librarySort)) next.librarySort = patch.librarySort;
     if (typeof patch?.favoritesFirst === 'boolean') next.favoritesFirst = patch.favoritesFirst;
     if (typeof patch?.storeCurator === 'boolean') next.storeCurator = patch.storeCurator;
+    if (typeof patch?.tourSeen === 'boolean') next.tourSeen = patch.tourSeen;
     if (Array.isArray(patch?.customOrder)) next.customOrder = cleanOrder(patch.customOrder);
     if (typeof patch?.libraryScale === 'number') next.libraryScale = clampScale(patch.libraryScale, next.libraryScale);
     if (typeof patch?.themedIcon === 'boolean') next.themedIcon = patch.themedIcon;

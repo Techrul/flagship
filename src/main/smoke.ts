@@ -29,6 +29,57 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_TOUR_CHECK) {
+    // The welcome tour, started from Settings: every step's card must be fully on screen, at two window sizes.
+    const check = `(() => {
+      const c = document.querySelector('.tour-card'); if (!c) return 'no tour';
+      const r = c.getBoundingClientRect(); const h = document.querySelector('.tour-hole').getBoundingClientRect();
+      const on = r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+      const overlap = h.width > 0 && !(r.bottom <= h.top || r.top >= h.bottom || r.right <= h.left || r.left >= h.right);
+      return document.getElementById('tour-title').textContent + ' | ' + c.dataset.side + (on ? ' | on screen' : ' | OFF SCREEN') + (overlap ? ' | COVERS TARGET' : '') + ' | focus ' + document.activeElement.textContent + ' | hole ' + [h.left, h.top, h.width, h.height].map(Math.round).join(',');
+    })()`;
+    for (const [width, height] of [[1280, 800], [860, 640]]) {
+      win.setSize(width, height);
+      await wait(400);
+      await js(`document.getElementById('settings-view').hidden && document.getElementById('nav-settings').click()`);
+      await wait(300);
+      log('before tour, settings', await js(`document.getElementById('settings-view').hidden ? 'hidden' : 'shown'`));
+      await js(`document.getElementById('tour-replay').click()`);
+      for (let step = 0; step < 9; step++) {
+        await wait(650);
+        log(`${width}px step ${step + 1}:`, await js(check));
+        await shot(win, `tour-${width}-${step + 1}`);
+        await js(`document.querySelector('.tour-actions .primary-button').click()`);
+      }
+      await wait(400);
+      log(`${width}px after:`, await js(`(document.querySelector('.tour') ? 'tour still open' : 'tour closed') + ' | visible: ' + ['library-view','store-view','downloads-view','settings-view'].filter((id) => !document.getElementById(id).hidden).join(',')`), 'tourSeen', await js(`window.flagship.getSettings().then((s) => s.tourSeen)`));
+    }
+    // Esc skips from the middle.
+    await js(`document.getElementById('tour-replay').click()`);
+    await wait(300);
+    await js(`document.querySelector('.tour-actions .primary-button').click()`);
+    await wait(300);
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await wait(300);
+    log('after Esc:', await js(`document.querySelector('.tour') ? 'tour still open' : 'tour closed'`));
+    for (const view of ['tab-library', 'tab-downloads']) {
+      await js(`document.getElementById('${view}').click()`);
+      await wait(500);
+      await shot(win, `mascot-${view}`);
+    }
+    // A close-up of every mood, to judge the drawing itself. The cheering one only lives in the tour's last step.
+    await js(`document.getElementById('tour-replay').click()`);
+    for (let i = 0; i < 8; i++) await js(`document.querySelector('.tour-actions .primary-button').click()`);
+    await wait(300);
+    await js(`(() => { const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;z-index:2000;background:var(--bg);display:flex;gap:40px;align-items:center;justify-content:center';
+      for (const sel of ['#empty .mascot', '#browse-none .mascot', '#downloads-empty .mascot', '.tour-mascot']) {
+        const m = document.querySelector(sel).cloneNode(true); m.style.cssText = 'width:170px;height:196px;margin:0'; box.append(m); }
+      document.body.append(box); })()`);
+    await wait(500);
+    await shot(win, 'mascot-zoo');
+    return;
+  }
   if (process.env.FLAGSHIP_ABOUT_CHECK) {
     // Each part of "About this game" that's cut off must have a working Show more.
     await js(`document.getElementById('tab-store').click()`);

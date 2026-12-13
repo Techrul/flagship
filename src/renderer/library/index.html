@@ -75,11 +75,7 @@
       </section>
     </div>
     <div id="empty" class="empty" hidden>
-      <svg class="empty-flag" viewBox="0 0 64 72" aria-hidden="true">
-        <ellipse class="empty-flag-base" cx="17" cy="66" rx="9" ry="3.5"/>
-        <rect class="empty-flag-pole" x="14" y="6" width="6" height="60" rx="3"/>
-        <path class="empty-flag-cloth" d="M20 9 L56 23.5 Q58 24.5 56 25.5 L20 40 Z"/>
-      </svg>
+      <i data-mascot="wave" class="empty-mascot"></i>
       <h2>Your library is empty</h2>
       <p>Paste a link like <code>scratch.mit.edu/projects/104</code> up top to add your first game.</p>
     </div>
@@ -143,17 +139,14 @@
       <div id="browse-tags" class="tag-chips"></div>
       <div id="browse-grid" class="store-grid"></div>
       <div id="browse-none" class="empty-small" hidden>
+        <i data-mascot="curious" class="none-mascot"></i>
         <p id="browse-none-text">No games match that. Try fewer words, or another tag.</p>
         <button id="browse-none-get" class="primary-button" type="button" hidden>Download from Scratch</button>
       </div>
     </div>
 
     <div id="store-empty" class="empty" hidden>
-      <svg class="empty-flag" viewBox="0 0 64 72" aria-hidden="true">
-        <ellipse class="empty-flag-base" cx="17" cy="66" rx="9" ry="3.5"/>
-        <rect class="empty-flag-pole" x="14" y="6" width="6" height="60" rx="3"/>
-        <path class="empty-flag-cloth" d="M20 9 L56 23.5 Q58 24.5 56 25.5 L20 40 Z"/>
-      </svg>
+      <i data-mascot="sleepy" class="empty-mascot"></i>
       <h2 id="store-empty-title">The Store is empty</h2>
       <p id="store-empty-text">No games here yet. Check back soon!</p>
     </div>
@@ -168,7 +161,7 @@
     </div>
     <div id="downloads-list" class="downloads-list"></div>
     <div id="downloads-empty" class="dl-empty">
-      <i data-icon="download"></i>
+      <i data-mascot="sleepy" class="dl-mascot"></i>
       <b>Nothing downloading</b>
       <p>Games you download from the Store or add by link show up here.</p>
       <button id="downloads-to-store" class="primary-button" type="button"><i data-icon="store"></i><span>Browse the Store</span></button>
@@ -342,6 +335,15 @@
         </div>
         <div class="setting-control">
           <button id="downgrade" class="secondary-button" type="button">Back to stable now…</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-text">
+          <div class="setting-label">Welcome tour</div>
+          <p class="setting-description">A 30-second walkthrough of the Store, downloads, your library and the handy shortcuts.</p>
+        </div>
+        <div class="setting-control">
+          <button id="tour-replay" class="secondary-button" type="button"><i data-icon="sparkle"></i><span>Show the tour</span></button>
         </div>
       </div>
       <div class="setting-row">
