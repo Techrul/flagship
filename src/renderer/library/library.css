@@ -938,8 +938,9 @@ kbd {
 .about-text {
   margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 14px;
   max-height: calc(1.5em * 7); overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
+/* Faded at the bottom only when there's more to read (with "Show more" under it). */
+.about-text.clamped { -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); }
 .about-text.open { max-height: none; -webkit-mask-image: none; }
 .about-more { margin-top: 4px; }
 .about-empty { margin: 8px 0 0; font-size: 13px; }

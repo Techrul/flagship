@@ -29,6 +29,30 @@ export async function runSmokeTest(ctx: {
       thumb ? fs.readFileSync(thumb) : null,
     );
   }
+  if (process.env.FLAGSHIP_ABOUT_CHECK) {
+    // Each part of "About this game" that's cut off must have a working Show more.
+    await js(`document.getElementById('tab-store').click()`);
+    await wait(1500);
+    const measure = `[...document.querySelectorAll('#details-about .about-part')].map((p) => {
+      const t = p.querySelector('.about-text'); const b = p.querySelector('.about-more');
+      return p.querySelector('h4').textContent + ': text ' + t.scrollHeight + 'px, shown ' + t.clientHeight + 'px, button ' + (b.hidden ? 'hidden' : 'shown') + ', faded ' + (getComputedStyle(t).webkitMaskImage !== 'none');
+    }).join(' | ')`;
+    for (const which of ['first', 'again']) {
+      await js(`document.querySelector('.folder-tile').click()`);
+      await wait(600);
+      await js(`document.querySelector('#browse-grid .scard[data-id="536697778"] .scard-art').click()`);
+      await wait(1200);
+      log(`about (${which} open):`, await js(measure));
+      await js(`[...document.querySelectorAll('#details-about .about-more')].filter((b) => !b.hidden).forEach((b) => b.click())`);
+      await wait(200);
+      log('  after Show more:', await js(measure));
+      await shot(win, `about-${which}`);
+      await js(`document.getElementById('details-close').click()`);
+      await js(`document.getElementById('browse-back').click()`);
+      await wait(400);
+    }
+    return;
+  }
   if (process.env.FLAGSHIP_OVERFLOW_CHECK) {
     // Nothing may stick out sideways (that makes a horizontal scrollbar), at a few window widths.
     const offenders = `(() => {

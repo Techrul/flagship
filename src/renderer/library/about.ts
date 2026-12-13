@@ -33,13 +33,20 @@ export function renderAbout(box: HTMLElement, about: { instructions: string; des
     part.append(head, text, more);
     return part;
   }));
-  // Only offer "Show more" where the text is actually cut off (needs layout, so after it's on screen).
-  requestAnimationFrame(() => {
-    for (const part of box.querySelectorAll('.about-part')) {
-      const text = part.querySelector<HTMLElement>('.about-text')!;
-      part.querySelector<HTMLElement>('.about-more')!.hidden = text.scrollHeight <= text.clientHeight + 2;
-    }
-  });
+  // Only where the text is actually cut off: the fade at the bottom and "Show more". Checked once it's on screen,
+  // and again whenever its width changes (a narrower window means more lines).
+  for (const part of box.querySelectorAll<HTMLElement>('.about-part')) {
+    const text = part.querySelector<HTMLElement>('.about-text')!;
+    const more = part.querySelector<HTMLElement>('.about-more')!;
+    const check = () => {
+      if (text.classList.contains('open')) return; // expanded: leave it
+      const cut = text.scrollHeight > text.clientHeight + 2;
+      text.classList.toggle('clamped', cut);
+      more.hidden = !cut;
+    };
+    requestAnimationFrame(check);
+    new ResizeObserver(check).observe(text);
+  }
 }
 
 /** A one-line state in the About box (loading, nothing written, couldn't load). */
