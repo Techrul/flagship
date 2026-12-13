@@ -219,6 +219,11 @@ export async function runSmokeTest(ctx: {
   win.webContents.reload();
   await wait(2000);
   await shot(win, 'library');
+  await js(`document.getElementById('tab-downloads').click()`);
+  await wait(300);
+  await shot(win, 'downloads-empty');
+  await js(`document.getElementById('tab-library').click()`);
+  await wait(300);
   log('library header:', await js(`document.getElementById('count').textContent`), '| card:', await js(`[...document.querySelectorAll('.card .card-meta')].slice(0, 2).map((e) => e.textContent).join(' / ')`));
   log('add-game profiles:', await js(`[...document.querySelectorAll('#add-profile option')].map(o => o.textContent).join(' | ')`));
 
