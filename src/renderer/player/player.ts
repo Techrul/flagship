@@ -1,6 +1,7 @@
 import { api } from '../shared/api';
 import { applyTheme } from '../shared/theme-runtime';
-import { fillMascots } from '../shared/mascot';
+import { fillMascots, mascot } from '../shared/mascot';
+import { createLoadStack } from './load-blocks';
 import type { PlayerSettings } from '../../shared/settings';
 
 // TurboWarp's player and its addons are loaded by <script> tags.
@@ -146,7 +147,10 @@ async function main() {
   api.onSettingsChanged((s) => { globalUsername = s.username; refresh(); });
   api.onGameSettingsChanged((p) => { if (p.id === id) refresh(); });
 
-  // Progress bar: TurboWarp counts the game's images and sounds as it gets them ready.
+  // Progress bar (and the stack of code blocks): TurboWarp counts the game's images and sounds as it gets them ready.
+  const stack = createLoadStack($('load-stack'));
+  let cheered = false;
+  stack(0);
   const bar = $<HTMLDivElement>('load-bar');
   const barFill = $<HTMLDivElement>('load-bar-fill');
   let lastPaint = 0;
@@ -160,6 +164,8 @@ async function main() {
     lastPaint = now;
     bar.hidden = false;
     barFill.style.width = `${(finished / total) * 100}%`;
+    stack(finished / total);
+    if (done && !cheered) { cheered = true; document.querySelector('.load-mascot')?.replaceWith(mascot('cheer', 'load-mascot')); } // all snapped together!
     loadingText.textContent = done ? 'Starting…' : `Loading images and sounds… ${finished} / ${total}`;
   });
   try {

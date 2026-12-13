@@ -2,7 +2,7 @@
 // "folder") and a Browse page with search, tags and sorting. Data comes from Techrul/flagship-store.
 // Everything shown here came from the internet, so it only ever goes onto the page as text, never as HTML.
 import { api } from '../shared/api';
-import { icon, setIcon, withIcon } from '../shared/icons';
+import { fillIcons, icon, setIcon, withIcon } from '../shared/icons';
 import { parseProjectInput } from '../../shared/project-input';
 import { aboutMessage, renderAbout } from './about';
 import { onDownloads, statusLine } from './downloads-view';
@@ -131,6 +131,8 @@ function renderCard(game: StoreGame): HTMLElement {
   return card;
 }
 
+const rowWatchers: ResizeObserver[] = []; // one per Store row on screen, for its arrows
+
 function row(title: string, sub: string, games: StoreGame[], seeAll?: () => void): HTMLElement | null {
   if (!games.length) return null;
   const section = ($<HTMLTemplateElement>('store-row-template').content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
@@ -144,12 +146,26 @@ function row(title: string, sub: string, games: StoreGame[], seeAll?: () => void
   const track = section.querySelector<HTMLElement>('.srow-track')!;
   track.append(...games.map(renderCard));
   const step = () => track.clientWidth * 0.8;
-  section.querySelector('.srow-left')!.addEventListener('click', () => track.scrollBy({ left: -step() }));
-  section.querySelector('.srow-right')!.addEventListener('click', () => track.scrollBy({ left: step() }));
-  // Arrows only when there's something to scroll to.
-  requestAnimationFrame(() => {
-    section.querySelector<HTMLElement>('.srow-arrows')!.hidden = track.scrollWidth <= track.clientWidth + 4;
-  });
+  const left = section.querySelector<HTMLButtonElement>('.srow-left')!;
+  const right = section.querySelector<HTMLButtonElement>('.srow-right')!;
+  fillIcons(section);
+  left.addEventListener('click', () => track.scrollBy({ left: -step() }));
+  right.addEventListener('click', () => track.scrollBy({ left: step() }));
+  // Arrows only when there's something to scroll to; each one greys out at its end, and the row's edge
+  // fades where more games are hiding.
+  const update = () => {
+    const max = track.scrollWidth - track.clientWidth;
+    section.querySelector<HTMLElement>('.srow-arrows')!.hidden = max <= 4;
+    left.disabled = track.scrollLeft <= 4;
+    right.disabled = track.scrollLeft >= max - 4;
+    section.classList.toggle('more-left', !left.disabled && max > 4);
+    section.classList.toggle('more-right', !right.disabled && max > 4);
+  };
+  track.addEventListener('scroll', update, { passive: true });
+  const watcher = new ResizeObserver(update);
+  watcher.observe(track);
+  rowWatchers.push(watcher);
+  requestAnimationFrame(update);
   return section;
 }
 
@@ -360,6 +376,8 @@ function renderHome(): void {
       row(`🎮 ${tag[0].toUpperCase()}${tag.slice(1)}`, 'Picked this week', games, () => openBrowse({ tag, query: '' }))),
   ];
   $('store-rows').replaceChildren(...rows.filter((r): r is HTMLElement => !!r));
+  // Rows from the previous render are gone; stop watching their sizes.
+  for (const w of rowWatchers.splice(0, rowWatchers.length - rows.filter(Boolean).length)) w.disconnect();
 }
 
 function renderBrowse(): void {

@@ -32,7 +32,10 @@
     <div id="stage" class="stage"></div>
     <div id="overlay" class="overlay solid">
       <div id="loading" class="loading">
-        <i data-mascot="wave" class="load-mascot"></i>
+        <div class="load-scene">
+          <i data-mascot="wave" class="load-mascot"></i>
+          <div id="load-stack" class="load-stack" aria-hidden="true"></div>
+        </div>
         <span id="loading-text">Loading game…</span>
         <div id="load-bar" class="load-bar" hidden><div id="load-bar-fill" class="load-bar-fill"></div></div>
       </div>

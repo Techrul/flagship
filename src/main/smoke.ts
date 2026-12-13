@@ -70,11 +70,19 @@ export async function runSmokeTest(ctx: {
     ctx.library.add({ id: '106', title: 'Broken Game', author: 'x', instructions: '', description: '' },
       { data: new Uint8Array([1, 2, 3, 4]), type: 'sb3' }, null);
     const loadingWin = ctx.openPlayer('105');
-    for (let i = 0; i < 200; i++) {
-      if (/images and sounds/.test(await loadingWin.webContents.executeJavaScript(`document.getElementById('loading-text').textContent`).catch(() => ''))) break;
-      await wait(25);
+    // The block stack at a few points while it loads.
+    const marks = [0.02, 0.35, 0.7, 0.999];
+    for (let i = 0; i < 2000 && marks.length; i++) {
+      const t = await loadingWin.webContents.executeJavaScript(`document.getElementById('loading-text').textContent`).catch(() => '');
+      const m = /(\d+) \/ (\d+)/.exec(t);
+      const f = m ? Number(m[1]) / Number(m[2]) : /Starting/.test(t) ? 1 : 0;
+      if (f >= marks[0]) {
+        await wait(400);
+        await shot(loadingWin, `spot-player-loading-${Math.round(marks.shift()! * 100)}`);
+        log('loading', t, '| blocks', await loadingWin.webContents.executeJavaScript(`document.querySelectorAll('.lblock').length`));
+      }
+      await wait(20);
     }
-    await wait(300);
     await shot(loadingWin, 'spot-player-loading');
     loadingWin.close();
     const broken = ctx.openPlayer('106');
@@ -82,6 +90,19 @@ export async function runSmokeTest(ctx: {
     await wait(300);
     await shot(broken, 'spot-player-error');
     broken.close();
+    // Store rows: the arrows, greyed out at the start, and the faded edge.
+    await js(`document.getElementById('tab-store').click()`);
+    await wait(1200);
+    await js(`document.querySelector('.srow').scrollIntoView({ block: 'center' })`);
+    await wait(300);
+    await shot(win, 'spot-store-arrows');
+    log('row before scrolling:', await js(`(() => { const r = document.querySelector('.srow'); const t = r.querySelector('.srow-track'); return r.className + ' | mask ' + getComputedStyle(t).webkitMaskImage.slice(0, 60) + ' | scroll ' + t.scrollLeft + '/' + (t.scrollWidth - t.clientWidth); })()`));
+    await js(`document.querySelector('.srow .srow-right').click()`);
+    await wait(900);
+    log('row arrows after one click:', await js(`[...document.querySelectorAll('.srow')][0].className + ' | left disabled ' + document.querySelector('.srow .srow-left').disabled`));
+    await shot(win, 'spot-store-arrows-scrolled');
+    await js(`document.getElementById('tab-library').click()`);
+    await wait(300);
     // Status pill: good news and an error.
     await js(`document.getElementById('add-input').value = 'not a link'; document.getElementById('add-form').requestSubmit()`);
     await wait(400);
