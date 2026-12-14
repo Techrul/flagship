@@ -1214,3 +1214,14 @@ body:has(#status:not([hidden])) main { padding-bottom: 110px; }
 .about-mascot { position: absolute; left: 0; top: 0; width: 40px; height: 46px; }
 /* The banner is accent-colored, same as the flag, so he gets a little dark badge to stand on. */
 .banner-mascot { box-sizing: border-box; width: 32px; height: 32px; padding: 2px 3px 1px; border-radius: 50%; background: var(--bg); }
+
+/* "See all" / "Browse all": text with a drawn arrow that slides forward on hover (was a flat "→" character). */
+.go-link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 4px 5px 10px; border: none; border-radius: var(--radius-control);
+  background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: none;
+}
+.go-link .icon { width: 17px; height: 17px; stroke-width: 2.4; transition: transform 0.16s ease; }
+.go-link:hover, .folder-tile:hover .go-link { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.go-link:hover .icon, .folder-tile:hover .go-link .icon { transform: translateX(3px); }
+.go-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.go-link[hidden] { display: none; }

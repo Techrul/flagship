@@ -131,6 +131,7 @@ function renderCard(game: StoreGame): HTMLElement {
   return card;
 }
 
+const arrowIcon = () => icon('arrow-right'); // (some functions below name a local `icon`)
 const rowWatchers: ResizeObserver[] = []; // one per Store row on screen, for its arrows
 
 function row(title: string, sub: string, games: StoreGame[], seeAll?: () => void): HTMLElement | null {
@@ -320,8 +321,10 @@ function folderTile(count: number): HTMLElement {
   s.textContent = 'Every game in the Store, each one tested in Flagship.';
   text.append(b, s);
   const go = document.createElement('span');
-  go.className = 'folder-go';
-  go.textContent = 'Browse all →';
+  go.className = 'folder-go go-link';
+  const goText = document.createElement('span');
+  goText.textContent = 'Browse all';
+  go.append(goText, arrowIcon());
   folder.append(icon, text, go);
   folder.addEventListener('click', () => openBrowse({ tag: null, query: '' }));
   return folder;
