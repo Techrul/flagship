@@ -18,7 +18,7 @@ import {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 fillIcons(); // the line icons written into the page's HTML
-fillMascots(); // and the little flag guy in the empty pages
+fillMascots(); // and Penny, the mascot, in the empty pages
 
 const grid = $<HTMLDivElement>('grid');
 const empty = $<HTMLDivElement>('empty');
@@ -74,7 +74,7 @@ document.addEventListener('keydown', (event) => {
 let hideTimer: number | undefined;
 let pillShowsDownload = false;
 const statusMascot = $<HTMLSpanElement>('status-mascot');
-/** The little flag in the status pill: cheering for good news, sad for errors, gone otherwise. */
+/** Penny in the status pill: cheering for good news, sad for errors, gone otherwise. */
 function setStatusMascot(mood: 'cheer' | 'sad' | null) {
   statusMascot.hidden = !mood;
   statusMascot.replaceChildren(...(mood ? [mascot(mood)] : []));

@@ -17,7 +17,7 @@ interface Step {
 const STEPS: Step[] = [
   {
     title: 'Hey, welcome to Flagship! 👋',
-    text: "I'm the flag around here. Want a quick tour? It takes about 30 seconds.",
+    text: "I'm Penny, the flag that makes this a flagship. Want a quick tour? It takes about 30 seconds.",
     mood: 'wave',
   },
   {

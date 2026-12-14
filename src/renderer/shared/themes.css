@@ -95,7 +95,7 @@ i[data-icon] { display: inline-flex; font-style: normal; }
 ::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: color-mix(in srgb, var(--text-dim) 65%, transparent); }
 ::-webkit-scrollbar-thumb:active { background-color: var(--accent); }
 
-/* ---------- The mascot (see shared/mascot.ts): a little flag with a face, in the theme's colors ---------- */
+/* ---------- Penny, the mascot (see shared/mascot.ts): a little flag with a face, in the theme's colors ---------- */
 i[data-mascot] { display: block; }
 .mascot { display: block; overflow: visible; }
 .mascot-pole { fill: var(--text); opacity: 0.85; }

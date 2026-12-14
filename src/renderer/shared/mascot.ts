@@ -1,4 +1,5 @@
-// The Flagship mascot: a little flag on a pole with a face, drawn in the theme's colors.
+// Penny (short for pennant), the Flagship mascot: a little flag on a pole with a face, drawn in the theme's colors.
+// A flagship is the ship that flies the admiral's flag; Penny is that flag.
 // Moods: wave (hello), cheer (done!), sleepy (nothing going on), curious (can't find it), sad (something broke).
 
 export type Mood = 'wave' | 'cheer' | 'sleepy' | 'curious' | 'sad';
