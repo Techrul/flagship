@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('flagship', {
   setFullscreen: (on: boolean) => ipcRenderer.send('player:set-fullscreen', on),
   isFullscreen: () => ipcRenderer.invoke('player:is-fullscreen'),
   onFullscreenChanged: on('player:fullscreen-changed'),
+  onFullscreenPending: on('player:fullscreen-pending'),
   downgrade: () => ipcRenderer.invoke('updates:downgrade'),
   uninstallPlan: () => ipcRenderer.invoke('uninstall:plan'),
   uninstall: (deleteData: boolean) => ipcRenderer.invoke('uninstall:run', deleteData),

@@ -122,6 +122,31 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'spot-uninstall');
     return;
   }
+  if (process.env.FLAGSHIP_DEFER_FULLSCREEN) {
+    // The Wayland workaround: F11 while a big game loads waits for loading, F11 again cancels, and it
+    // happens by itself once the game has loaded.
+    ctx.library.add({ id: '105', title: 'Big Loader', author: 'x', instructions: '', description: '' },
+      { data: fs.readFileSync('/home/claude/tools/bigproj/many.sb3'), type: 'sb3' }, null);
+    const p = ctx.openPlayer('105');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    const f11 = () => { p.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' }); p.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F11' }); };
+    const status = async () => `window fullscreen ${p.isFullScreen()} | note ${await pjs(`!document.getElementById('fs-pending').hidden`)} | ${await pjs(`document.getElementById('loading-text').textContent`)}`;
+    for (let i = 0; i < 400 && !/images and sounds/.test(await pjs(`document.getElementById('loading-text').textContent`).catch(() => '')); i++) await wait(25);
+    f11(); await wait(300);
+    log('F11 while loading:', await status());
+    await shot(p, 'defer-pending');
+    f11(); await wait(300);
+    log('F11 again (cancel):', await status());
+    await pjs(`document.getElementById('fullscreen').click()`); await wait(300);
+    log('Fullscreen button while loading:', await status());
+    for (let i = 0; i < 600 && !p.isFullScreen(); i++) await wait(100);
+    await wait(800);
+    log('after loading:', await status(), '| state', await pjs(`window.__flagshipState`), '| page', await pjs(`innerWidth + 'x' + innerHeight + ' fullscreen class ' + document.documentElement.classList.contains('fullscreen')`));
+    f11(); await wait(800);
+    log('F11 after loading (instant):', p.isFullScreen());
+    p.close();
+    return;
+  }
   if (process.env.FLAGSHIP_PLAYER_UI_CHECK) {
     // Per-game username, Start in fullscreen, and a fullscreen top bar that stays out of the game's way.
     await js(`window.flagship.setSettings({ username: 'GlobalName' })`);

@@ -42,6 +42,30 @@ const channel = () => effectiveChannel(settings.get().updateChannel, app.getVers
 let libraryWindow: BrowserWindow | null = null;
 const playerWindows = new Map<string, BrowserWindow>();
 
+// KDE Plasma (and other desktops) on Wayland: a game window that goes fullscreen while a big game is loading
+// can stay laid out at its old size until loading ends. There, a fullscreen request during loading waits
+// for the game to finish loading, then happens. "Start in fullscreen" opens fullscreen from the start, so it
+// never needs this. Elsewhere fullscreen is instant.
+const deferFullscreenWhileLoading =
+  (process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY)) ||
+  !!process.env.FLAGSHIP_DEFER_FULLSCREEN; // lets the smoke test try it anywhere
+const playerLoad = new WeakMap<BrowserWindow, { loaded: boolean; pending: boolean }>();
+
+function setPending(win: BrowserWindow, pending: boolean): void {
+  const state = playerLoad.get(win);
+  if (!state || state.pending === pending) return;
+  state.pending = pending;
+  if (!win.isDestroyed()) win.webContents.send('player:fullscreen-pending', pending);
+}
+
+/** Fullscreen on or off for a game window, waiting until the game has loaded where that's needed. */
+function setPlayerFullscreen(win: BrowserWindow, on: boolean): void {
+  const state = playerLoad.get(win);
+  if (on && deferFullscreenWhileLoading && state && !state.loaded && !win.isFullScreen()) return setPending(win, true);
+  setPending(win, false);
+  win.setFullScreen(on);
+}
+
 /** How the Store downloads. Smoke test only: a local sample Store (FLAGSHIP_STORE_FIXTURE folder) instead of GitHub. */
 function storeFetch(): ConstructorParameters<typeof StoreClient>[1] {
   const fixture = process.env.FLAGSHIP_SMOKE && process.env.FLAGSHIP_STORE_FIXTURE;
@@ -197,12 +221,12 @@ function openPlayer(id: string): BrowserWindow {
       event.preventDefault();
       win.close();
     }
-    // Same for F11 (fullscreen on/off), and Esc leaves fullscreen. Esc still reaches the game too.
+    // Same for F11 (fullscreen on/off, or cancel a waiting one), and Esc leaves fullscreen. Esc still reaches the game too.
     if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat) {
       event.preventDefault();
-      win.setFullScreen(!win.isFullScreen());
+      setPlayerFullscreen(win, !win.isFullScreen() && !playerLoad.get(win)?.pending);
     }
-    if (input.type === 'keyDown' && input.key === 'Escape' && win.isFullScreen()) win.setFullScreen(false);
+    if (input.type === 'keyDown' && input.key === 'Escape' && (win.isFullScreen() || playerLoad.get(win)?.pending)) setPlayerFullscreen(win, false);
   });
   const tellFullscreen = () => { if (!win.isDestroyed()) win.webContents.send('player:fullscreen-changed', win.isFullScreen()); };
   win.on('enter-full-screen', tellFullscreen);
@@ -227,6 +251,7 @@ function openPlayer(id: string): BrowserWindow {
   // Playtime = how long the player window was open.
   const openedAt = Date.now();
   playerWindows.set(id, win);
+  playerLoad.set(win, { loaded: false, pending: false });
   win.on('closed', () => {
     clearTimeout(forceTimer);
     playerWindows.delete(id);
@@ -310,11 +335,18 @@ function registerIpc(): void {
     return win && [...playerWindows.values()].includes(win) ? win : null;
   };
   ipcMain.on('player:set-fullscreen', (event, on: unknown) => {
-    playerWindowOf(event.sender)?.setFullScreen(on === true);
+    const win = playerWindowOf(event.sender);
+    if (win) setPlayerFullscreen(win, on === true);
   });
   ipcMain.handle('player:is-fullscreen', (event) => playerWindowOf(event.sender)?.isFullScreen() ?? false);
   ipcMain.on('player:loaded', (event) => {
     if (!event.sender.isDestroyed()) event.sender.setBackgroundThrottling(true);
+    const win = playerWindowOf(event.sender);
+    const state = win && playerLoad.get(win);
+    if (win && state && !state.loaded) {
+      state.loaded = true;
+      if (state.pending) setPlayerFullscreen(win, true); // the F11 pressed while it was loading
+    }
   });
 
   ipcMain.on('theme:accent', (_event, color: unknown) => {

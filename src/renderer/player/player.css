@@ -82,6 +82,7 @@ body { display: flex; flex-direction: column; }
 .overlay.solid { background: var(--bg); backdrop-filter: none; }
 
 .loading { display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--text-dim); }
+.fs-pending { margin: 4px 0 0; color: var(--accent); font-size: 13px; }
 .load-scene { display: flex; align-items: flex-end; gap: 18px; height: 186px; }
 .load-mascot { width: 70px; height: 80px; flex-shrink: 0; }
 .load-stack { align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; width: 136px; }

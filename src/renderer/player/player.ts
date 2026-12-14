@@ -69,6 +69,7 @@ const setFullscreenState = (on: boolean) => {
   window.dispatchEvent(new Event('flagship-fullscreen'));
 };
 api.onFullscreenChanged(setFullscreenState);
+api.onFullscreenPending((pending) => { $('fs-pending').hidden = !pending; });
 void api.isFullscreen().then(setFullscreenState); // "Start in fullscreen" opens it that way
 const toggleFullscreen = () => api.setFullscreen(!isFullscreen);
 $('quit').addEventListener('click', () => window.close());
