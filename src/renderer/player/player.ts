@@ -70,8 +70,25 @@ const setFullscreenState = (on: boolean) => {
 };
 api.onFullscreenChanged(setFullscreenState);
 api.onFullscreenPending((pending) => { $('fs-pending').hidden = !pending; });
+// The note follows F11 / Esc straight away (the main process decides; its word arrives a bit later and agrees).
+// Only on desktops where main makes fullscreen wait (it says so with the first "pending" message).
+let fullscreenWaits = new URLSearchParams(location.search).get('fswait') === '1';
+api.onFullscreenPending(() => { fullscreenWaits = true; });
+const flipNote = () => {
+  if (fullscreenWaits && !isFullscreen && !gameReady && !loading.hidden) $('fs-pending').hidden = !$('fs-pending').hidden;
+};
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'F11') event.preventDefault(); // main handles F11; this stops Electron's own F11 shortcut doing it twice
+  if (event.repeat) return;
+  if (event.key === 'F11') flipNote();
+  if (event.key === 'Escape') $('fs-pending').hidden = true;
+});
 void api.isFullscreen().then(setFullscreenState); // "Start in fullscreen" opens it that way
-const toggleFullscreen = () => api.setFullscreen(!isFullscreen);
+// Same as F11: the main process decides (on, off, wait for loading, or cancel the wait).
+const toggleFullscreen = () => {
+  flipNote();
+  api.toggleFullscreen();
+};
 $('quit').addEventListener('click', () => window.close());
 $('paused-quit').addEventListener('click', () => window.close());
 $('error-quit').addEventListener('click', () => window.close());

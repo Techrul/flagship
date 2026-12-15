@@ -122,6 +122,22 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'spot-uninstall');
     return;
   }
+  if (process.env.FLAGSHIP_REAL_KEYS && !process.env.FLAGSHIP_DEFER_FULLSCREEN) {
+    // Desktops where fullscreen doesn't wait: one real F11 press = one switch, even mid-load.
+    ctx.library.add({ id: '105', title: 'Big Loader', author: 'x', instructions: '', description: '' },
+      { data: fs.readFileSync('/home/claude/tools/bigproj/many.sb3'), type: 'sb3' }, null);
+    const p = ctx.openPlayer('105');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    for (let i = 0; i < 400 && !/images and sounds/.test(await pjs(`document.getElementById('loading-text').textContent`).catch(() => '')); i++) await wait(25);
+    p.focus(); await wait(300);
+    const { execSync } = await import('node:child_process');
+    execSync('xdotool key F11'); await wait(1500);
+    log('one real F11 mid-load:', p.isFullScreen(), '| note', await pjs(`!document.getElementById('fs-pending').hidden`));
+    execSync('xdotool key F11'); await wait(1500);
+    log('another one:', p.isFullScreen());
+    p.close();
+    return;
+  }
   if (process.env.FLAGSHIP_DEFER_FULLSCREEN) {
     // The Wayland workaround: F11 while a big game loads waits for loading, F11 again cancels, and it
     // happens by itself once the game has loaded.
@@ -132,6 +148,27 @@ export async function runSmokeTest(ctx: {
     const f11 = () => { p.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' }); p.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F11' }); };
     const status = async () => `window fullscreen ${p.isFullScreen()} | note ${await pjs(`!document.getElementById('fs-pending').hidden`)} | ${await pjs(`document.getElementById('loading-text').textContent`)}`;
     for (let i = 0; i < 400 && !/images and sounds/.test(await pjs(`document.getElementById('loading-text').textContent`).catch(() => '')); i++) await wait(25);
+    const realKeys = !!process.env.FLAGSHIP_REAL_KEYS;
+    if (realKeys) {
+      p.focus(); await wait(300);
+      const { execSync } = await import('node:child_process');
+      const press = () => execSync('xdotool key F11', { env: { ...process.env } });
+      press(); await wait(300);
+      log('real F11 while loading:', await status());
+      press(); await wait(300);
+      log('real F11 again:', await status());
+      press(); await wait(300);
+      log('real F11 a third time:', await status());
+      await pjs(`document.getElementById('fullscreen').click()`); await wait(300);
+      log('Fullscreen button (cancel):', await status());
+      await wait(1500);
+      log('1.5s later:', await status());
+      for (let i = 0; i < 600 && /images and sounds/.test(await pjs(`document.getElementById('loading-text').textContent`).catch(() => '')); i++) await wait(100);
+      await wait(1000);
+      log('after loading:', await status());
+      p.close();
+      return;
+    }
     f11(); await wait(300);
     log('F11 while loading:', await status());
     await shot(p, 'defer-pending');

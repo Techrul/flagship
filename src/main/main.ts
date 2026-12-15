@@ -58,6 +58,11 @@ function setPending(win: BrowserWindow, pending: boolean): void {
   if (!win.isDestroyed()) win.webContents.send('player:fullscreen-pending', pending);
 }
 
+/** F11 and the Fullscreen button: on, off, or (while it's waiting for loading) cancel the wait. */
+function togglePlayerFullscreen(win: BrowserWindow): void {
+  setPlayerFullscreen(win, !win.isFullScreen() && !playerLoad.get(win)?.pending);
+}
+
 /** Fullscreen on or off for a game window, waiting until the game has loaded where that's needed. */
 function setPlayerFullscreen(win: BrowserWindow, on: boolean): void {
   const state = playerLoad.get(win);
@@ -202,7 +207,8 @@ function openPlayer(id: string): BrowserWindow {
       backgroundThrottling: false,
     },
   });
-  win.loadFile(path.join(RENDERER_DIR, 'player', 'player.html'), { query: { id } });
+  // fswait: this desktop makes fullscreen wait for loading (see deferFullscreenWhileLoading), so the page's note can show at once.
+  win.loadFile(path.join(RENDERER_DIR, 'player', 'player.html'), { query: { id, ...(deferFullscreenWhileLoading ? { fswait: '1' } : {}) } });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -222,10 +228,9 @@ function openPlayer(id: string): BrowserWindow {
       win.close();
     }
     // Same for F11 (fullscreen on/off, or cancel a waiting one), and Esc leaves fullscreen. Esc still reaches the game too.
-    if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat) {
-      event.preventDefault();
-      setPlayerFullscreen(win, !win.isFullScreen() && !playerLoad.get(win)?.pending);
-    }
+    // F11 also reaches the page (it does nothing there by default), so the "going fullscreen once it's loaded" note
+    // can flip the moment the key is pressed, even while loading keeps the page slow to hear from main.
+    if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat) togglePlayerFullscreen(win);
     if (input.type === 'keyDown' && input.key === 'Escape' && (win.isFullScreen() || playerLoad.get(win)?.pending)) setPlayerFullscreen(win, false);
   });
   const tellFullscreen = () => { if (!win.isDestroyed()) win.webContents.send('player:fullscreen-changed', win.isFullScreen()); };
@@ -337,6 +342,10 @@ function registerIpc(): void {
   ipcMain.on('player:set-fullscreen', (event, on: unknown) => {
     const win = playerWindowOf(event.sender);
     if (win) setPlayerFullscreen(win, on === true);
+  });
+  ipcMain.on('player:toggle-fullscreen', (event) => {
+    const win = playerWindowOf(event.sender);
+    if (win) togglePlayerFullscreen(win);
   });
   ipcMain.handle('player:is-fullscreen', (event) => playerWindowOf(event.sender)?.isFullScreen() ?? false);
   ipcMain.on('player:loaded', (event) => {

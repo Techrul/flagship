@@ -77,6 +77,8 @@ export interface FlagshipApi {
   loadFinished(): void;
   /** Game windows only: the window's own fullscreen (F11 does the same from the main process). */
   setFullscreen(on: boolean): void;
+  /** Like pressing F11: on, off, or cancel a wait for loading. */
+  toggleFullscreen(): void;
   isFullscreen(): Promise<boolean>;
   onFullscreenChanged(callback: (on: boolean) => void): void;
   /** Fullscreen was asked for while loading and will happen once the game has loaded (some Linux desktops). */
