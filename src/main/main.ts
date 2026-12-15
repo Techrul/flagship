@@ -3,7 +3,8 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { Library } from './library';
-import { downloadProject, downloadThumbnail, fetchMetadata, parseProjectInput, ScratchError } from './scratch';
+import { downloadProject, downloadThumbnail, fetchMetadata, parseProjectInput, ScratchError, setDownloadsPaused } from './scratch';
+import { DownloadManager } from './downloads';
 import { runSmokeTest } from './smoke';
 import { SettingsStore } from './settings-store';
 import { CustomThemes } from './custom-themes';
@@ -27,6 +28,7 @@ let library: Library;
 let settings: SettingsStore;
 let customThemes: CustomThemes;
 let store: StoreClient;
+let downloads: DownloadManager;
 let updater: Updater;
 let desktopEntry: DesktopEntry;
 const ICON = path.join(app.getAppPath(), 'assets', 'icon.png');
@@ -39,6 +41,35 @@ let autoUpdate: AutoUpdater | null = null;
 const channel = () => effectiveChannel(settings.get().updateChannel, app.getVersion()); // set for appimage / nsis / system installs
 let libraryWindow: BrowserWindow | null = null;
 const playerWindows = new Map<string, BrowserWindow>();
+
+// KDE Plasma (and other desktops) on Wayland: a game window that goes fullscreen while a big game is loading
+// can stay laid out at its old size until loading ends. There, a fullscreen request during loading waits
+// for the game to finish loading, then happens. "Start in fullscreen" opens fullscreen from the start, so it
+// never needs this. Elsewhere fullscreen is instant.
+const deferFullscreenWhileLoading =
+  (process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY)) ||
+  !!process.env.FLAGSHIP_DEFER_FULLSCREEN; // lets the smoke test try it anywhere
+const playerLoad = new WeakMap<BrowserWindow, { loaded: boolean; pending: boolean }>();
+
+function setPending(win: BrowserWindow, pending: boolean): void {
+  const state = playerLoad.get(win);
+  if (!state || state.pending === pending) return;
+  state.pending = pending;
+  if (!win.isDestroyed()) win.webContents.send('player:fullscreen-pending', pending);
+}
+
+/** F11 and the Fullscreen button: on, off, or (while it's waiting for loading) cancel the wait. */
+function togglePlayerFullscreen(win: BrowserWindow): void {
+  setPlayerFullscreen(win, !win.isFullScreen() && !playerLoad.get(win)?.pending);
+}
+
+/** Fullscreen on or off for a game window, waiting until the game has loaded where that's needed. */
+function setPlayerFullscreen(win: BrowserWindow, on: boolean): void {
+  const state = playerLoad.get(win);
+  if (on && deferFullscreenWhileLoading && state && !state.loaded && !win.isFullScreen()) return setPending(win, true);
+  setPending(win, false);
+  win.setFullScreen(on);
+}
 
 /** How the Store downloads. Smoke test only: a local sample Store (FLAGSHIP_STORE_FIXTURE folder) instead of GitHub. */
 function storeFetch(): ConstructorParameters<typeof StoreClient>[1] {
@@ -157,9 +188,12 @@ function openPlayer(id: string): BrowserWindow {
     return existing;
   }
 
+  // "Start in fullscreen" opens the window fullscreen from the start, so it never resizes mid-load.
+  const startFullscreen = effectiveSettings(resolveProfile(settings.get(), game.profile).settings, game.settings).startFullscreen;
   const win = new BrowserWindow({
     width: 960,
     height: 760,
+    fullscreen: startFullscreen,
     backgroundColor: '#000000',
     title: game.title,
     icon: currentIcon(),
@@ -173,7 +207,8 @@ function openPlayer(id: string): BrowserWindow {
       backgroundThrottling: false,
     },
   });
-  win.loadFile(path.join(RENDERER_DIR, 'player', 'player.html'), { query: { id } });
+  // fswait: this desktop makes fullscreen wait for loading (see deferFullscreenWhileLoading), so the page's note can show at once.
+  win.loadFile(path.join(RENDERER_DIR, 'player', 'player.html'), { query: { id, ...(deferFullscreenWhileLoading ? { fswait: '1' } : {}) } });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -192,7 +227,15 @@ function openPlayer(id: string): BrowserWindow {
       event.preventDefault();
       win.close();
     }
+    // Same for F11 (fullscreen on/off, or cancel a waiting one), and Esc leaves fullscreen. Esc still reaches the game too.
+    // F11 also reaches the page (it does nothing there by default), so the "going fullscreen once it's loaded" note
+    // can flip the moment the key is pressed, even while loading keeps the page slow to hear from main.
+    if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat) togglePlayerFullscreen(win);
+    if (input.type === 'keyDown' && input.key === 'Escape' && (win.isFullScreen() || playerLoad.get(win)?.pending)) setPlayerFullscreen(win, false);
   });
+  const tellFullscreen = () => { if (!win.isDestroyed()) win.webContents.send('player:fullscreen-changed', win.isFullScreen()); };
+  win.on('enter-full-screen', tellFullscreen);
+  win.on('leave-full-screen', tellFullscreen);
   let askingAboutHang = false;
   win.on('unresponsive', async () => {
     if (askingAboutHang || win.isDestroyed()) return;
@@ -213,6 +256,7 @@ function openPlayer(id: string): BrowserWindow {
   // Playtime = how long the player window was open.
   const openedAt = Date.now();
   playerWindows.set(id, win);
+  playerLoad.set(win, { loaded: false, pending: false });
   win.on('closed', () => {
     clearTimeout(forceTimer);
     playerWindows.delete(id);
@@ -222,31 +266,45 @@ function openPlayer(id: string): BrowserWindow {
   return win;
 }
 
-function registerIpc(): void {
-  ipcMain.handle('library:list', () => library.list());
+// ----- Fake downloads, for the UI smoke test only (it can't reach Scratch) -----
+const fakeDownloads = !!process.env.FLAGSHIP_SMOKE && !!process.env.FLAGSHIP_FAKE_DOWNLOADS;
+let fakePaused = false;
+async function fakeLookUp(id: string) {
+  return { id, title: `Test game ${id}`, author: 'tester', instructions: '', description: '', thumbnailUrl: '' };
+}
+async function fakeDownload(onProgress: (f: number) => void, signal: AbortSignal, onBytes: (n: number) => void): Promise<{ data: Uint8Array; type: string }> {
+  for (let step = 1; step <= 40; ) {
+    if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+    await new Promise((r) => setTimeout(r, 100));
+    if (fakePaused) continue; // paused: no progress
+    onBytes(150_000 + Math.round(Math.random() * 50_000)); // ~1.75 MB/s
+    onProgress(step / 40);
+    step++;
+  }
+  return { data: new Uint8Array(fs.readFileSync(process.env.FLAGSHIP_FAKE_DOWNLOADS!)), type: 'sb3' };
+}
 
-  ipcMain.handle('library:add', async (event, input: string, profile: string | null = null, overrides: unknown = {}) => {
+function registerIpc(): void {
+  // Sizes are measured fresh each time (a handful of files per game), so they're never out of date.
+  ipcMain.handle('library:list', () => library.list().map((g) => ({ ...g, sizeBytes: library.sizeOf(g.id) })));
+
+  ipcMain.handle('library:add', async (_event, input: string, profile: string | null = null, overrides: unknown = {}, hint: unknown = {}) => {
     const id = parseProjectInput(String(input));
     if (!id) {
       return { ok: false, error: "That doesn't look like a Scratch project link or ID." };
     }
-    const progress = (stage: string, fraction = 0) =>
-      event.sender.send('library:add-progress', { id, stage, fraction });
-    try {
-      progress('Looking up project');
-      const meta = await fetchMetadata(id);
-      progress('Downloading', 0);
-      const project = await downloadProject(id, (f) => progress('Downloading', f));
-      progress('Saving');
-      const thumbnail = await downloadThumbnail(meta.thumbnailUrl);
-      const { thumbnailUrl: _unused, ...rest } = meta;
-      const game = library.add(rest, project, thumbnail, typeof profile === 'string' ? profile : null, overrides);
-      return { ok: true, game };
-    } catch (error) {
-      const message = error instanceof ScratchError ? error.message : `Something went wrong: ${(error as Error).message}`;
-      return { ok: false, error: message };
-    }
+    const h = hint && typeof hint === 'object' ? (hint as Record<string, unknown>) : {};
+    const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 120) : undefined);
+    return downloads.enqueue(id, typeof profile === 'string' ? profile : null, overrides, { title: text(h.title), author: text(h.author) });
   });
+
+  // ----- the Downloads page -----
+  ipcMain.handle('downloads:list', () => downloads.list());
+  ipcMain.handle('downloads:pause', (_event, id: unknown) => downloads.pause(String(id)));
+  ipcMain.handle('downloads:resume', (_event, id: unknown) => downloads.resume(String(id)));
+  ipcMain.handle('downloads:cancel', (_event, id: unknown) => downloads.cancel(String(id)));
+  ipcMain.handle('downloads:clear', () => downloads.clearFinished());
+  ipcMain.handle('downloads:retry', (_event, id: unknown) => { void downloads.retry(String(id)); });
 
   // Store curator tools: opens the Store repo or its Add to Store form. Fixed addresses, so nothing else can be opened this way.
   ipcMain.handle('store:get', (_event, force: unknown) => store.get(force === true));
@@ -275,8 +333,29 @@ function registerIpc(): void {
   ipcMain.handle('settings:get', () => settings.get());
 
   // A game finished loading (or failed to): background windows can be slowed down again to save power.
+  // Fullscreen is the window's own (like F11 in any app), not the page's: on some Linux desktops the page's
+  // fullscreen left a big game laid out at the old window size while it was busy loading.
+  const playerWindowOf = (sender: Electron.WebContents) => {
+    const win = BrowserWindow.fromWebContents(sender);
+    return win && [...playerWindows.values()].includes(win) ? win : null;
+  };
+  ipcMain.on('player:set-fullscreen', (event, on: unknown) => {
+    const win = playerWindowOf(event.sender);
+    if (win) setPlayerFullscreen(win, on === true);
+  });
+  ipcMain.on('player:toggle-fullscreen', (event) => {
+    const win = playerWindowOf(event.sender);
+    if (win) togglePlayerFullscreen(win);
+  });
+  ipcMain.handle('player:is-fullscreen', (event) => playerWindowOf(event.sender)?.isFullScreen() ?? false);
   ipcMain.on('player:loaded', (event) => {
     if (!event.sender.isDestroyed()) event.sender.setBackgroundThrottling(true);
+    const win = playerWindowOf(event.sender);
+    const state = win && playerLoad.get(win);
+    if (win && state && !state.loaded) {
+      state.loaded = true;
+      if (state.pending) setPlayerFullscreen(win, true); // the F11 pressed while it was loading
+    }
   });
 
   ipcMain.on('theme:accent', (_event, color: unknown) => {
@@ -325,7 +404,7 @@ function registerIpc(): void {
 
   /** config = { profile?: id | null, overrides?: {...} } */
   ipcMain.handle('game:set-config', (_event, id: string, config: any) => {
-    const game = library.setConfig(String(id), { profile: config?.profile, overrides: config?.overrides });
+    const game = library.setConfig(String(id), { profile: config?.profile, overrides: config?.overrides, username: config?.username });
     if (game) broadcast('game:settings-changed', { id: game.id });
     return game ?? null;
   });
@@ -435,6 +514,28 @@ function registerIpc(): void {
 
   ipcMain.handle('app:version', () => app.getVersion());
 
+  // The system's own dialog boxes (instead of the browser's confirm/alert), attached to the window that asked.
+  ipcMain.handle('dialog:show', async (event, raw: unknown) => {
+    const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const confirmLabel = text(r.confirm, 40) || 'OK';
+    const options: Electron.MessageBoxOptions = r.kind === 'error'
+      ? { type: 'error', buttons: ['OK'], title: 'Flagship', message: text(r.message, 300), detail: text(r.detail, 1000) || undefined }
+      : {
+        type: r.danger ? 'warning' : 'question',
+        buttons: [confirmLabel, 'Cancel'],
+        defaultId: r.danger ? 1 : 0, // for anything destructive, Enter means Cancel
+        cancelId: 1,
+        noLink: true,
+        title: 'Flagship',
+        message: text(r.message, 300),
+        detail: text(r.detail, 1000) || undefined,
+      };
+    const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+    return r.kind === 'error' ? true : response === 0;
+  });
+
   // ----- app menu shortcut -----
   const menuAction = (fn: () => unknown) => {
     try {
@@ -526,6 +627,22 @@ app.whenReady().then(async () => {
   settings = new SettingsStore(app.getPath('userData'));
   customThemes = new CustomThemes(path.join(app.getPath('userData'), 'themes'));
   store = new StoreClient(path.join(app.getPath('userData'), 'store-cache'), storeFetch());
+
+  // Games download one at a time through here (pause / resume / cancel on the Downloads page).
+  const friendly = (error: unknown, signal: AbortSignal) =>
+    signal.aborted || error instanceof ScratchError ? error : new Error(`Something went wrong: ${(error as Error).message}`);
+  downloads = new DownloadManager({
+    lookUp: (id, signal) => (fakeDownloads ? fakeLookUp(id) : fetchMetadata(id, signal)).catch((e: unknown) => { throw friendly(e, signal); }),
+    download: (id, onProgress, signal, onBytes) => (fakeDownloads ? fakeDownload(onProgress, signal, onBytes) : downloadProject(id, onProgress, signal, onBytes))
+      .catch((e: unknown) => { throw friendly(e, signal); }),
+    thumbnail: (url) => downloadThumbnail(url),
+    save: (meta, project, thumbnail, profile, overrides) => {
+      const game = library.add(meta as never, project, thumbnail, profile, overrides);
+      libraryWindow?.webContents.send('library:changed'); // also for downloads retried from the Downloads page
+      return game;
+    },
+    setPaused: (paused) => { fakePaused = paused; setDownloadsPaused(paused); },
+  }, (items) => libraryWindow?.webContents.send('downloads:changed', items));
   updater = new Updater(app.getAppPath());
   install = currentInstall();
   if (install.kind === 'appimage' || install.kind === 'nsis' || install.kind === 'system') {

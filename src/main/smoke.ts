@@ -1,6 +1,7 @@
 // Dev-only: FLAGSHIP_SMOKE=<dir> npm start  -> imports a fixture game, clicks through the main flows,
 // saves screenshots into <dir>, then quits.
 import type { BrowserWindow } from 'electron';
+import { dialog } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Library } from './library';
@@ -27,6 +28,373 @@ export async function runSmokeTest(ctx: {
       { data: fs.readFileSync(fixture), type: 'sb3' },
       thumb ? fs.readFileSync(thumb) : null,
     );
+  }
+  if (process.env.FLAGSHIP_FS_LOADING) {
+    // Going fullscreen while a big game is still loading: the page must re-lay itself out to the new size.
+    ctx.library.add(
+      { id: '105', title: 'Big Loader', author: 'flagship-dev', instructions: '', description: '' },
+      { data: fs.readFileSync(process.env.FLAGSHIP_FS_LOADING), type: 'sb3' }, null,
+    );
+    const p = ctx.openPlayer('105');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    const probe = `(() => { const c = document.querySelector('.controls').getBoundingClientRect(); const s = document.getElementById('stage-wrap').getBoundingClientRect();
+      return (window.__flagshipState || '?') + ' | fs ' + document.documentElement.classList.contains('fullscreen') + ' | inner ' + innerWidth + 'x' + innerHeight + ' | bar ' + Math.round(c.width) + ' | stage ' + Math.round(s.width) + 'x' + Math.round(s.height) + ' | ' + document.getElementById('loading-text').textContent; })()`;
+    for (let i = 0; i < 400; i++) {
+      const text = await pjs(`document.getElementById('loading-text').textContent`).catch(() => '');
+      if (/images and sounds/.test(text)) break;
+      await wait(25);
+    }
+    log('window bounds before:', JSON.stringify(p.getContentBounds()));
+    log('before:', await pjs(probe));
+    p.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' });
+    p.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F11' });
+    const t0 = Date.now();
+    for (let i = 0; i < 40; i++) {
+      await wait(250);
+      const r = await pjs(probe).catch((e) => 'js error ' + e);
+      log(`+${Date.now() - t0}ms`, r, '| window', JSON.stringify(p.getContentBounds()));
+      if (i === 3) await shot(p, 'fs-loading-1s');
+      if (/running|ready/.test(r) && i > 8) break;
+    }
+    await shot(p, 'fs-loading-after');
+    p.close();
+    return;
+  }
+  if (process.env.FLAGSHIP_MASCOT_SPOTS) {
+    // Every place the mascot shows up outside the tour and empty pages.
+    win.setSize(1100, 760);
+    await js(`(() => { document.getElementById('status').hidden = true; })()`);
+    // A game that's still loading, and one that can't load.
+    ctx.library.add({ id: '105', title: 'Big Loader', author: 'x', instructions: '', description: '' },
+      { data: fs.readFileSync(process.env.FLAGSHIP_MASCOT_SPOTS), type: 'sb3' }, null);
+    ctx.library.add({ id: '106', title: 'Broken Game', author: 'x', instructions: '', description: '' },
+      { data: new Uint8Array([1, 2, 3, 4]), type: 'sb3' }, null);
+    const loadingWin = ctx.openPlayer('105');
+    // The block stack at a few points while it loads.
+    const marks = [0.02, 0.35, 0.7, 0.999];
+    for (let i = 0; i < 2000 && marks.length; i++) {
+      const t = await loadingWin.webContents.executeJavaScript(`document.getElementById('loading-text').textContent`).catch(() => '');
+      const m = /(\d+) \/ (\d+)/.exec(t);
+      const f = m ? Number(m[1]) / Number(m[2]) : /Starting/.test(t) ? 1 : 0;
+      if (f >= marks[0]) {
+        await wait(400);
+        await shot(loadingWin, `spot-player-loading-${Math.round(marks.shift()! * 100)}`);
+        log('loading', t, '| blocks', await loadingWin.webContents.executeJavaScript(`document.querySelectorAll('.lblock').length`));
+      }
+      await wait(20);
+    }
+    await shot(loadingWin, 'spot-player-loading');
+    loadingWin.close();
+    const broken = ctx.openPlayer('106');
+    for (let i = 0; i < 80 && !/error/.test(await broken.webContents.executeJavaScript(`window.__flagshipState || ''`).catch(() => '')); i++) await wait(100);
+    await wait(300);
+    await shot(broken, 'spot-player-error');
+    broken.close();
+    // Store rows: the arrows, greyed out at the start, and the faded edge.
+    await js(`document.getElementById('tab-store').click()`);
+    await wait(1200);
+    await js(`document.querySelector('.srow').scrollIntoView({ block: 'center' })`);
+    await wait(300);
+    await shot(win, 'spot-store-arrows');
+    log('row before scrolling:', await js(`(() => { const r = document.querySelector('.srow'); const t = r.querySelector('.srow-track'); return r.className + ' | mask ' + getComputedStyle(t).webkitMaskImage.slice(0, 60) + ' | scroll ' + t.scrollLeft + '/' + (t.scrollWidth - t.clientWidth); })()`));
+    await js(`document.querySelector('.srow .srow-right').click()`);
+    await wait(900);
+    log('row arrows after one click:', await js(`[...document.querySelectorAll('.srow')][0].className + ' | left disabled ' + document.querySelector('.srow .srow-left').disabled`));
+    await shot(win, 'spot-store-arrows-scrolled');
+    await js(`document.getElementById('tab-library').click()`);
+    await wait(300);
+    // Status pill: good news and an error.
+    await js(`document.getElementById('add-input').value = 'not a link'; document.getElementById('add-form').requestSubmit()`);
+    await wait(400);
+    await shot(win, 'spot-status-error');
+    // Update banner (shown by hand; there's no real update in the test).
+    await js(`(() => { document.getElementById('update-banner').hidden = false; document.getElementById('update-banner-text').textContent = 'Flagship 0.7.0 is out!'; })()`);
+    await wait(200);
+    await shot(win, 'spot-update-banner');
+    // Settings: the about line, and the uninstall dialog.
+    await js(`document.getElementById('nav-settings').click()`);
+    await wait(400);
+    await js(`document.getElementById('about').scrollIntoView({ block: 'end' })`);
+    await wait(300);
+    await shot(win, 'spot-about');
+    await js(`document.getElementById('uninstall-open').click()`);
+    await wait(700);
+    await shot(win, 'spot-uninstall');
+    return;
+  }
+  if (process.env.FLAGSHIP_REAL_KEYS && !process.env.FLAGSHIP_DEFER_FULLSCREEN) {
+    // Desktops where fullscreen doesn't wait: one real F11 press = one switch, even mid-load.
+    ctx.library.add({ id: '105', title: 'Big Loader', author: 'x', instructions: '', description: '' },
+      { data: fs.readFileSync('/home/claude/tools/bigproj/many.sb3'), type: 'sb3' }, null);
+    const p = ctx.openPlayer('105');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    for (let i = 0; i < 400 && !/images and sounds/.test(await pjs(`document.getElementById('loading-text').textContent`).catch(() => '')); i++) await wait(25);
+    p.focus(); await wait(300);
+    const { execSync } = await import('node:child_process');
+    execSync('xdotool key F11'); await wait(1500);
+    log('one real F11 mid-load:', p.isFullScreen(), '| note', await pjs(`!document.getElementById('fs-pending').hidden`));
+    execSync('xdotool key F11'); await wait(1500);
+    log('another one:', p.isFullScreen());
+    p.close();
+    return;
+  }
+  if (process.env.FLAGSHIP_DEFER_FULLSCREEN) {
+    // The Wayland workaround: F11 while a big game loads waits for loading, F11 again cancels, and it
+    // happens by itself once the game has loaded.
+    ctx.library.add({ id: '105', title: 'Big Loader', author: 'x', instructions: '', description: '' },
+      { data: fs.readFileSync('/home/claude/tools/bigproj/many.sb3'), type: 'sb3' }, null);
+    const p = ctx.openPlayer('105');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    const f11 = () => { p.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'F11' }); p.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'F11' }); };
+    const status = async () => `window fullscreen ${p.isFullScreen()} | note ${await pjs(`!document.getElementById('fs-pending').hidden`)} | ${await pjs(`document.getElementById('loading-text').textContent`)}`;
+    for (let i = 0; i < 400 && !/images and sounds/.test(await pjs(`document.getElementById('loading-text').textContent`).catch(() => '')); i++) await wait(25);
+    const realKeys = !!process.env.FLAGSHIP_REAL_KEYS;
+    if (realKeys) {
+      p.focus(); await wait(300);
+      const { execSync } = await import('node:child_process');
+      const press = () => execSync('xdotool key F11', { env: { ...process.env } });
+      press(); await wait(300);
+      log('real F11 while loading:', await status());
+      press(); await wait(300);
+      log('real F11 again:', await status());
+      press(); await wait(300);
+      log('real F11 a third time:', await status());
+      await pjs(`document.getElementById('fullscreen').click()`); await wait(300);
+      log('Fullscreen button (cancel):', await status());
+      await wait(1500);
+      log('1.5s later:', await status());
+      for (let i = 0; i < 600 && /images and sounds/.test(await pjs(`document.getElementById('loading-text').textContent`).catch(() => '')); i++) await wait(100);
+      await wait(1000);
+      log('after loading:', await status());
+      p.close();
+      return;
+    }
+    f11(); await wait(300);
+    log('F11 while loading:', await status());
+    await shot(p, 'defer-pending');
+    f11(); await wait(300);
+    log('F11 again (cancel):', await status());
+    await pjs(`document.getElementById('fullscreen').click()`); await wait(300);
+    log('Fullscreen button while loading:', await status());
+    for (let i = 0; i < 600 && !p.isFullScreen(); i++) await wait(100);
+    await wait(800);
+    log('after loading:', await status(), '| state', await pjs(`window.__flagshipState`), '| page', await pjs(`innerWidth + 'x' + innerHeight + ' fullscreen class ' + document.documentElement.classList.contains('fullscreen')`));
+    f11(); await wait(800);
+    log('F11 after loading (instant):', p.isFullScreen());
+    p.close();
+    return;
+  }
+  if (process.env.FLAGSHIP_PLAYER_UI_CHECK) {
+    // Per-game username, Start in fullscreen, and a fullscreen top bar that stays out of the game's way.
+    await js(`window.flagship.setSettings({ username: 'GlobalName' })`);
+    await js(`window.flagship.setGameConfig('104', { overrides: { startFullscreen: true, autoplay: true }, username: '  CatFan99  ' })`);
+    log('saved game username:', JSON.stringify(await js(`window.flagship.getGame('104').then((g) => g.username)`)));
+    const p = ctx.openPlayer('104');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    for (let i = 0; i < 60 && (await pjs(`window.__flagshipState || ''`).catch(() => '')) !== 'running'; i++) await wait(250);
+    await wait(500);
+    const bar = `document.body.classList.contains('show-controls') ? 'bar shown' : 'bar hidden'`;
+    log('player:', await pjs(`window.__flagshipState + ' | fullscreen ' + document.documentElement.classList.contains('fullscreen') + ' | username ' + window.__flagshipSettings.username + ' | ' + (${bar}) + ' | hint ' + !document.getElementById('fs-hint').hidden`));
+    await shot(p, 'player-fullscreen-start');
+    const move = async (y: number) => p.webContents.sendInputEvent({ type: 'mouseMove', x: 300, y });
+    await move(30); await wait(150); await move(28); await wait(400);
+    log('mouse near the top (y=30):', await pjs(bar));
+    await move(1); await wait(80); await move(0); await wait(350);
+    log('mouse at the edge (y=0):', await pjs(bar));
+    await shot(p, 'player-fullscreen-bar');
+    await move(20); await wait(500);
+    log('mouse on the bar (y=20):', await pjs(bar));
+    await move(300); await wait(600);
+    log('mouse back on the game (y=300):', await pjs(bar));
+    await move(0); await wait(350);
+    p.webContents.sendInputEvent({ type: 'mouseDown', x: 300, y: 300, button: 'left', clickCount: 1 });
+    p.webContents.sendInputEvent({ type: 'mouseUp', x: 300, y: 300, button: 'left', clickCount: 1 });
+    await wait(100);
+    log('shown, then clicked the game:', await pjs(bar));
+    // Changing the name while the game runs; clearing it falls back to Settings.
+    await js(`window.flagship.setGameConfig('104', { username: 'Renamed' })`);
+    await wait(400);
+    log('renamed live:', await pjs(`window.__flagshipSettings.username`));
+    await js(`window.flagship.setGameConfig('104', { username: '   ' })`);
+    await wait(400);
+    log('cleared:', await pjs(`window.__flagshipSettings.username`));
+    p.close();
+    // The game's settings window, with its username box.
+    await js(`window.flagship.setGameConfig('104', { username: 'CatFan99', overrides: {} })`);
+    await wait(300);
+    await js(`document.querySelector('.card[data-id="104"] .card-menu-button, .card .menu-button')?.click()`);
+    await wait(200);
+    await js(`[...document.querySelectorAll('[data-action="settings"]')][0]?.click()`);
+    await wait(500);
+    log('dialog:', await js(`document.getElementById('game-settings').open + ' | ' + document.getElementById('game-username').value + ' | ' + document.getElementById('game-settings-summary').textContent`));
+    await shot(win, 'game-settings-username');
+    return;
+  }
+  if (process.env.FLAGSHIP_TOUR_CHECK) {
+    // The welcome tour, started from Settings: every step's card must be fully on screen, at two window sizes.
+    const check = `(() => {
+      const c = document.querySelector('.tour-card'); if (!c) return 'no tour';
+      const r = c.getBoundingClientRect(); const h = document.querySelector('.tour-hole').getBoundingClientRect();
+      const on = r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+      const overlap = h.width > 0 && !(r.bottom <= h.top || r.top >= h.bottom || r.right <= h.left || r.left >= h.right);
+      return document.getElementById('tour-title').textContent + ' | ' + c.dataset.side + (on ? ' | on screen' : ' | OFF SCREEN') + (overlap ? ' | COVERS TARGET' : '') + ' | focus ' + document.activeElement.textContent + ' | hole ' + [h.left, h.top, h.width, h.height].map(Math.round).join(',');
+    })()`;
+    for (const [width, height] of [[1280, 800], [860, 640]]) {
+      win.setSize(width, height);
+      await wait(400);
+      await js(`document.getElementById('settings-view').hidden && document.getElementById('nav-settings').click()`);
+      await wait(300);
+      log('before tour, settings', await js(`document.getElementById('settings-view').hidden ? 'hidden' : 'shown'`));
+      await js(`document.getElementById('tour-replay').click()`);
+      for (let step = 0; step < 10; step++) {
+        await wait(650);
+        if (step === 1 && width === 1280) {
+          await js(`(() => { const b = document.querySelector('.tour-username'); b.value = '  TourTester '; })()`);
+        }
+        log(`${width}px step ${step + 1}:`, await js(check));
+        await shot(win, `tour-${width}-${step + 1}`);
+        await js(`document.querySelector('.tour-actions .primary-button').click()`);
+      }
+      await wait(400);
+      log('username after the tour:', await js(`window.flagship.getSettings().then((s) => s.username)`));
+      log(`${width}px after:`, await js(`(document.querySelector('.tour') ? 'tour still open' : 'tour closed') + ' | visible: ' + ['library-view','store-view','downloads-view','settings-view'].filter((id) => !document.getElementById(id).hidden).join(',')`), 'tourSeen', await js(`window.flagship.getSettings().then((s) => s.tourSeen)`));
+    }
+    // Esc skips from the middle.
+    await js(`document.getElementById('tour-replay').click()`);
+    await wait(300);
+    await js(`document.querySelector('.tour-actions .primary-button').click()`);
+    await wait(300);
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await wait(300);
+    log('after Esc:', await js(`document.querySelector('.tour') ? 'tour still open' : 'tour closed'`));
+    for (const view of ['tab-library', 'tab-downloads']) {
+      await js(`document.getElementById('${view}').click()`);
+      await wait(500);
+      await shot(win, `mascot-${view}`);
+    }
+    // A close-up of every mood, to judge the drawing itself. The cheering one only lives in the tour's last step.
+    await js(`document.getElementById('tour-replay').click()`);
+    for (let i = 0; i < 9; i++) await js(`document.querySelector('.tour-actions .primary-button').click()`);
+    await wait(300);
+    await js(`(() => { const box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;z-index:2000;background:var(--bg);display:flex;gap:40px;align-items:center;justify-content:center';
+      for (const sel of ['#empty .mascot', '#browse-none .mascot', '#downloads-empty .mascot', '.tour-mascot']) {
+        const m = document.querySelector(sel).cloneNode(true); m.style.cssText = 'width:170px;height:196px;margin:0'; box.append(m); }
+      document.body.append(box); })()`);
+    await wait(500);
+    await shot(win, 'mascot-zoo');
+    return;
+  }
+  if (process.env.FLAGSHIP_ABOUT_CHECK) {
+    // Each part of "About this game" that's cut off must have a working Show more.
+    await js(`document.getElementById('tab-store').click()`);
+    await wait(1500);
+    const measure = `[...document.querySelectorAll('#details-about .about-part')].map((p) => {
+      const t = p.querySelector('.about-text'); const b = p.querySelector('.about-more');
+      return p.querySelector('h4').textContent + ': text ' + t.scrollHeight + 'px, shown ' + t.clientHeight + 'px, button ' + (b.hidden ? 'hidden' : 'shown') + ', faded ' + (getComputedStyle(t).webkitMaskImage !== 'none');
+    }).join(' | ')`;
+    for (const which of ['first', 'again']) {
+      await js(`document.querySelector('.folder-tile').click()`);
+      await wait(600);
+      await js(`document.querySelector('#browse-grid .scard[data-id="536697778"] .scard-art').click()`);
+      await wait(1200);
+      log(`about (${which} open):`, await js(measure));
+      await js(`[...document.querySelectorAll('#details-about .about-more')].filter((b) => !b.hidden).forEach((b) => b.click())`);
+      await wait(200);
+      log('  after Show more:', await js(measure));
+      await shot(win, `about-${which}`);
+      await js(`document.getElementById('details-close').click()`);
+      await js(`document.getElementById('browse-back').click()`);
+      await wait(400);
+    }
+    return;
+  }
+  if (process.env.FLAGSHIP_OVERFLOW_CHECK) {
+    // Nothing may stick out sideways (that makes a horizontal scrollbar), at a few window widths.
+    const offenders = `(() => {
+      const vw = document.documentElement.clientWidth;
+      const out = [...document.querySelectorAll('body *')].filter((e) => e.offsetParent !== null && e.getBoundingClientRect().right > vw + 1)
+        .map((e) => (e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + [...e.classList].join('.')) + ' right=' + Math.round(e.getBoundingClientRect().right));
+      return 'page ' + document.documentElement.scrollWidth + ' / window ' + vw + (out.length ? ' | ' + out.slice(0, 6).join(', ') : ' | nothing sticks out');
+    })()`;
+    for (const width of [860, 1000, 1200, 1400]) {
+      win.setSize(width, 800);
+      await wait(400);
+      for (const tab of ['tab-library', 'tab-store', 'tab-downloads']) {
+        await js(`document.getElementById('${tab}').click()`);
+        await wait(700);
+        log(`${width}px ${tab}:`, await js(offenders));
+        if (tab === 'tab-store') await shot(win, `topbar-${width}`);
+      }
+    }
+    return;
+  }
+  if (process.env.FLAGSHIP_DOWNLOADS_TEST) {
+    // Queue three games from the Store, pause / resume / cancel, and check the Downloads page.
+    const list = () => js(`window.flagship.listDownloads().then((l) => l.map((i) => i.id + ':' + i.status + ':' + Math.round(i.fraction * 100)).join(' '))`);
+    await js(`document.getElementById('tab-store').click()`);
+    await wait(1500);
+    // The spotlight at the width from the bug report: Details must not run into the side list.
+    win.setSize(1230, 900);
+    await wait(500);
+    log('spotlight at 1230px: buttons inside their column', await js(`(() => {
+      const side = document.querySelector('.hero-side'); const actions = document.querySelector('.hero .hero-actions');
+      if (!side || getComputedStyle(side).display === 'none') return 'side list hidden at this width';
+      return [...actions.children].every((b) => b.getBoundingClientRect().right <= side.getBoundingClientRect().left);
+    })()`));
+    win.setSize(1600, 1000);
+    await wait(500);
+    const ids: string[] = await js(`[...document.querySelectorAll('.srow .scard')].slice(0, 3).map((c) => c.dataset.id)`);
+    for (const id of ids) {
+      await js(`document.querySelector('.srow .scard[data-id="${id}"] .scard-add').click()`);
+      await wait(150);
+    }
+    await wait(600);
+    log('queued three:', await list());
+    log('pill:', await js(`document.getElementById('status-text').textContent`), '| pill buttons:', await js(`[...document.querySelectorAll('#status-actions button')].map((b) => b.textContent).join(', ')`));
+    log('store buttons:', await js(`${JSON.stringify(ids)}.map((id) => document.querySelector('.srow .scard[data-id="' + id + '"] .scard-add').textContent).join(' | ')`));
+    log('tab badge:', await js(`document.getElementById('downloads-badge').textContent`));
+    await shot(win, 'downloads-store');
+    // Pause from the pill: progress stops.
+    await js(`[...document.querySelectorAll('#status-actions button')].find((b) => /Pause/.test(b.textContent)).click()`);
+    await wait(400);
+    const pausedAt = await list();
+    await wait(1200);
+    log('paused:', pausedAt, '→ 1.2 s later:', await list());
+    await js(`document.getElementById('tab-downloads').click()`);
+    await wait(400);
+    await shot(win, 'downloads-page-paused');
+    await js(`[...document.querySelectorAll('.dl-row button')].find((b) => /Resume/.test(b.textContent)).click()`);
+    await wait(1600);
+    log('downloading row:', await js(`document.querySelector('.dl-downloading .dl-status')?.textContent`), '| pill:', await js(`document.getElementById('status-text').textContent`));
+    await shot(win, 'downloads-page-speed');
+    await js(`[...document.querySelectorAll('#status-actions button')].find((b) => /Pause/.test(b.textContent)).click()`);
+    await wait(300);
+    // Resume, then cancel the second one from its row.
+    await js(`[...document.querySelectorAll('.dl-row button')].find((b) => /Resume/.test(b.textContent)).click()`);
+    await wait(300);
+    await js(`[...document.querySelectorAll('.dl-row')][1].querySelector('button:last-child').click()`);
+    await wait(300);
+    log('after resume + cancelling the 2nd:', await list());
+    for (let i = 0; i < 40 && /queued|downloading|starting|saving/.test(await list()); i++) await wait(500);
+    log('finished:', await list());
+    log('library now has', await js(`window.flagship.listGames().then((g) => g.length)`), 'games');
+    await wait(300);
+    await shot(win, 'downloads-page-done');
+    log('pill after:', await js(`document.getElementById('status').hidden ? 'hidden' : document.getElementById('status-text').textContent`));
+    log('finished rows:', await js(`[...document.querySelectorAll('.dl-row .dl-status')].map((e) => e.textContent).join(' | ')`));
+    // A downloaded Store game: its ⋯ menu has View in Store, which opens its Store page.
+    await js(`document.getElementById('tab-library').click()`);
+    await wait(600);
+    const storeId = ids[0];
+    await js(`document.querySelector('.card[data-id="${storeId}"] .card-menu').click()`);
+    await wait(400);
+    log('View in Store shown for a Store game:', await js(`!document.querySelector('.card[data-id="${storeId}"] [data-action="view-store"]').hidden`));
+    await js(`document.querySelector('.card[data-id="${storeId}"] [data-action="view-store"]').click()`);
+    await wait(900);
+    log('…opens:', await js(`document.getElementById('store-details').open + ' · ' + document.getElementById('details-title').textContent + ' · store tab active ' + document.getElementById('tab-store').classList.contains('active')`));
+    await shot(win, 'view-in-store');
+    return;
   }
   if (process.env.FLAGSHIP_QUIT_FROZEN) {
     // A completely frozen game page: Ctrl+W and the window's X must still close it.
@@ -131,6 +499,12 @@ export async function runSmokeTest(ctx: {
   win.webContents.reload();
   await wait(2000);
   await shot(win, 'library');
+  await js(`document.getElementById('tab-downloads').click()`);
+  await wait(300);
+  await shot(win, 'downloads-empty');
+  await js(`document.getElementById('tab-library').click()`);
+  await wait(300);
+  log('library header:', await js(`document.getElementById('count').textContent`), '| card:', await js(`[...document.querySelectorAll('.card .card-meta')].slice(0, 2).map((e) => e.textContent).join(' / ')`));
   log('add-game profiles:', await js(`[...document.querySelectorAll('#add-profile option')].map(o => o.textContent).join(' | ')`));
 
   if (fixture) {
@@ -289,12 +663,41 @@ export async function runSmokeTest(ctx: {
   await wait(500);
   log('all games folder:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`), '| ✅ anywhere:', await js(`document.body.innerText.includes('Verified')`));
   await shot(win, 'store-browse');
+  await js(`document.getElementById('browse-touch').click()`);
+  await wait(300);
+  log('browse, works with touch only:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`));
+  await shot(win, 'store-browse-touch');
+  await js(`document.getElementById('browse-recommended').click()`);
+  await wait(300);
+  log('browse, recommended + touch:', await js(`document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent`));
+  await js(`document.getElementById('browse-recommended').click()`);
+  await js(`document.getElementById('browse-touch').click()`);
   // Details
   await js(`document.querySelector('#browse-grid .scard-art')?.click()`);
   await wait(500);
   log('details:', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-preset').textContent`));
+  log('recommended: star badges on cards', await js(`document.querySelectorAll('.scard-recommended:not([hidden])').length`),
+    '| See all on the row:', await js(`(() => { const row = [...document.querySelectorAll('.srow')].find((r) => /Recommended this week/.test(r.textContent)); const b = row?.querySelector('.srow-all'); if (!b || b.hidden) return 'none'; b.click(); return document.getElementById('browse-title').textContent + ' · ' + document.getElementById('browse-count').textContent; })()`));
+  await js(`document.getElementById('browse-back').click()`);
+  await wait(300);
+  // ↻: the icon turns, then a note says what happened.
+  await js(`document.getElementById('store-refresh').click()`);
+  await wait(150);
+  log('refresh: spinning', await js(`document.getElementById('store-refresh').classList.contains('spinning')`));
+  await wait(900);
+  log('refresh: note', await js(`document.getElementById('store-status').textContent`));
+  await shot(win, 'store-refreshed');
+  log('touch: badges on cards', await js(`document.querySelectorAll('.scard-touch:not([hidden])').length`),
+    '| row:', await js(`[...document.querySelectorAll('.srow-title')].some((h) => /Works with touch/.test(h.textContent))`));
   log('Copy ID button shown (curator tools on?):', await js(`!document.getElementById('details-copy-id').hidden`), await js(`window.flagship && 'n/a'`));
   await shot(win, 'store-details');
+  // The ✕ reacts to hover.
+  const closeBox = await js(`(() => { const r = document.getElementById('details-close').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  const closeBefore = await js(`getComputedStyle(document.getElementById('details-close')).backgroundColor`);
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: closeBox.x, y: closeBox.y });
+  await wait(300);
+  log('details ✕ hover: background', closeBefore, '→', await js(`getComputedStyle(document.getElementById('details-close')).backgroundColor`));
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
   // About this game: the creator's text from Scratch, plain text, long parts clamped with Show more.
   await wait(500);
   log('about:', await js(`[...document.querySelectorAll('#details-about .about-part h4')].map(h => h.textContent).join(' + ') || document.getElementById('details-about').textContent`),
@@ -309,34 +712,43 @@ export async function runSmokeTest(ctx: {
   await js(`document.getElementById('details-close').click()`);
   await js(`document.getElementById('browse-back').click()`);
   await wait(300);
-  // Download progress while scrolled down: the pill floats in view, the card button shows the percentage,
-  // and the tags next to it keep their width.
-  await js(`window.scrollTo(0, document.body.scrollHeight)`); // all the way down
+  // Scrolled all the way down, the top bar stays at the top.
+  await js(`window.scrollTo(0, document.body.scrollHeight)`);
   await wait(300);
-  const tagsBefore = await js(`Math.round(document.querySelector('.srow .scard .store-tags').getBoundingClientRect().width)`);
-  await js(`(() => { const b = [...document.querySelectorAll('.srow .scard .scard-add')].at(-1); b.dataset.downloading = 'x'; b.dataset.compact = 'true'; })()`);
-  win.webContents.send('library:add-progress', { stage: 'Downloading', fraction: 0.42 });
-  await wait(400);
-  log('download while scrolled: pill in view', await js(`(() => { const r = document.getElementById('status').getBoundingClientRect(); return !document.getElementById('status').hidden && r.top >= 0 && r.bottom <= innerHeight; })()`),
-    '| button:', await js(`[...document.querySelectorAll('.srow .scard .scard-add')].at(-1).textContent`),
-    '| tags width', tagsBefore, '→', await js(`Math.round(document.querySelector('.srow .scard .store-tags').getBoundingClientRect().width)`),
-    '| top bar stuck:', await js(`Math.round(document.querySelector('.topbar').getBoundingClientRect().top) === 0`));
-  await shot(win, 'store-downloading');
-  await js(`document.getElementById('status').hidden = true`);
+  log('top bar stuck when scrolled:', await js(`Math.round(document.querySelector('.topbar').getBoundingClientRect().top) === 0`));
   await js(`window.scrollTo(0, 0)`);
-  // (the Store re-renders cards on the next refresh, which clears the fake downloading state)
 
 
   await js(`document.querySelector('.staff')?.scrollIntoView({ block: 'start' })`);
   await wait(500);
   log('staff pick:', await js(`(document.querySelector('.staff-info h3')?.textContent ?? 'none') + ' · ' + (document.querySelector('.staff-quote')?.textContent ?? '')`), '| signed:', await js(`document.querySelector('.staff-signed')?.textContent ?? 'none'`));
   await shot(win, 'store-staff');
+  // Hovering the Staff pick lifts it (like the other cards) and sweeps a gold shine across.
+  const staffBox = await js(`(() => { const r = document.querySelector('.staff-card').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  const staffBefore = await js(`getComputedStyle(document.querySelector('.staff-card')).transform`);
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: staffBox.x, y: staffBox.y });
+  await wait(450);
+  log('staff pick hover: transform', staffBefore, '→', await js(`getComputedStyle(document.querySelector('.staff-card')).transform`),
+    '| shine moving:', await js(`getComputedStyle(document.querySelector('.staff-card'), '::after').transform`));
+  await shot(win, 'store-staff-hover');
+  win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
   await js(`window.scrollTo(0, 0)`);
   await js(`document.getElementById('store-surprise').click()`);
+  // Mid-roll: the dice is spinning, and its face changes; the details wait until it lands.
+  const diceFrames: string[] = [];
+  const diceBox = await js(`(() => { const r = document.getElementById('store-surprise').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`);
+  await wait(120);
+  const openEarly = await js(`document.getElementById('store-details').open`); // still rolling: not yet
+  for (let i = 0; i < 4; i++) {
+    await wait(110);
+    diceFrames.push(await js(`(() => { const s = document.querySelector('#store-surprise svg'); return getComputedStyle(s).transform + ' ' + s.innerHTML.length; })()`));
+    fs.writeFileSync(path.join(ctx.outDir, `dice-roll-${i}.png`), (await win.webContents.capturePage(diceBox)).toPNG());
+  }
+  log('dice while rolling:', [...new Set(diceFrames)].length, 'different frames of', diceFrames.length, '| details open mid-roll:', openEarly);
   await wait(500);
   const first = await js(`document.getElementById('details-title').textContent`);
   await js(`document.getElementById('details-another').click()`);
-  await wait(400);
+  await wait(900);
   log('surprise:', first, '→', await js(`document.getElementById('details-title').textContent + ' · ' + document.getElementById('details-badges').textContent`));
   await shot(win, 'store-surprise');
   // Clicking the creator's name in details → all their games
@@ -386,6 +798,28 @@ export async function runSmokeTest(ctx: {
   await wait(400);
   log('library visible after Close:', await js(`!document.getElementById('library-view').hidden`));
   log('add-game profiles now:', await js(`[...document.querySelectorAll('#add-profile option')].map(o => o.textContent).join(' | ')`));
+
+  // Remove asks with the system's own dialog (answered here, since a real one would wait for a person):
+  // the right buttons, Cancel as the default, and Cancel keeps the game.
+  const realBox = dialog.showMessageBox;
+  let asked: Electron.MessageBoxOptions | null = null;
+  (dialog as unknown as { showMessageBox: unknown }).showMessageBox = async (...args: unknown[]) => {
+    asked = (args.length > 1 ? args[1] : args[0]) as Electron.MessageBoxOptions;
+    return { response: 1, checkboxChecked: false };
+  };
+  await js(`document.querySelector('.card-menu').click()`);
+  await js(`document.querySelector('[data-action="remove"]').click()`);
+  await wait(500);
+  (dialog as unknown as { showMessageBox: unknown }).showMessageBox = realBox;
+  const removeBox = asked as Electron.MessageBoxOptions | null;
+  log('remove asks natively:', removeBox ? `"${removeBox.message}" [${removeBox.buttons?.join(' / ')}] default=${removeBox.buttons?.[removeBox.defaultId ?? 0]}` : 'NO DIALOG',
+    '| still in library after Cancel:', await js(`window.flagship.listGames().then((g) => g.some((x) => x.id === '104'))`));
+
+  // View in Store: only for games in the Store (the test game isn't), and it opens that game's Store page.
+  await js(`document.querySelector('.card-menu').click()`);
+  await wait(400);
+  log('View in Store shown for a game not in the Store:', await js(`!document.querySelector('[data-action="view-store"]').hidden`));
+  await js(`document.body.click()`);
 
   // About & controls for a library game (saved when it was added).
   await js(`document.querySelector('.card-menu').click()`);
@@ -485,7 +919,7 @@ export async function runSmokeTest(ctx: {
   // Fullscreen: the whole window, top bar visible while paused, slides in at the top edge while playing.
   await pjs(`document.getElementById('fullscreen').click()`);
   await wait(1200);
-  log('fullscreen:', await pjs(`!!document.fullscreenElement`), '| top bar shown while paused:', await pjs(`document.body.classList.contains('show-controls')`));
+  log('fullscreen:', await pjs(`document.documentElement.classList.contains('fullscreen')`), '| top bar shown while paused:', await pjs(`document.body.classList.contains('show-controls')`));
   await shot(player, 'player-fullscreen-paused');
   await pjs(`document.getElementById('resume').click()`);
   await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 300 }))`);
@@ -493,10 +927,14 @@ export async function runSmokeTest(ctx: {
   log('fullscreen, playing, mouse in the middle → top bar shown:', await pjs(`document.body.classList.contains('show-controls')`));
   await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 10 }))`);
   await wait(400);
+  log('mouse 10px from the top → top bar shown (must be false):', await pjs(`document.body.classList.contains('show-controls')`));
+  await pjs(`document.dispatchEvent(new MouseEvent('mousemove', { clientX: 400, clientY: 0 }))`);
+  await wait(400);
   log('mouse at the top edge → top bar shown:', await pjs(`document.body.classList.contains('show-controls')`));
   await shot(player, 'player-fullscreen-topbar');
-  await pjs(`document.exitFullscreen()`);
+  await pjs(`document.getElementById('fullscreen').click()`); // leave fullscreen
   await wait(800);
+  log('left fullscreen:', !player.isFullScreen(), await pjs(`!document.documentElement.classList.contains('fullscreen')`));
   await pjs(`window.__flagshipVm.setPaused(true)`);
   await wait(300);
   log('resume button offset from stage center [x, y] px:', await centerOff('#resume'));

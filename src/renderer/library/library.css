@@ -290,11 +290,7 @@ main { padding: 24px 28px 48px; }
 .empty h2 { color: var(--text); margin: 18px 0 8px; font-size: 20px; }
 .empty code { color: var(--accent); }
 /* The Flagship flag from the app icon; pole + base in the text colour, cloth in the theme accent. */
-.empty-flag { display: block; width: 72px; height: 81px; margin: 0 auto; }
-.empty-flag-pole,
-.empty-flag-base { fill: var(--text); opacity: 0.85; }
-.empty-flag-base { opacity: 0.35; }
-.empty-flag-cloth { fill: var(--accent); stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; }
+.empty-mascot { width: 82px; height: 94px; margin: 0 auto; }
 
 .card-badge {
   position: absolute;
@@ -755,7 +751,8 @@ kbd {
 .hero-note { margin: 14px 0 0; font-size: 15px; line-height: 1.5; }
 .hero-tags { margin-top: 14px; }
 .hero-stats { margin: 14px 0 0; color: var(--text-dim); font-size: 14px; font-variant-numeric: tabular-nums; }
-.hero-actions { display: flex; gap: 10px; margin-top: 20px; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; } /* wraps instead of spilling into the side list */
+.hero-info { min-width: 0; }
 .hero-add { flex: 0 0 auto; padding: 11px 24px; font-size: 15px; }
 
 /* Rows that scroll sideways */
@@ -766,7 +763,29 @@ kbd {
 .srow-all { margin-left: auto; font-weight: 700; color: var(--accent); }
 .srow-arrows { display: flex; gap: 6px; }
 .srow-all[hidden] + .srow-arrows { margin-left: auto; }
-.srow-arrows .icon-button { width: 32px; height: 32px; font-size: 20px; line-height: 1; }
+.srow-arrow {
+  display: grid; place-items: center; width: 34px; height: 34px; padding: 0; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, var(--border)); border-radius: var(--radius-control);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 7%, var(--surface)), var(--surface));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: transform 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, opacity 0.15s ease;
+}
+.srow-arrow .icon { width: 18px; height: 18px; stroke-width: 2.6; }
+.srow-arrow:hover:not(:disabled) {
+  transform: translateY(-1px); border-color: var(--accent); color: var(--accent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 9%, transparent), 0 5px 14px rgba(0, 0, 0, 0.35), 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.srow-left:hover:not(:disabled) .icon { transform: translateX(-1px); }
+.srow-right:hover:not(:disabled) .icon { transform: translateX(1px); }
+.srow-arrow .icon { transition: transform 0.12s ease; }
+.srow-arrow:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.3); }
+.srow-arrow:disabled { opacity: 0.35; cursor: default; box-shadow: none; }
+.srow-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The row's edge fades out where more games are hiding, so a cut-off card reads as "scroll for more". */
+.srow.more-right .srow-track { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 56px), transparent); }
+.srow.more-left .srow-track { -webkit-mask-image: linear-gradient(90deg, transparent, #000 56px); }
+.srow.more-left.more-right .srow-track { -webkit-mask-image: linear-gradient(90deg, transparent, #000 56px, #000 calc(100% - 56px), transparent); }
 .srow-track {
   display: grid; grid-auto-flow: column; grid-auto-columns: calc(220px * var(--library-scale, 1)); gap: 16px;
   overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; padding: 4px 2px 12px;
@@ -937,8 +956,9 @@ kbd {
 .about-text {
   margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 14px;
   max-height: calc(1.5em * 7); overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
+/* Faded at the bottom only when there's more to read (with "Show more" under it). */
+.about-text.clamped { -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); }
 .about-text.open { max-height: none; -webkit-mask-image: none; }
 .about-more { margin-top: 4px; }
 .about-empty { margin: 8px 0 0; font-size: 13px; }
@@ -988,3 +1008,220 @@ kbd {
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, var(--surface)) var(--pct, 0%), var(--surface) var(--pct, 0%));
   border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
 }
+
+/* ---------- Downloads ---------- */
+.tab { position: relative; }
+.tab-badge {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-control); font-size: 11px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-text, #04121a);
+}
+.tab-badge[hidden] { display: none; }
+
+.downloads-view { max-width: 980px; margin: 0 auto; }
+.downloads-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+.downloads-head h1 { margin: 0; font-size: 22px; }
+.dl-section { margin: 22px 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
+.downloads-list { display: flex; flex-direction: column; gap: 10px; }
+.dl-row {
+  display: grid; grid-template-columns: 112px 1fr auto; gap: 16px; align-items: center; padding: 12px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 2px 10px rgba(0, 0, 0, 0.16);
+}
+.dl-row img { width: 112px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--bg); display: block; }
+.dl-row img.missing { visibility: hidden; }
+.dl-info { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.dl-info b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-status { color: var(--text-dim); font-size: 13px; }
+.dl-failed .dl-status { color: var(--danger, #ff7a7a); }
+.dl-progress { flex: none; width: 100%; height: 6px; border-radius: 3px; }
+.dl-progress > div { height: 100%; background: var(--accent); transition: width 0.15s; }
+.dl-paused .dl-progress > div { background: var(--text-dim); }
+.dl-actions { display: flex; gap: 8px; }
+.dl-actions button, .status-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 13px; }
+.dl-done, .dl-cancelled { opacity: 0.85; }
+@media (max-width: 640px) { .dl-row { grid-template-columns: 72px 1fr; } .dl-row img { width: 72px; } .dl-actions { grid-column: 1 / -1; } }
+
+/* The floating pill shows the current download, with Pause / Cancel; its text opens the Downloads page. */
+.status-actions { display: flex; gap: 6px; }
+.status-actions:empty { display: none; }
+.status.clickable #status-text { cursor: pointer; }
+.status.clickable #status-text:hover { color: var(--accent); }
+#status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 46vw; }
+.tab.active .tab-badge { background: var(--accent-text, #04121a); color: var(--accent); }
+/* Room to scroll past the floating pill while it's showing. */
+body:has(#status:not([hidden])) main { padding-bottom: 110px; }
+
+/* ---------- Charm: the Try something new dice ---------- */
+@keyframes dice-roll {
+  0%   { transform: translateY(0) rotate(0deg) scale(1); }
+  22%  { transform: translateY(-8px) rotate(210deg) scale(1.2); }
+  48%  { transform: translateY(0) rotate(430deg) scale(0.92); }
+  66%  { transform: translateY(-3px) rotate(600deg) scale(1.06); }
+  82%  { transform: translateY(0) rotate(700deg) scale(0.98); }
+  100% { transform: translateY(0) rotate(720deg) scale(1); }
+}
+.icon.rolling { animation: dice-roll 0.56s cubic-bezier(0.3, 0.7, 0.4, 1); transform-origin: 50% 50%; }
+.surprise-button:hover .icon:not(.rolling) { transform: rotate(-12deg); transition: transform 0.15s ease; }
+
+/* The game it rolled pops in; "Another one" shuffles to the next. */
+@keyframes surprise-pop {
+  from { transform: translateY(10px) scale(0.93) rotate(-1.2deg); opacity: 0; }
+  60%  { transform: translateY(-2px) scale(1.01) rotate(0.3deg); opacity: 1; }
+  to   { transform: none; opacity: 1; }
+}
+@keyframes surprise-shuffle {
+  from { transform: translateX(26px) rotate(1.5deg); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+#store-details.surprise-pop { animation: surprise-pop 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+#store-details.surprise-shuffle { animation: surprise-shuffle 0.26s cubic-bezier(0.2, 0.8, 0.3, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .icon.rolling, #store-details.surprise-pop, #store-details.surprise-shuffle { animation: none; }
+  .surprise-button:hover .icon:not(.rolling) { transform: none; }
+}
+
+/* ---------- Staff pick hover: lifts like the other cards, with a gold shine ---------- */
+.staff-card { position: relative; overflow: hidden; transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease; }
+.staff-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, #ffc83d 80%, var(--border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), var(--shadow-lift), 0 0 0 1px color-mix(in srgb, #ffc83d 25%, transparent);
+}
+.staff-art { transition: transform 0.2s ease, box-shadow 0.2s ease; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.staff-card:hover .staff-art { transform: translateY(-3px) rotate(-0.6deg); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45); }
+/* A soft band of gold light sweeps across once per hover. */
+.staff-card::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-120%);
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, #ffc83d 16%, transparent) 50%, transparent 65%);
+}
+.staff-card:hover::after { transform: translateX(120%); transition: transform 0.9s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .staff-card, .staff-card:hover, .staff-card:hover .staff-art { transform: none; }
+  .staff-card::after { display: none; }
+}
+
+/* ---------- The top bar fits any window width (no sideways scrolling) ---------- */
+.topbar { min-width: 0; }
+.add-form { min-width: 0; }
+.add-form input { min-width: 120px; }
+.add-profile { min-width: 0; flex: 0 1 auto; }
+.add-form button, .tab { white-space: nowrap; flex-shrink: 0; }
+/* Narrower windows: the tabs show just their icons (the name is in the tooltip). */
+@media (max-width: 1320px) {
+  .tab > span:not(.tab-badge) { display: none; }
+  .tab { padding-inline: 11px; }
+  .tab .icon { width: 19px; height: 19px; opacity: 1; }
+}
+/* Narrow windows: Add game too, and the settings-profile picker gets smaller. */
+@media (max-width: 1000px) {
+  #add-button > span { display: none; }
+  #add-button { padding-inline: 12px; }
+  .add-profile { max-width: 130px; }
+  .topbar { gap: 12px; padding-inline: 18px; }
+}
+
+.card-stats { margin-top: 2px; }
+
+/* ---------- Works with touch ---------- */
+/* Badges in the corner of a Store card's picture: ⭐ recommended, 👆 works with touch. */
+.scard-badges { position: absolute; top: 8px; left: 8px; display: flex; gap: 5px; }
+.scard-recommended, .scard-touch {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: var(--radius-control);
+  background: rgba(0, 0, 0, 0.6); color: #fff; backdrop-filter: blur(4px);
+}
+.scard-recommended[hidden], .scard-touch[hidden] { display: none; }
+.scard-recommended { color: #ffc83d; }
+.scard-recommended .icon { fill: currentColor; width: 16px; height: 16px; }
+.scard-touch .icon { width: 17px; height: 17px; }
+.browse-touch { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-dim); cursor: pointer; white-space: nowrap; }
+
+/* The ✕ on a Store game's picture: it has its own dark background, so it needs its own hover. */
+.details-hero .icon-button { transition: background 0.15s ease, transform 0.15s ease; }
+.details-hero .icon-button:hover { background: rgba(0, 0, 0, 0.85); transform: scale(1.08); }
+.details-hero .icon-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Refreshing the Store: the ↻ turns, then a short note says what happened. */
+@keyframes spin { to { transform: rotate(360deg); } }
+#store-refresh.spinning .icon { animation: spin 0.65s linear infinite; }
+#store-status { transition: opacity 0.4s ease; }
+#store-status.store-note-show { color: var(--accent); font-weight: 600; }
+#store-status.store-note-warn { color: var(--text-dim); font-weight: 400; }
+#store-status.store-note-fade { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { #store-refresh.spinning .icon { animation: none; opacity: 0.5; } }
+
+/* The empty Downloads page: a proper empty state under the heading, not a lone floating line. */
+.dl-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+  margin-top: 10px; padding: 46px 24px; border: 1px dashed var(--border); border-radius: var(--radius);
+}
+.dl-empty[hidden] { display: none; }
+.dl-mascot { width: 64px; height: 80px; margin-bottom: 4px; }
+.none-mascot { width: 54px; height: 62px; margin: 0 auto 10px; }
+.dl-empty b { font-size: 17px; }
+.dl-empty p { margin: 0 0 10px; color: var(--text-dim); }
+
+/* ---------- Welcome tour (tour.ts): a spotlight on one thing at a time, with the mascot explaining ---------- */
+.tour { position: fixed; inset: 0; z-index: 1000; }
+.tour-hole {
+  position: fixed; pointer-events: none;
+  border-radius: calc(var(--radius-control) + 4px);
+  box-shadow: 0 0 0 200vmax var(--overlay);
+  outline: 2px solid var(--accent); outline-offset: 0;
+  transition: left 0.32s cubic-bezier(0.3, 0.8, 0.3, 1), top 0.32s cubic-bezier(0.3, 0.8, 0.3, 1),
+              width 0.32s cubic-bezier(0.3, 0.8, 0.3, 1), height 0.32s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+.tour-hole.tour-hole-none { outline-color: transparent; }
+.tour-card {
+  position: fixed; width: min(390px, calc(100vw - 16px)); box-sizing: border-box;
+  padding: 16px 16px 14px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lift);
+}
+/* A small pointer from the card toward the spotlight. */
+.tour-card::before {
+  content: ''; position: absolute; left: var(--tour-arrow, 50%); width: 12px; height: 12px; margin-left: -6px;
+  background: var(--surface); border: 1px solid var(--border); transform: rotate(45deg);
+}
+.tour-card[data-side="below"]::before { top: -7px; border-right: 0; border-bottom: 0; }
+.tour-card[data-side="above"]::before { bottom: -7px; border-left: 0; border-top: 0; }
+.tour-card[data-side="center"]::before { display: none; }
+.tour-card.tour-in { animation: tour-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+@keyframes tour-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+.tour-row { display: flex; gap: 14px; align-items: flex-start; }
+.tour-mascot { width: 62px; height: 72px; flex-shrink: 0; margin-top: 2px; }
+.tour-body h2 { font-size: 17px; margin: 2px 0 6px; }
+.tour-body p { margin: 0; color: var(--text-dim); line-height: 1.45; }
+.tour-username { display: block; width: 100%; margin-top: 12px; box-sizing: border-box; }
+.tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+.tour-dots { display: flex; gap: 4px; flex-shrink: 0; }
+.tour-dots span { width: 6px; height: 6px; border-radius: 3px; background: var(--border); transition: width 0.2s ease, background 0.2s ease; }
+.tour-dots span.on { width: 16px; background: var(--accent); }
+.tour-actions { display: flex; gap: 8px; align-items: center; }
+.tour-actions .link-button { margin-right: 4px; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .tour-hole { transition: none; }
+  .tour-card.tour-in { animation: none; }
+}
+
+/* ---------- More of the mascot ---------- */
+.status-mascot { display: inline-flex; width: 24px; height: 28px; margin: -4px -4px -4px -6px; }
+.status-mascot[hidden] { display: none; }
+.status-mascot .mascot { width: 100%; height: 100%; }
+.banner-mascot { width: 26px; height: 30px; flex-shrink: 0; }
+.uninstall-mascot { width: 58px; height: 66px; margin: 0 auto 6px; }
+.about-line { position: relative; padding-left: 52px; min-height: 48px; }
+.about-mascot { position: absolute; left: 0; top: 0; width: 40px; height: 46px; }
+/* The banner is accent-colored, same as the flag, so he gets a little dark badge to stand on. */
+.banner-mascot { box-sizing: border-box; width: 32px; height: 32px; padding: 2px 3px 1px; border-radius: 50%; background: var(--bg); }
+
+/* "See all" / "Browse all": text with a drawn arrow that slides forward on hover (was a flat "→" character). */
+.go-link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 4px 5px 10px; border: none; border-radius: var(--radius-control);
+  background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; text-decoration: none;
+}
+.go-link .icon { width: 17px; height: 17px; stroke-width: 2.4; transition: transform 0.16s ease; }
+.go-link:hover, .folder-tile:hover .go-link { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.go-link:hover .icon, .folder-tile:hover .go-link .icon { transform: translateX(3px); }
+.go-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.go-link[hidden] { display: none; }

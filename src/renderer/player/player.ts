@@ -1,5 +1,7 @@
 import { api } from '../shared/api';
 import { applyTheme } from '../shared/theme-runtime';
+import { fillMascots, mascot } from '../shared/mascot';
+import { createLoadStack } from './load-blocks';
 import type { PlayerSettings } from '../../shared/settings';
 
 // TurboWarp's player and its addons are loaded by <script> tags.
@@ -15,12 +17,16 @@ const loading = $<HTMLDivElement>('loading');
 const loadingText = $<HTMLSpanElement>('loading-text');
 const playButton = document.querySelector<HTMLButtonElement>('.click-to-play')!;
 const errorText = $<HTMLParagraphElement>('error');
+fillMascots();
 
-function showError(message: string) {
-  state(`error: ${message}`);
+/** detail: the technical reason, shown small underneath for bug reports. */
+function showError(message: string, detail?: string) {
+  state(`error: ${message}${detail ? ` (${detail})` : ''}`);
+  $('error-detail').hidden = !detail;
+  $('error-detail').textContent = detail ?? '';
   loading.hidden = true;
   playButton.hidden = true;
-  errorText.hidden = false;
+  $('error-box').hidden = false;
   errorText.textContent = message;
   overlay.hidden = false;
 }
@@ -53,27 +59,51 @@ function applyLiveSettings(scaffolding: any, s: PlayerSettings, username: string
 // Hooked up before anything loads, so they work while a game is loading or after it failed to load.
 let gameReady = false; // once true, the game's own handlers manage the fullscreen top bar
 
+// Fullscreen is the window's (main process). The page follows along: html.fullscreen, and a
+// "flagship-fullscreen" event for the parts below that react to it.
+let isFullscreen = false;
+const setFullscreenState = (on: boolean) => {
+  if (on === isFullscreen) return;
+  isFullscreen = on;
+  document.documentElement.classList.toggle('fullscreen', on);
+  window.dispatchEvent(new Event('flagship-fullscreen'));
+};
+api.onFullscreenChanged(setFullscreenState);
+api.onFullscreenPending((pending) => { $('fs-pending').hidden = !pending; });
+// The note follows F11 / Esc straight away (the main process decides; its word arrives a bit later and agrees).
+// Only on desktops where main makes fullscreen wait (it says so with the first "pending" message).
+let fullscreenWaits = new URLSearchParams(location.search).get('fswait') === '1';
+api.onFullscreenPending(() => { fullscreenWaits = true; });
+const flipNote = () => {
+  if (fullscreenWaits && !isFullscreen && !gameReady && !loading.hidden) $('fs-pending').hidden = !$('fs-pending').hidden;
+};
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'F11') event.preventDefault(); // main handles F11; this stops Electron's own F11 shortcut doing it twice
+  if (event.repeat) return;
+  if (event.key === 'F11') flipNote();
+  if (event.key === 'Escape') $('fs-pending').hidden = true;
+});
+void api.isFullscreen().then(setFullscreenState); // "Start in fullscreen" opens it that way
+// Same as F11: the main process decides (on, off, wait for loading, or cancel the wait).
 const toggleFullscreen = () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen(); // whole window, so the top bar can slide in
+  flipNote();
+  api.toggleFullscreen();
 };
 $('quit').addEventListener('click', () => window.close());
 $('paused-quit').addEventListener('click', () => window.close());
+$('error-quit').addEventListener('click', () => window.close());
 $('fullscreen').addEventListener('click', toggleFullscreen);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'F11') {
-    event.preventDefault();
-    toggleFullscreen();
-  }
+  // F11 and Esc are handled by the main process, so they work even while a big game keeps this page busy.
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
     event.preventDefault();
     window.close();
   }
 });
-document.addEventListener('fullscreenchange', () => {
-  $('fullscreen').textContent = document.fullscreenElement ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+window.addEventListener('flagship-fullscreen', () => {
+  $('fullscreen').textContent = isFullscreen ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
   // Still loading (or failed): keep the top bar visible so Quit stays reachable.
-  if (!gameReady) document.body.classList.toggle('show-controls', !!document.fullscreenElement);
+  if (!gameReady) document.body.classList.toggle('show-controls', isFullscreen);
 });
 
 // How long each loading step took (ms since the window started), for testing load speed.
@@ -107,7 +137,9 @@ async function main() {
 
   // Must be set before the project loads, since it decides how scripts get compiled.
   scaffolding.vm.setCompilerOptions({ enabled: settings.compiler, warpTimer: settings.warpTimer });
-  let username = appSettings.username;
+  // This game's own username if it has one, else the one from Settings.
+  let globalUsername = appSettings.username;
+  let username = game.username ?? globalUsername;
   applyLiveSettings(scaffolding, settings, username);
 
   // Many Scratch games keep their saves in cloud variables; this keeps them on this computer, per game.
@@ -125,11 +157,18 @@ async function main() {
   });
 
   // Settings edited in the library while this game is open.
-  const refresh = async () => applyLiveSettings(scaffolding, await api.getEffectiveSettings(id), username);
-  api.onSettingsChanged((s) => { username = s.username; refresh(); });
+  const refresh = async () => {
+    const [effective, latest] = await Promise.all([api.getEffectiveSettings(id), api.getGame(id)]);
+    username = latest?.username ?? globalUsername;
+    applyLiveSettings(scaffolding, effective, username);
+  };
+  api.onSettingsChanged((s) => { globalUsername = s.username; refresh(); });
   api.onGameSettingsChanged((p) => { if (p.id === id) refresh(); });
 
-  // Progress bar: TurboWarp counts the game's images and sounds as it gets them ready.
+  // Progress bar (and the stack of code blocks): TurboWarp counts the game's images and sounds as it gets them ready.
+  const stack = createLoadStack($('load-stack'));
+  let cheered = false;
+  stack(0);
   const bar = $<HTMLDivElement>('load-bar');
   const barFill = $<HTMLDivElement>('load-bar-fill');
   let lastPaint = 0;
@@ -143,6 +182,8 @@ async function main() {
     lastPaint = now;
     bar.hidden = false;
     barFill.style.width = `${(finished / total) * 100}%`;
+    stack(finished / total);
+    if (done && !cheered) { cheered = true; document.querySelector('.load-mascot')?.replaceWith(mascot('cheer', 'load-mascot')); } // all snapped together!
     loadingText.textContent = done ? 'Starting…' : `Loading images and sounds… ${finished} / ${total}`;
   });
   try {
@@ -152,10 +193,11 @@ async function main() {
     loadingText.textContent = 'Unpacking…';
     await scaffolding.loadProject(data);
     mark('loaded');
+    scaffolding.relayout(); // in case the window changed size while loading kept the page busy
     api.loadFinished();
   } catch (error) {
     api.loadFinished();
-    return showError(`Couldn't load this game: ${(error as Error).message}. Try re-downloading it from the library.`);
+    return showError("Couldn't load this game. Its file might be damaged, so try re-downloading it from the library.", (error as Error).message);
   }
 
   let started = false;
@@ -167,6 +209,8 @@ async function main() {
   const start = () => {
     if (started) return;
     started = true;
+    // Started while fullscreen (e.g. "Start in fullscreen"): the bar goes away and the hint says how to get it back.
+    if (isFullscreen) { revealControls(false, 0); showHint(); }
     overlay.hidden = true;
     overlay.classList.remove('solid');
     playButton.hidden = true;
@@ -200,18 +244,6 @@ async function main() {
   });
   $('resume').addEventListener('click', () => vm.setPaused(false));
 
-  if (settings.autoplay) {
-    start();
-  } else {
-    // Browsers only allow sound after a click, so wait for one before starting, like Scratch does.
-    state('ready');
-    loading.hidden = true;
-    overlay.classList.remove('solid'); // the game's first frame shows, dimmed, behind Click to play
-    playButton.hidden = false;
-    playButton.addEventListener('click', start, { once: true });
-    document.addEventListener('keydown', startKeys); // Enter/Space also start, without a focus box
-  }
-
   $('flag').addEventListener('click', (event) => {
     // Shift+click toggles turbo mode, like on Scratch (without starting the game).
     if (event.shiftKey) return vm.setTurboMode(!vm.runtime.turboMode);
@@ -230,28 +262,68 @@ async function main() {
     scaffolding.stopAll();
   });
 
-  // Fullscreen top bar: shows near the top edge, while paused, and before the game starts.
+  // Fullscreen top bar: shows while paused, before the game starts, and when the mouse is pushed against the
+  // very top edge for a moment. It covers the top of the game, so it stays out of the way of anything the game
+  // has up there: just passing near the top doesn't open it, and it hides once the mouse moves off it.
+  const controls = document.querySelector<HTMLElement>('.controls')!;
   let hideControls: number | undefined;
-  const revealControls = (show: boolean) => {
+  let edgeTimer: number | undefined;
+  const revealControls = (show: boolean, delay = 350) => {
     window.clearTimeout(hideControls);
     if (show) document.body.classList.add('show-controls');
     else hideControls = window.setTimeout(() => {
-      if (!started || vm.isPaused() || document.querySelector('.controls:hover')) return;
+      if (!started || vm.isPaused() || controls.matches(':hover') || controls.contains(document.activeElement)) return;
       document.body.classList.remove('show-controls');
-    }, 900);
+    }, delay);
   };
   document.addEventListener('mousemove', (event) => {
-    if (document.fullscreenElement) revealControls(event.clientY < 56 || !!document.querySelector('.controls:hover'));
+    if (!isFullscreen) return;
+    if (document.body.classList.contains('show-controls')) {
+      revealControls(event.clientY <= controls.getBoundingClientRect().height + 12);
+    } else if (event.clientY <= 2) {
+      edgeTimer ??= window.setTimeout(() => { edgeTimer = undefined; revealControls(true); }, 180);
+    } else {
+      window.clearTimeout(edgeTimer);
+      edgeTimer = undefined;
+    }
   });
+  // Clicking the game puts the bar away straight away.
+  $('stage-wrap').addEventListener('pointerdown', () => {
+    if (isFullscreen && started && !vm.isPaused()) revealControls(false, 0);
+  });
+  // When going fullscreen mid-game, say once where the buttons went.
+  const hint = $<HTMLDivElement>('fs-hint');
+  let hintTimer: number | undefined;
+  const showHint = () => {
+    hint.hidden = false;
+    hint.classList.remove('fade');
+    window.clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(() => hint.classList.add('fade'), 2600);
+  };
+  hint.addEventListener('transitionend', () => { if (hint.classList.contains('fade')) hint.hidden = true; });
   vm.runtime.on('RUNTIME_PAUSED', () => revealControls(true));
   vm.runtime.on('RUNTIME_UNPAUSED', () => revealControls(false));
   gameReady = true;
   // Scaffolding only re-measures on window resize; fullscreen changes need a nudge.
-  document.addEventListener('fullscreenchange', () => {
-    revealControls(!!document.fullscreenElement && (!started || vm.isPaused()));
-    if (!document.fullscreenElement) document.body.classList.remove('show-controls');
+  window.addEventListener('flagship-fullscreen', () => {
+    revealControls(isFullscreen && (!started || vm.isPaused()), 0);
+    if (!isFullscreen) { document.body.classList.remove('show-controls'); hint.hidden = true; }
+    else if (started && !vm.isPaused()) showHint();
     scaffolding.relayout();
   });
+
+  // Last, once everything above is hooked up.
+  if (settings.autoplay) {
+    start();
+  } else {
+    // Browsers only allow sound after a click, so wait for one before starting, like Scratch does.
+    state('ready');
+    loading.hidden = true;
+    overlay.classList.remove('solid'); // the game's first frame shows, dimmed, behind Click to play
+    playButton.hidden = false;
+    playButton.addEventListener('click', start, { once: true });
+    document.addEventListener('keydown', startKeys); // Enter/Space also start, without a focus box
+  }
 }
 
-main().catch((error) => showError(`Something went wrong: ${(error as Error).message}`));
+main().catch((error) => showError('Something went wrong while starting this game.', (error as Error).message));

@@ -26,13 +26,19 @@
     <button id="quit" class="control wide quit" title="Quit game (Ctrl+W)">✕ Quit</button>
   </header>
 
+  <div id="fs-hint" class="fs-hint" hidden>Push the mouse to the top edge for controls · F11 to exit</div>
+
   <div id="stage-wrap" class="stage-wrap">
     <div id="stage" class="stage"></div>
     <div id="overlay" class="overlay solid">
       <div id="loading" class="loading">
-        <div class="spinner"></div>
+        <div class="load-scene">
+          <i data-mascot="wave" class="load-mascot"></i>
+          <div id="load-stack" class="load-stack" aria-hidden="true"></div>
+        </div>
         <span id="loading-text">Loading game…</span>
         <div id="load-bar" class="load-bar" hidden><div id="load-bar-fill" class="load-bar-fill"></div></div>
+        <p id="fs-pending" class="fs-pending" hidden>Going fullscreen once it's loaded · F11 again to cancel</p>
       </div>
       <button class="click-to-play" hidden>
         <span class="play-circle">
@@ -48,7 +54,12 @@
         </button>
         <button id="paused-quit" class="paused-quit" type="button">Quit game</button>
       </div>
-      <p id="error" class="error" hidden></p>
+      <div id="error-box" class="error-box" hidden>
+        <i data-mascot="sad" class="error-mascot"></i>
+        <p id="error" class="error"></p>
+        <p id="error-detail" class="error-detail" hidden></p>
+        <button id="error-quit" class="paused-quit error-quit" type="button">Close</button>
+      </div>
     </div>
   </div>
 

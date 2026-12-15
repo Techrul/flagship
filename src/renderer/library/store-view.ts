@@ -2,9 +2,12 @@
 // "folder") and a Browse page with search, tags and sorting. Data comes from Techrul/flagship-store.
 // Everything shown here came from the internet, so it only ever goes onto the page as text, never as HTML.
 import { api } from '../shared/api';
-import { icon, withIcon } from '../shared/icons';
+import { fillIcons, icon, setIcon, withIcon } from '../shared/icons';
 import { parseProjectInput } from '../../shared/project-input';
 import { aboutMessage, renderAbout } from './about';
+import { onDownloads, statusLine } from './downloads-view';
+import { isActive } from '../../shared/downloads';
+import type { DownloadItem } from '../../shared/downloads';
 import { getSettings } from './settings-view';
 import type { StoreGame, StoreResult } from '../../shared/store';
 import type { PlayerSettings } from '../../shared/settings';
@@ -17,7 +20,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 export interface StoreViewHooks {
   /** Adds a game with the Store's preset; resolves true if it worked. */
-  addGame(id: string, profile: string | null, overrides: Partial<PlayerSettings>): Promise<boolean>;
+  addGame(id: string, profile: string | null, overrides: Partial<PlayerSettings>, hint?: { title?: string; author?: string }): Promise<boolean>;
+  openDownloads(): void;
   libraryIds(): Promise<Set<string>>;
 }
 
@@ -26,7 +30,6 @@ let last: StoreResult | null = null;
 let owned = new Set<string>();
 let mode: 'home' | 'browse' = 'home';
 const options: BrowseOptions = { query: '', tag: null, sort: 'loves', author: null };
-const adding = new Set<string>();
 
 const thumb = (id: string) => `flagship-media://store-thumb/${id}`;
 const compact = (n: number) =>
@@ -63,14 +66,14 @@ function byline(container: Element, game: StoreGame, extras: (string | false)[] 
   container.replaceChildren(...parts);
 }
 
-// How far the current download is (0–1), shown on its Download buttons; null before the first progress report.
-let downloadPct: number | null = null;
+// Downloads that are queued, running or paused, by game ID (from the download manager).
+let downloading = new Map<string, DownloadItem>();
 
-function showDownloadProgress(button: HTMLElement, fraction: number | null): void {
-  const pct = fraction === null ? null : Math.round(fraction * 100);
+function showDownloadProgress(button: HTMLElement, item: DownloadItem): void {
   const compact = button.dataset.compact === 'true';
-  withIcon(button, 'download', pct === null ? (compact ? '…' : 'Downloading…') : compact ? `${pct}%` : `Downloading… ${pct}%`);
-  button.style.setProperty('--pct', `${pct ?? 0}%`);
+  withIcon(button, item.status === 'paused' ? 'pause' : 'download', compact || item.status !== 'downloading' ? statusLine(item, true) : `Downloading… ${Math.round(item.fraction * 100)}%`);
+  button.style.setProperty('--pct', `${Math.round((item.status === 'saving' ? 1 : item.fraction) * 100)}%`);
+  button.title = `${statusLine(item)}. Click to see your downloads`;
 }
 
 /** The Download / Play / Downloading… / Unavailable button, shared by cards, the spotlight and details. */
@@ -90,28 +93,18 @@ function setupAddButton(button: HTMLButtonElement, game: StoreGame, labels: { ad
     fresh.title = 'In your library';
     fresh.classList.add('owned');
     fresh.addEventListener('click', (event) => { event.stopPropagation(); api.playGame(game.id); });
-  } else if (adding.has(game.id)) {
+  } else if (downloading.has(game.id)) {
     fresh.dataset.downloading = game.id;
     fresh.dataset.compact = String(fresh.classList.contains('scard-add'));
-    showDownloadProgress(fresh, downloadPct);
-    fresh.disabled = true;
+    showDownloadProgress(fresh, downloading.get(game.id)!);
+    fresh.addEventListener('click', (event) => { event.stopPropagation(); hooks.openDownloads(); });
   } else {
     withIcon(fresh, 'download', labels.add);
     fresh.title = game.preset ? 'Downloads it to your library, with settings tuned for this game' : 'Downloads it to your library, with your default settings';
-    fresh.addEventListener('click', async (event) => {
+    fresh.addEventListener('click', (event) => {
       event.stopPropagation();
-      adding.add(game.id);
-      render();
-      if ($<HTMLDialogElement>('store-details').open) openDetails(game);
-      try {
-        await hooks.addGame(game.id, game.preset?.profile ?? null, game.preset?.settings ?? {});
-      } finally {
-        adding.delete(game.id);
-        if (!adding.size) downloadPct = null;
-        await refreshOwned();
-        render();
-        if ($<HTMLDialogElement>('store-details').open) openDetails(game, surpriseLabel);
-      }
+      // Queued with the download manager; its updates redraw this button (see applyDownloads).
+      void hooks.addGame(game.id, game.preset?.profile ?? null, game.preset?.settings ?? {}, { title: game.title, author: game.author });
     });
   }
 }
@@ -123,6 +116,12 @@ function renderCard(game: StoreGame): HTMLElement {
   img.src = thumb(game.id);
   img.addEventListener('error', () => img.classList.add('missing'));
   card.querySelector('.scard-loves')!.textContent = `♥ ${compact(game.loves)}`;
+  const starBadge = card.querySelector<HTMLElement>('.scard-recommended')!;
+  starBadge.hidden = !game.recommended;
+  if (game.recommended) starBadge.replaceChildren(icon('star'));
+  const touchBadge = card.querySelector<HTMLElement>('.scard-touch')!;
+  touchBadge.hidden = !game.touch;
+  if (game.touch) touchBadge.replaceChildren(icon('touch'));
   card.querySelector('.scard-title')!.textContent = game.title;
   card.querySelector<HTMLElement>('.scard-title')!.title = game.title;
   byline(card.querySelector('.scard-author')!, game);
@@ -131,6 +130,9 @@ function renderCard(game: StoreGame): HTMLElement {
   card.querySelector('.scard-art')!.addEventListener('click', () => openDetails(game));
   return card;
 }
+
+const arrowIcon = () => icon('arrow-right'); // (some functions below name a local `icon`)
+const rowWatchers: ResizeObserver[] = []; // one per Store row on screen, for its arrows
 
 function row(title: string, sub: string, games: StoreGame[], seeAll?: () => void): HTMLElement | null {
   if (!games.length) return null;
@@ -145,12 +147,26 @@ function row(title: string, sub: string, games: StoreGame[], seeAll?: () => void
   const track = section.querySelector<HTMLElement>('.srow-track')!;
   track.append(...games.map(renderCard));
   const step = () => track.clientWidth * 0.8;
-  section.querySelector('.srow-left')!.addEventListener('click', () => track.scrollBy({ left: -step() }));
-  section.querySelector('.srow-right')!.addEventListener('click', () => track.scrollBy({ left: step() }));
-  // Arrows only when there's something to scroll to.
-  requestAnimationFrame(() => {
-    section.querySelector<HTMLElement>('.srow-arrows')!.hidden = track.scrollWidth <= track.clientWidth + 4;
-  });
+  const left = section.querySelector<HTMLButtonElement>('.srow-left')!;
+  const right = section.querySelector<HTMLButtonElement>('.srow-right')!;
+  fillIcons(section);
+  left.addEventListener('click', () => track.scrollBy({ left: -step() }));
+  right.addEventListener('click', () => track.scrollBy({ left: step() }));
+  // Arrows only when there's something to scroll to; each one greys out at its end, and the row's edge
+  // fades where more games are hiding.
+  const update = () => {
+    const max = track.scrollWidth - track.clientWidth;
+    section.querySelector<HTMLElement>('.srow-arrows')!.hidden = max <= 4;
+    left.disabled = track.scrollLeft <= 4;
+    right.disabled = track.scrollLeft >= max - 4;
+    section.classList.toggle('more-left', !left.disabled && max > 4);
+    section.classList.toggle('more-right', !right.disabled && max > 4);
+  };
+  track.addEventListener('scroll', update, { passive: true });
+  const watcher = new ResizeObserver(update);
+  watcher.observe(track);
+  rowWatchers.push(watcher);
+  requestAnimationFrame(update);
   return section;
 }
 
@@ -164,7 +180,7 @@ function renderHero(game: StoreGame | null): void {
   heroImg.onerror = () => heroImg.classList.add('missing'); // no broken-image icon if the thumbnail can't load
   heroImg.src = thumb(game.id);
   hero.querySelector('.hero-title')!.textContent = game.title;
-  byline(hero.querySelector('.hero-author')!, game);
+  byline(hero.querySelector('.hero-author')!, game, [game.touch && '👆 Works with touch']);
   const note = hero.querySelector<HTMLElement>('.hero-note')!;
   note.textContent = game.note;
   note.hidden = !game.note;
@@ -252,7 +268,7 @@ function staffSection(): HTMLElement | null {
   title.textContent = game.title;
   const author = document.createElement('p');
   author.className = 'dim';
-  byline(author, game);
+  byline(author, game, [game.touch && '👆 Works with touch']);
   info.append(title, author);
   if (pick.message) {
     const quote = document.createElement('blockquote');
@@ -305,8 +321,10 @@ function folderTile(count: number): HTMLElement {
   s.textContent = 'Every game in the Store, each one tested in Flagship.';
   text.append(b, s);
   const go = document.createElement('span');
-  go.className = 'folder-go';
-  go.textContent = 'Browse all →';
+  go.className = 'folder-go go-link';
+  const goText = document.createElement('span');
+  goText.textContent = 'Browse all';
+  go.append(goText, arrowIcon());
   folder.append(icon, text, go);
   folder.addEventListener('click', () => openBrowse({ tag: null, query: '' }));
   return folder;
@@ -344,18 +362,25 @@ function renderHome(): void {
   const spot = spotlight(data, now);
   renderHero(spot);
   const gameCount = Object.values(data.games).filter((g) => !g.unavailable).length;
+  const touchGames = Object.values(data.games).filter((g) => g.touch && !g.unavailable).sort((a, b) => b.loves - a.loves);
   const pastPicks = data.staffPicks.slice(1).map((p) => data.games[p.id]).filter((g) => g && !g.unavailable);
   const rows: (HTMLElement | null)[] = [
     staffSection(),
-    row('⭐ Recommended this week', data.recommended.length > 8 ? 'A new mix every Monday' : '', recommendedThisWeek(data, now, 8, spot?.id)),
+    row('⭐ Recommended this week', data.recommended.length > 8 ? 'A new mix every Monday' : '', recommendedThisWeek(data, now, 8, spot?.id),
+      () => openBrowse({ recommendedOnly: true, tag: null, query: '' })),
     folderTile(gameCount),
     row('🆕 New in the Store', '', newInStore(data, 12), () => openBrowse({ sort: 'newest', tag: null, query: '' })),
+    touchGames.length >= 3
+      ? row('👆 Works with touch', 'Play these on a touchscreen', touchGames.slice(0, 12), () => openBrowse({ touchOnly: true, tag: null, query: '' }))
+      : null,
     row('🏆 Past staff picks', '', pastPicks),
     tagSection(tagCounts(data)),
     ...tagShelvesThisWeek(data, now, 2, 3).map(({ tag, games }) =>
       row(`🎮 ${tag[0].toUpperCase()}${tag.slice(1)}`, 'Picked this week', games, () => openBrowse({ tag, query: '' }))),
   ];
   $('store-rows').replaceChildren(...rows.filter((r): r is HTMLElement => !!r));
+  // Rows from the previous render are gone; stop watching their sizes.
+  for (const w of rowWatchers.splice(0, rowWatchers.length - rows.filter(Boolean).length)) w.disconnect();
 }
 
 function renderBrowse(): void {
@@ -363,12 +388,19 @@ function renderBrowse(): void {
   const results = browse(data, options);
   $('browse-title').textContent = options.author ? `Games by ${options.author}`
     : options.query ? `Results for "${options.query}"`
-    : options.tag ? `Tagged "${options.tag}"` : 'All games';
+    : options.tag ? `Tagged "${options.tag}"`
+    : options.recommendedOnly && options.touchOnly ? 'Recommended, works with touch'
+    : options.recommendedOnly ? 'Recommended' : options.touchOnly ? 'Works with touch' : 'All games';
+  $<HTMLInputElement>('browse-touch').checked = !!options.touchOnly;
+  $<HTMLInputElement>('browse-recommended').checked = !!options.recommendedOnly;
   $('browse-count').textContent = plural(results.length, 'game');
   $<HTMLSelectElement>('browse-sort').value = options.sort;
-  // On a creator's page, only their tags (and counts).
-  const scope = options.author
-    ? { ...data, games: Object.fromEntries(Object.entries(data.games).filter(([, g]) => g.author.toLowerCase() === options.author!.toLowerCase())) }
+  // On a creator's page or with "Works with touch" on, the tags (and counts) are for just those games.
+  const inScope = (g: StoreGame) =>
+    (!options.author || g.author.toLowerCase() === options.author.toLowerCase()) && (!options.touchOnly || g.touch)
+    && (!options.recommendedOnly || g.recommended);
+  const scope = options.author || options.touchOnly || options.recommendedOnly
+    ? { ...data, games: Object.fromEntries(Object.entries(data.games).filter(([, g]) => inScope(g))) }
     : data;
   $('browse-tags').replaceChildren(...[{ tag: null as string | null, count: 0 }, ...tagCounts(scope)].map(({ tag, count }) => {
     const chip = document.createElement('button');
@@ -424,7 +456,7 @@ function render(): void {
 }
 
 function openBrowse(next: Partial<BrowseOptions>): void {
-  Object.assign(options, { author: null }, next); // a new browse forgets the creator unless it's for one
+  Object.assign(options, { author: null, touchOnly: false, recommendedOnly: false }, next); // a new browse starts without the creator / touch filters unless asked
   if (next.query === '') $<HTMLInputElement>('store-search').value = '';
   mode = 'browse';
   render();
@@ -436,6 +468,8 @@ function backToStore(): void {
   options.query = '';
   options.tag = null;
   options.author = null;
+  options.touchOnly = false;
+  options.recommendedOnly = false;
   $<HTMLInputElement>('store-search').value = '';
   render();
   window.scrollTo(0, 0);
@@ -466,13 +500,38 @@ async function loadAbout(game: StoreGame): Promise<void> {
 let surpriseLabel: string | false = false; // the 🎲 badge on the details now showing, if it came from Try something new
 const surpriseSeen = new Set<string>(); // games Try something new already showed this session
 
+let detailsGame: StoreGame | null = null;
+
+/**
+ * Keeps the Store's buttons in step with the download manager: progress updates redraw the buttons in place;
+ * a game starting or finishing redraws the page (it may now be in your library).
+ */
+function applyDownloads(items: DownloadItem[]): void {
+  const before = downloading;
+  downloading = new Map(items.filter(isActive).map((i) => [i.id, i]));
+  const startedOrEnded = [...before.keys()].some((id) => !downloading.has(id)) || [...downloading.keys()].some((id) => !before.has(id));
+  if (!startedOrEnded) {
+    for (const b of document.querySelectorAll<HTMLElement>('[data-downloading]')) {
+      const item = downloading.get(b.dataset.downloading!);
+      if (item) showDownloadProgress(b, item);
+    }
+    return;
+  }
+  void refreshOwned().then(() => {
+    if (!last) return;
+    render();
+    if ($<HTMLDialogElement>('store-details').open && detailsGame) openDetails(detailsGame, surpriseLabel);
+  });
+}
+
 function openDetails(game: StoreGame, surprise: string | false = false): void {
+  detailsGame = game;
   surpriseLabel = surprise;
   const dialog = $<HTMLDialogElement>('store-details');
   loadAbout(game);
   // From "Try something new": say so, and offer another roll.
   $('details-another').hidden = !surprise;
-  $('details-another').onclick = () => surpriseMe(game.id);
+  $('details-another').onclick = () => surpriseMe(game.id, $('details-another'));
   const detailsImg = $<HTMLImageElement>('details-img');
   detailsImg.classList.remove('missing');
   detailsImg.onerror = () => detailsImg.classList.add('missing');
@@ -480,7 +539,7 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
   $<HTMLImageElement>('details-img-bg').src = thumb(game.id);
   const isStaffPick = last?.data.staffPicks[0]?.id === game.id;
   $('details-badges').textContent = [
-    surprise, isStaffPick && '🏆 Staff pick', game.recommended && '⭐ Recommended',
+    surprise, isStaffPick && '🏆 Staff pick', game.recommended && '⭐ Recommended', game.touch && '👆 Works with touch',
   ].filter(Boolean).join('   ');
   $('details-title').textContent = game.title;
   byline($('details-author'), game);
@@ -508,8 +567,39 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
 }
 
 /** 🎲 Try something new: a random game you don't have yet. */
-function surpriseMe(current?: string): void {
-  if (!last) return;
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let rolling = false;
+
+/** The dice on the button tumbles, its face changing as it goes, and lands on a random face. */
+async function rollDice(button: HTMLElement): Promise<void> {
+  const svg = button.querySelector<SVGSVGElement>('svg.icon');
+  if (!svg || reduceMotion()) return;
+  const face = () => `dice${1 + Math.floor(Math.random() * 6)}`;
+  svg.classList.remove('rolling');
+  void svg.getBoundingClientRect(); // restart the animation if it's clicked again quickly
+  svg.classList.add('rolling');
+  const flips = setInterval(() => setIcon(svg, face()), 70);
+  await sleep(560);
+  clearInterval(flips);
+  setIcon(svg, face()); // where it landed
+  svg.classList.remove('rolling');
+}
+
+/** Plays an entrance animation on the details: a pop when it opens, a shuffle when it changes to another game. */
+function animateDetails(kind: 'pop' | 'shuffle'): void {
+  if (reduceMotion()) return;
+  const el = kind === 'pop' ? $('store-details') : $('store-details').querySelector<HTMLElement>('.details-body-wrap') ?? $('store-details');
+  const cls = kind === 'pop' ? 'surprise-pop' : 'surprise-shuffle';
+  el.classList.remove(cls);
+  void el.getBoundingClientRect();
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+}
+
+/** 🎲 Try something new: roll the dice, then show a random game you don't have yet. */
+async function surpriseMe(current?: string, button?: HTMLElement): Promise<void> {
+  if (!last || rolling) return;
   const pick = pickSurprise(last.data, owned, { current, seen: surpriseSeen });
   if (!pick) return;
   const labels = {
@@ -517,7 +607,15 @@ function surpriseMe(current?: string): void {
     'only-one': "🎲 The only Store game you don't have yet",
     'have-all': '🎲 You have every Store game! Here\'s one you own',
   };
-  openDetails(pick.game, labels[pick.kind]);
+  rolling = true;
+  try {
+    if (button) await rollDice(button);
+    const wasOpen = $<HTMLDialogElement>('store-details').open;
+    openDetails(pick.game, labels[pick.kind]);
+    animateDetails(wasOpen ? 'shuffle' : 'pop');
+  } finally {
+    rolling = false;
+  }
 }
 
 async function refreshOwned(): Promise<void> {
@@ -525,30 +623,77 @@ async function refreshOwned(): Promise<void> {
 }
 
 /** Shows the Store, downloading a fresh copy if the saved one is old (or `force`). */
+/** The Store's entry for a game, if it's in the Store (loads the Store list if it hasn't been yet; it's cached). */
+export async function storeGameFor(id: string): Promise<StoreGame | undefined> {
+  if (!last) {
+    try { last = await api.getStore(false); } catch { return undefined; }
+  }
+  const game = last?.data.games[id];
+  return game && !game.unavailable ? game : undefined;
+}
+
+/** Opens a game's Store page (from the library's ⋯ menu). */
+export async function viewInStore(id: string, show: () => void): Promise<void> {
+  const game = await storeGameFor(id);
+  if (!game) return;
+  show(); // switches to the Store tab (which redraws it)
+  openDetails(game);
+}
+
+let statusTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** A short note next to the Store's ↻ (e.g. "Up to date ✓"), fading after a few seconds. */
+function storeNote(text: string, kind: 'ok' | 'warn' = 'ok'): void {
+  const el = $('store-status');
+  clearTimeout(statusTimer);
+  el.textContent = text;
+  el.classList.toggle('store-note-warn', kind === 'warn');
+  el.classList.remove('store-note-show', 'store-note-fade');
+  void el.getBoundingClientRect();
+  el.classList.add('store-note-show');
+  if (kind === 'ok') {
+    statusTimer = setTimeout(() => {
+      el.classList.add('store-note-fade');
+      statusTimer = setTimeout(() => { el.textContent = ''; el.classList.remove('store-note-show', 'store-note-fade'); }, 400);
+    }, 4000);
+  }
+}
+
 export async function showStore(force = false): Promise<void> {
   const refresh = $<HTMLButtonElement>('store-refresh');
   refresh.disabled = true;
   if (!last) $('store-status').textContent = 'Loading…';
+  const before = last ? new Set(Object.keys(last.data.games)) : null;
+  if (force) refresh.classList.add('spinning');
+  const started = Date.now();
   try {
     [last] = await Promise.all([api.getStore(force), refreshOwned()]);
     render();
+    if (force) {
+      // Let the ↻ turn at least once, so a quick check still looks like it did something.
+      await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
+      const added = before ? Object.keys(last.data.games).filter((id) => !before.has(id)).length : 0;
+      if (last.offline) storeNote("Couldn't reach the Store, so this is the copy saved earlier", 'warn');
+      else if (added) storeNote(`Updated ✓ ${added} new game${added === 1 ? '' : 's'}`);
+      else storeNote('Up to date ✓');
+    }
   } finally {
     refresh.disabled = false;
+    refresh.classList.remove('spinning');
   }
 }
 
 export function initStoreView(h: StoreViewHooks): void {
   // Download progress on the buttons themselves (one game downloads at a time).
-  api.onAddProgress(({ stage, fraction }) => {
-    downloadPct = stage === 'Downloading' ? fraction : stage === 'Saving' ? 1 : null;
-    for (const b of document.querySelectorAll<HTMLElement>('[data-downloading]')) showDownloadProgress(b, downloadPct);
-  });
+  onDownloads(applyDownloads);
 
   hooks = h;
   $('store-refresh').addEventListener('click', () => showStore(true));
-  $('store-surprise').addEventListener('click', () => surpriseMe());
+  $('store-surprise').addEventListener('click', () => surpriseMe(undefined, $('store-surprise')));
   $<HTMLSelectElement>('browse-sort').replaceChildren(...BROWSE_SORTS.map((s) => new Option(s.label, s.id)));
   $('browse-sort').addEventListener('change', () => { options.sort = $<HTMLSelectElement>('browse-sort').value as BrowseSort; render(); });
+  $('browse-touch').addEventListener('change', () => { options.touchOnly = $<HTMLInputElement>('browse-touch').checked; render(); });
+  $('browse-recommended').addEventListener('change', () => { options.recommendedOnly = $<HTMLInputElement>('browse-recommended').checked; render(); });
   $('browse-back').addEventListener('click', backToStore);
 
   // Search: results appear as you type; clearing the box (or Escape) goes back to the front page.

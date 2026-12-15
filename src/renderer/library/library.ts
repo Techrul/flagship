@@ -2,8 +2,15 @@ import { api, Game } from '../shared/api';
 import { resolveProfile } from '../../shared/settings';
 import { LIBRARY_SORTS, LibrarySort, moveInOrder, sortGames } from '../../shared/library-sort';
 import { initStoreCurator, openAddToStore } from './store-curator';
-import { initStoreView, showStore } from './store-view';
+import { initStoreView, showStore, storeGameFor, viewInStore } from './store-view';
 import { fillIcons } from '../shared/icons';
+import { fillMascots, mascot } from '../shared/mascot';
+import { initTour, startTour } from './tour';
+import { ask } from '../shared/dialogs';
+import { currentDownload, currentDownloads, downloadActions, initDownloadsView, onDownloads, statusLine } from './downloads-view';
+import { formatBytes, isActive } from '../../shared/downloads';
+import type { DownloadItem } from '../../shared/downloads';
+import { parseProjectInput } from '../../shared/project-input';
 import { renderAbout } from './about';
 import {
   GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
@@ -11,6 +18,7 @@ import {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 fillIcons(); // the line icons written into the page's HTML
+fillMascots(); // and Penny, the mascot, in the empty pages
 
 const grid = $<HTMLDivElement>('grid');
 const empty = $<HTMLDivElement>('empty');
@@ -28,16 +36,20 @@ const template = $<HTMLTemplateElement>('card-template');
 const libraryView = $<HTMLElement>('library-view');
 const settingsView = $<HTMLElement>('settings-view');
 const storeView = $<HTMLElement>('store-view');
+const downloadsView = $<HTMLElement>('downloads-view');
 const settingsButton = $<HTMLButtonElement>('nav-settings');
-let lastMainView: 'library' | 'store' = 'library'; // where closing Settings goes back to
+type MainView = 'library' | 'store' | 'downloads';
+let lastMainView: MainView = 'library'; // where closing Settings goes back to
 
-function showView(view: 'library' | 'settings' | 'store') {
+function showView(view: MainView | 'settings') {
   libraryView.hidden = view !== 'library';
   settingsView.hidden = view !== 'settings';
   storeView.hidden = view !== 'store';
+  downloadsView.hidden = view !== 'downloads';
   settingsButton.classList.toggle('active', view === 'settings');
   $('tab-library').classList.toggle('active', view === 'library');
   $('tab-store').classList.toggle('active', view === 'store');
+  $('tab-downloads').classList.toggle('active', view === 'downloads');
   if (view !== 'settings') lastMainView = view;
   if (view === 'settings') renderSettingsPage();
   if (view === 'store') showStore();
@@ -47,6 +59,12 @@ settingsButton.addEventListener('click', () => showView(settingsView.hidden ? 's
 $('nav-library').addEventListener('click', () => showView('library'));
 $('tab-library').addEventListener('click', () => showView('library'));
 $('tab-store').addEventListener('click', () => showView('store'));
+$('tab-downloads').addEventListener('click', () => showView('downloads'));
+initTour({
+  showView,
+  currentView: () => (!settingsView.hidden ? 'settings' : !storeView.hidden ? 'store' : !downloadsView.hidden ? 'downloads' : 'library'),
+});
+$('tour-replay').addEventListener('click', startTour);
 document.addEventListener('keydown', (event) => {
   const dialogOpen = document.querySelector('dialog[open]');
   if (event.key === 'Escape' && !settingsView.hidden && !dialogOpen) showView(lastMainView);
@@ -54,8 +72,19 @@ document.addEventListener('keydown', (event) => {
 
 // ---------- status bar ----------
 let hideTimer: number | undefined;
+let pillShowsDownload = false;
+const statusMascot = $<HTMLSpanElement>('status-mascot');
+/** Penny in the status pill: cheering for good news, sad for errors, gone otherwise. */
+function setStatusMascot(mood: 'cheer' | 'sad' | null) {
+  statusMascot.hidden = !mood;
+  statusMascot.replaceChildren(...(mood ? [mascot(mood)] : []));
+}
 function showStatus(text: string, opts: { error?: boolean; progress?: number; autoHide?: boolean } = {}) {
   window.clearTimeout(hideTimer);
+  pillShowsDownload = false;
+  setStatusMascot(opts.error ? 'sad' : opts.autoHide && opts.progress === 1 ? 'cheer' : null);
+  $('status-actions').replaceChildren();
+  status.classList.remove('clickable');
   status.hidden = false;
   status.classList.toggle('error', !!opts.error);
   statusText.textContent = text;
@@ -63,10 +92,26 @@ function showStatus(text: string, opts: { error?: boolean; progress?: number; au
   if (opts.autoHide) hideTimer = window.setTimeout(() => { status.hidden = true; }, 4000);
 }
 
-api.onAddProgress(({ stage, fraction }) => {
-  const pct = stage === 'Downloading' ? ` ${Math.round(fraction * 100)}%` : '';
-  showStatus(`${stage}…${pct}`, { progress: stage === 'Saving' ? 1 : fraction });
-});
+// While something downloads, the pill shows it with Pause / Cancel; clicking its text opens the Downloads page.
+function showDownloadPill(items: DownloadItem[]): void {
+  const active = items.filter(isActive);
+  const current = currentDownload(active);
+  if (!current) {
+    if (pillShowsDownload) { status.hidden = true; pillShowsDownload = false; $('status-actions').replaceChildren(); }
+    return;
+  }
+  window.clearTimeout(hideTimer);
+  if (!pillShowsDownload) setStatusMascot(null);
+  pillShowsDownload = true;
+  status.hidden = false;
+  status.classList.remove('error');
+  status.classList.add('clickable');
+  const more = active.length - 1;
+  statusText.textContent = `${current.title}: ${statusLine(current, false, true)}${more > 0 ? ` · ${more} more queued` : ''}`;
+  progressBar.style.width = `${Math.round((current.status === 'saving' ? 1 : current.fraction) * 100)}%`;
+  $('status-actions').replaceChildren(...downloadActions(current));
+}
+statusText.addEventListener('click', () => { if (pillShowsDownload) showView('downloads'); });
 
 // ---------- formatting ----------
 function formatPlaytime(seconds: number): string {
@@ -98,12 +143,15 @@ function renderCard(game: Game): HTMLElement {
 
   card.querySelector('.card-title')!.textContent = game.title;
   (card.querySelector('.card-title') as HTMLElement).title = game.title;
-  const metaText = `by ${game.author} · ${formatPlaytime(game.playtimeSeconds)}`;
+  // Line 1: who made it. Line 2: playtime and how much space it takes.
   const meta = card.querySelector<HTMLElement>('.card-meta')!;
-  meta.textContent = metaText;
-  meta.title = metaText; // full text on hover if it gets cut off
+  meta.textContent = `by ${game.author}`;
+  meta.title = meta.textContent; // full text on hover if it gets cut off
+  const stats = card.querySelector<HTMLElement>('.card-stats')!;
+  stats.textContent = [formatPlaytime(game.playtimeSeconds), game.sizeBytes ? formatBytes(game.sizeBytes) : ''].filter(Boolean).join(' · ');
+  stats.title = game.sizeBytes ? `${stats.textContent} on this computer` : stats.textContent;
 
-  const customCount = Object.keys(game.settings ?? {}).length;
+  const customCount = Object.keys(game.settings ?? {}).length + (game.username ? 1 : 0);
   // Badge: the profile, if the game picked one other than the default, plus how many tweaks it has.
   const settings = getSettings();
   const explicit = game.profile && settings.profiles.some((p) => p.id === game.profile) && game.profile !== settings.defaultProfile;
@@ -133,6 +181,8 @@ function renderCard(game: Game): HTMLElement {
     const wasHidden = menu.hidden;
     closeAllMenus();
     menu.hidden = !wasHidden;
+    // "View in Store" only for games that are in the Store.
+    if (wasHidden) void storeGameFor(game.id).then((g) => { menu.querySelector<HTMLElement>('[data-action="view-store"]')!.hidden = !g; });
   });
 
   menu.addEventListener('click', async (event) => {
@@ -140,12 +190,13 @@ function renderCard(game: Game): HTMLElement {
     if (action === 'favorite') api.setFavorite(game.id, !game.favorite);
     if (action === 'store') openAddToStore(game);
     if (action === 'about') openAbout(game);
+    if (action === 'view-store') void viewInStore(game.id, () => showView('store'));
     if (action === 'settings') openGameSettings(game);
     if (action === 'scratch') api.openOnScratch(game.id);
     if (action === 'redownload') await addGame(game.id, game.profile);
     if (action === 'remove') {
       // Notes live with the game, so removal is a real loss; confirm first.
-      if (confirm(`Remove "${game.title}" from your library? Its notes and cached files will be deleted.`)) {
+      if (await ask(`Remove "${game.title}" from your library?`, { detail: 'Its notes and cached files will be deleted.', confirm: 'Remove', danger: true })) {
         await api.removeGame(game.id);
         await refresh();
       }
@@ -231,7 +282,9 @@ async function refresh() {
   $('favorites-grid').replaceChildren(...favorites.map(renderCard));
   grid.replaceChildren(...others.map(renderCard));
   empty.hidden = games.length > 0;
-  count.textContent = games.length ? `${games.length} game${games.length === 1 ? '' : 's'}` : '';
+  const totalBytes = games.reduce((sum, g) => sum + (g.sizeBytes ?? 0), 0);
+  count.textContent = games.length ? `${games.length} game${games.length === 1 ? '' : 's'} · ${formatBytes(totalBytes)}` : '';
+  count.title = games.length ? `Your games take up ${formatBytes(totalBytes)} on this computer` : '';
 }
 
 // ---------- drag to reorder ----------
@@ -319,29 +372,28 @@ customizeButton.addEventListener('click', async () => {
   renderAddProfile(); // cancelled: back to whatever was picked before
 });
 
-let busy = false;
-async function addGame(text: string, profile: string | null, overrides?: GameConfig['overrides'], fromStore = false): Promise<boolean> {
-  if (busy || !text.trim()) return false;
-  busy = true;
-  addButton.disabled = true;
-  showStatus('Looking up project…');
-  try {
-    const result = await api.addGame(text, profile, overrides);
-    if (result.ok) {
-      if (!fromStore) {
-        input.value = '';
-        if (overrides) { customAdd = null; renderAddProfile(); } // custom settings were for that game
-      }
-      showStatus(`Added "${result.game.title}" ✓${fromStore ? ' It\'s in your Library.' : ''}`, { progress: 1, autoHide: true });
-      await refresh();
-      return true;
-    }
-    showStatus(result.error, { error: true });
+/** Queues a download. More can be queued while one is running; they go one at a time (see the Downloads page). */
+async function addGame(text: string, profile: string | null, overrides?: GameConfig['overrides'], fromStore = false, hint?: { title?: string; author?: string }): Promise<boolean> {
+  if (!text.trim()) return false;
+  if (!parseProjectInput(text)) {
+    showStatus("That doesn't look like a Scratch project link or ID.", { error: true });
     return false;
-  } finally {
-    busy = false;
-    addButton.disabled = false;
   }
+  if (!fromStore) {
+    input.value = ''; // it's in the queue now
+    if (overrides) { customAdd = null; renderAddProfile(); } // custom settings were for that game
+  }
+  const result = await api.addGame(text, profile, overrides, hint);
+  if (result.ok) {
+    await refresh();
+    // The pill keeps showing the queue while more are downloading.
+    if (!currentDownload(currentDownloads().filter(isActive))) {
+      showStatus(`Added "${result.game.title}" ✓${fromStore ? " It's in your Library." : ''}`, { progress: 1, autoHide: true });
+    }
+    return true;
+  }
+  if (!result.cancelled) showStatus(result.error, { error: true });
+  return false;
 }
 
 form.addEventListener('submit', (event) => {
@@ -353,8 +405,11 @@ form.addEventListener('submit', (event) => {
 api.onLibraryChanged(refresh);
 api.onGameSettingsChanged(refresh);
 initStoreCurator();
+initDownloadsView(() => showView('store'));
+onDownloads(showDownloadPill);
 initStoreView({
-  addGame: (id, profile, overrides) => addGame(id, profile, overrides, true),
+  addGame: (id, profile, overrides, hint) => addGame(id, profile, overrides, true, hint),
+  openDownloads: () => showView('downloads'),
   libraryIds: async () => new Set((await api.listGames()).map((g) => g.id)),
 });
 initSettings({
@@ -367,4 +422,5 @@ initSettings({
   renderAddProfile();
   refresh();
   checkForUpdates(true); // quiet: only shows a banner if there's something new
+  if (!getSettings().tourSeen) startTour(); // first launch: say hi
 });

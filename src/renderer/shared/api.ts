@@ -3,6 +3,7 @@ import type { AppSettings, PlayerSettings } from '../../shared/settings';
 import type { UpdateCheck } from '../../main/updater';
 import type { InstallKind, UninstallPlan, UpdateState } from '../../shared/updates';
 import type { StoreAbout, StoreResult } from '../../shared/store';
+import type { DownloadItem } from '../../shared/downloads';
 import type { MenuStatus } from '../../main/desktop-entry';
 import type { CustomThemeInfo } from '../../shared/themes';
 
@@ -21,29 +22,43 @@ export interface Game {
   profile: string | null;
   settings: Partial<PlayerSettings>;
   favorite: boolean;
+  /** What this game sees as your Scratch username; null = the one in Settings. */
+  username: string | null;
+  /** Disk space the game takes (project file + thumbnail). */
+  sizeBytes: number;
 }
 
 export type Result<T> = { ok: true; result: T } | { ok: false; error: string };
 
-export type AddResult = { ok: true; game: Game } | { ok: false; error: string };
+export type AddResult = { ok: true; game: Game } | { ok: false; error: string; cancelled?: boolean };
 
 export interface FlagshipApi {
   listGames(): Promise<Game[]>;
-  addGame(input: string, profile: string | null, overrides?: Partial<PlayerSettings>): Promise<AddResult>;
+  /** Queues a download (hint: title and creator to show until Scratch answers). Resolves when it's done, failed or cancelled. */
+  addGame(input: string, profile: string | null, overrides?: Partial<PlayerSettings>, hint?: { title?: string; author?: string }): Promise<AddResult>;
+  listDownloads(): Promise<DownloadItem[]>;
+  pauseDownload(id: string): Promise<void>;
+  resumeDownload(id: string): Promise<void>;
+  cancelDownload(id: string): Promise<void>;
+  retryDownload(id: string): Promise<void>;
+  clearDownloads(): Promise<void>;
+  onDownloadsChanged(callback: (items: DownloadItem[]) => void): void;
   setFavorite(id: string, favorite: boolean): Promise<Game | null>;
   openStore(which: 'repo' | 'form'): Promise<void>;
   getStore(force?: boolean): Promise<StoreResult>;
   /** A Store game's instructions and notes from its Scratch page (cached for a day). */
   getStoreAbout(id: string): Promise<StoreAbout>;
+  /** A system dialog box (see shared/dialogs.ts). */
+  showDialog(options: { kind: 'confirm' | 'error'; message: string; detail: string; confirm: string; danger: boolean }): Promise<boolean>;
   removeGame(id: string): Promise<void>;
   playGame(id: string): Promise<void>;
   getGame(id: string): Promise<Game | null>;
   getProject(id: string): Promise<Uint8Array>;
   openOnScratch(id: string): Promise<void>;
-  setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings> }): Promise<Game | null>;
+  setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings>; username?: string | null }): Promise<Game | null>;
   getEffectiveSettings(id: string): Promise<PlayerSettings>;
   getSettings(): Promise<AppSettings>;
-  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale' | 'themedIcon' | 'libraryScale' | 'customOrder' | 'storeCurator'>>): Promise<AppSettings>;
+  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale' | 'themedIcon' | 'libraryScale' | 'customOrder' | 'storeCurator' | 'tourSeen'>>): Promise<AppSettings>;
   createProfile(name: string, copyFrom: string): Promise<Result<string>>;
   updateProfile(id: string, patch: { name?: string; settings?: Partial<PlayerSettings> }): Promise<Result<AppSettings>>;
   deleteProfile(id: string): Promise<Result<AppSettings>>;
@@ -60,6 +75,14 @@ export interface FlagshipApi {
   reportAccent(color: string): void;
   /** Tells the app this game window finished loading (or failed to), so it can save power again in the background. */
   loadFinished(): void;
+  /** Game windows only: the window's own fullscreen (F11 does the same from the main process). */
+  setFullscreen(on: boolean): void;
+  /** Like pressing F11: on, off, or cancel a wait for loading. */
+  toggleFullscreen(): void;
+  isFullscreen(): Promise<boolean>;
+  onFullscreenChanged(callback: (on: boolean) => void): void;
+  /** Fullscreen was asked for while loading and will happen once the game has loaded (some Linux desktops). */
+  onFullscreenPending(callback: (pending: boolean) => void): void;
   downgrade(): Promise<Result<{ mode: 'auto' | 'manual'; version: string; backup: string; command?: string }>>;
   uninstallPlan(): Promise<UninstallPlan & { dataFolder: string }>;
   uninstall(deleteData: boolean): Promise<Result<null>>;
@@ -67,7 +90,6 @@ export interface FlagshipApi {
   onUpdateState(callback: (state: UpdateState) => void): void;
   listCustomThemes(): Promise<CustomThemeInfo[]>;
   openThemesFolder(): Promise<void>;
-  onAddProgress(callback: (p: { id: string; stage: string; fraction: number }) => void): void;
   onLibraryChanged(callback: () => void): void;
   onSettingsChanged(callback: (settings: AppSettings) => void): void;
   onGameSettingsChanged(callback: (p: { id: string }) => void): void;

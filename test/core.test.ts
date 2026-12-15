@@ -42,6 +42,25 @@ test('library adds, persists, and reloads games', () => {
   assert.deepEqual([...reloaded.readProject('104')], [1, 2, 3]);
 });
 
+test('per-game username: trimmed, capped, blank means the global one, kept on re-download', () => {
+  const lib = tempLibrary();
+  lib.add(meta, project, null);
+  assert.equal(lib.get('104')!.username, null);
+  lib.setConfig('104', { username: '  CatFan99  ' });
+  assert.equal(new Library(lib.root).get('104')!.username, 'CatFan99');
+  lib.add(meta, project, null); // re-download
+  assert.equal(lib.get('104')!.username, 'CatFan99');
+  lib.setConfig('104', { username: 'x'.repeat(50) });
+  assert.equal(lib.get('104')!.username!.length, 32);
+  lib.setConfig('104', { username: 42 });
+  assert.equal(lib.get('104')!.username, null);
+  lib.setConfig('104', { username: 'Back' });
+  lib.setConfig('104', { profile: null }); // not mentioned = unchanged
+  assert.equal(lib.get('104')!.username, 'Back');
+  lib.setConfig('104', { username: '   ' });
+  assert.equal(lib.get('104')!.username, null);
+});
+
 test('re-downloading keeps notes, playtime and added date', () => {
   const lib = tempLibrary();
   const first = lib.add(meta, project, null);
@@ -107,6 +126,18 @@ test('settings store saves, ignores junk, keeps good values', () => {
   assert.equal(reloaded.defaultProfile, 'enhanced');
   store.update({ accent: null });
   assert.equal(new SettingsStore(dir).get().accent, null);
+});
+
+test('the welcome tour shows once: new installs and upgrades see it, then it stays done', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-test-'));
+  assert.equal(new SettingsStore(dir).get().tourSeen, false);         // brand new
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ version: 2, theme: 'oled', accent: null, username: '', defaultProfile: 'enhanced', customProfiles: [] }));
+  const store = new SettingsStore(dir);
+  assert.equal(store.get().tourSeen, false);                          // upgrading from 0.6.0
+  store.update({ tourSeen: 'yes' });
+  assert.equal(new SettingsStore(dir).get().tourSeen, false);         // junk ignored
+  store.update({ tourSeen: true });
+  assert.equal(new SettingsStore(dir).get().tourSeen, true);          // finished or skipped
 });
 
 test('profiles: create, edit, default, delete; built-ins are protected', () => {
@@ -690,14 +721,14 @@ test('store entry: preset is a built-in profile plus only what differs', () => {
 
 test('store entry: the pasteable line, and the same checks as the Store', () => {
   const game = { id: '10128407', profile: 'vanilla', settings: { framerate: 60 } };
-  const line = storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: 'Platformer, controller', note: ' Works\ngreat ', includeSettings: true });
+  const line = storeEntryLine(game, APP_DEFAULTS, { recommended: false, touch: true, tags: 'Platformer, controller', note: ' Works\ngreat ', includeSettings: true });
   assert.deepEqual(JSON.parse(line), {
-    id: '10128407', verified: true, recommended: false, tags: ['platformer', 'controller'], note: 'Works great',
+    id: '10128407', verified: true, recommended: false, touch: true, tags: ['platformer', 'controller'], note: 'Works great',
     preset: { profile: 'vanilla', settings: { framerate: 60 } },
   });
-  assert.equal(JSON.parse(storeEntryLine(game, APP_DEFAULTS, { recommended: true, tags: '', note: '', includeSettings: false })).preset, undefined);
-  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: '<b>', note: '', includeSettings: true }), /isn't a valid tag/);
-  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, tags: '', note: 'x'.repeat(201), includeSettings: true }), /too long/);
+  assert.equal(JSON.parse(storeEntryLine(game, APP_DEFAULTS, { recommended: true, touch: false, tags: '', note: '', includeSettings: false })).preset, undefined);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, touch: false, tags: '<b>', note: '', includeSettings: true }), /isn't a valid tag/);
+  assert.throws(() => storeEntryLine(game, APP_DEFAULTS, { recommended: false, touch: false, tags: '', note: 'x'.repeat(201), includeSettings: true }), /too long/);
   assert.deepEqual(parseStoreTags('a, A ,b c'), [['a', 'b-c'], null]);
 });
 
@@ -775,7 +806,7 @@ function sampleStore(n: number, recommended: number): StoreData {
     games[id] = {
       id, title: `Game ${i}`, author: i % 2 ? 'alice' : 'Bob', note: i === 3 ? 'Very cozy dungeon' : '',
       tags: [i % 3 === 0 ? 'cozy' : 'platformer', ...(i % 4 === 0 ? ['controller'] : [])],
-      loves: i * 10, favorites: i, views: (n - i) * 100, verified: i !== n, recommended: i <= recommended,
+      loves: i * 10, favorites: i, views: (n - i) * 100, verified: i !== n, recommended: i <= recommended, touch: i % 5 === 0,
       unavailable: false, preset: null,
     };
   }
@@ -1003,4 +1034,259 @@ test('store search: a pasted link finds exactly that game; a number finds the ID
   assert.deepEqual(ids('818748698'), ['818748698']);
   assert.deepEqual(ids('2048').sort(), ['2048', '5']); // the game with that ID, and the one with it in its title
   assert.deepEqual(ids('https://scratch.mit.edu/projects/999/'), []); // not in the Store
+});
+
+test('downloads: the game file is packed compressing only what shrinks, and stays a valid project', async () => {
+  const JSZip = (await import('@turbowarp/jszip')).default;
+  const { packProject } = await import('../src/main/scratch');
+  const raw = new JSZip();
+  const json = JSON.stringify({ targets: [], monitors: [], meta: { semver: '3.0.0' }, padding: 'x'.repeat(20000) });
+  const png = new Uint8Array(5000).map((_, i) => (i * 2654435761) % 251); // stands in for already-compressed data
+  raw.file('project.json', json);
+  raw.file('abc.svg', '<svg>' + '<rect/>'.repeat(2000) + '</svg>');
+  raw.file('def.png', png);
+  const packed = await packProject(await raw.generateAsync({ type: 'uint8array', compression: 'STORE' }));
+  const back = await JSZip.loadAsync(packed);
+  assert.equal(await back.file('project.json')!.async('string'), json);
+  assert.deepEqual(await back.file('def.png')!.async('uint8array'), png);
+  // project.json and the SVG got compressed (small), the PNG was stored as-is.
+  assert.ok(packed.length < 5000 + 3000, `packed size ${packed.length}`);
+  const info = (back.files['def.png'] as unknown as { _data: { compression: { magic: string } } })._data.compression.magic;
+  assert.equal(info, '\x00\x00'); // STORE
+});
+
+// ---------- Download manager ----------
+import { DownloadManager, DownloadSteps } from '../src/main/downloads';
+
+/** Fake downloads that only move forward when the test says so. */
+function fakeSteps() {
+  const log: string[] = [];
+  const pending = new Map<string, { progress: (f: number) => void; finish: () => void; fail: (m: string) => void }>();
+  let paused = false;
+  const steps: DownloadSteps = {
+    lookUp: async (id) => ({ title: `Game ${id}`, author: 'me', thumbnailUrl: '' }),
+    download: (id, onProgress, signal) => new Promise((resolve, reject) => {
+      log.push(`start ${id}`);
+      signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
+      pending.set(id, {
+        progress: onProgress,
+        finish: () => resolve({ data: new Uint8Array([1]), type: 'sb3' }),
+        fail: (m) => reject(new Error(m)),
+      });
+    }),
+    thumbnail: async () => null,
+    save: (meta) => { log.push(`saved ${(meta as { title: string }).title}`); return meta; },
+    setPaused: (p) => { paused = p; log.push(p ? 'paused' : 'unpaused'); },
+  };
+  return { steps, log, pending, isPaused: () => paused };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test('downloads: one at a time, in order; joining a running download; progress and results', async () => {
+  const { steps, log, pending } = fakeSteps();
+  const seen: string[] = [];
+  const m = new DownloadManager(steps, (items) => seen.push(items.map((i) => `${i.id}:${i.status}`).join(',')));
+  const a = m.enqueue('1', null, {}, { title: 'One' });
+  const b = m.enqueue('2', null, {});
+  const again = m.enqueue('1', null, {}); // same game: joins the first
+  await tick();
+  assert.deepEqual(log, ['start 1']);
+  assert.equal(m.list()[1].status, 'queued');
+  assert.equal(m.list()[0].title, 'Game 1'); // the hint is replaced by Scratch's title
+  pending.get('1')!.progress(0.5);
+  assert.equal(m.list()[0].fraction, 0.5);
+  pending.get('1')!.finish();
+  assert.deepEqual(await a, await again);
+  assert.equal((await a).ok, true);
+  await tick();
+  assert.deepEqual(log.slice(1), ['unpaused', 'saved Game 1', 'start 2']);
+  pending.get('2')!.fail('Scratch returned an error');
+  const rb = await b;
+  assert.equal(rb.ok, false);
+  assert.equal(m.list()[1].status, 'failed');
+  assert.equal(m.list()[1].error, 'Scratch returned an error');
+  m.clearFinished();
+  assert.deepEqual(m.list(), []);
+  assert.ok(seen.length > 3);
+});
+
+test('downloads: pause holds the download, resume continues it, cancel stops it and the next one starts', async () => {
+  const { steps, log, pending, isPaused } = fakeSteps();
+  const m = new DownloadManager(steps);
+  const a = m.enqueue('1', null, {});
+  const b = m.enqueue('2', null, {});
+  await tick();
+  pending.get('1')!.progress(0.3);
+  m.pause('1');
+  assert.equal(isPaused(), true);
+  assert.equal(m.list()[0].status, 'paused');
+  pending.get('1')!.progress(0.35); // a request that was already under way still reports
+  assert.equal(m.list()[0].status, 'paused');
+  m.resume('1');
+  assert.equal(isPaused(), false);
+  assert.equal(m.list()[0].status, 'downloading');
+  m.cancel('1');
+  const ra = await a;
+  assert.deepEqual([ra.ok, ra.cancelled], [false, true]);
+  assert.equal(m.list()[0].status, 'cancelled');
+  await tick();
+  assert.ok(log.includes('start 2')); // the queue moved on
+  pending.get('2')!.finish();
+  assert.equal((await b).ok, true);
+});
+
+test('downloads: a queued download can be paused (skipped) or cancelled without starting', async () => {
+  const { steps, log, pending } = fakeSteps();
+  const m = new DownloadManager(steps);
+  m.enqueue('1', null, {});
+  const two = m.enqueue('2', null, {});
+  const three = m.enqueue('3', null, {});
+  await tick();
+  m.pause('2');
+  m.cancel('3');
+  assert.deepEqual((await three).cancelled, true);
+  pending.get('1')!.finish();
+  await tick(); await tick();
+  assert.ok(!log.includes('start 2') && !log.includes('start 3')); // 2 is paused, 3 cancelled
+  m.resume('2');
+  await tick();
+  assert.ok(log.includes('start 2'));
+  pending.get('2')!.finish();
+  assert.equal((await two).ok, true);
+  assert.deepEqual(m.list().map((i) => `${i.id}:${i.status}`), ['1:done', '2:done', '3:cancelled']);
+});
+
+// ---------- Pausing / cancelling / measuring Scratch downloads at the network level ----------
+import { makePausableFetch, setDownloadsPaused } from '../src/main/scratch';
+
+/** A fake server response that hands out one 1 KB chunk each time it's read, and counts the reads. */
+function fakeServer(chunks: number) {
+  const stats = { reads: 0, cancelled: false, fetches: 0 };
+  const realFetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    stats.fetches++;
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (init?.signal?.aborted) return controller.error(new DOMException('aborted', 'AbortError'));
+        stats.reads++;
+        if (sent++ >= chunks) return controller.close();
+        controller.enqueue(new Uint8Array(1024));
+      },
+      cancel() { stats.cancelled = true; },
+    }, { highWaterMark: 0 });
+    return new Response(body, { status: 200 });
+  }) as typeof fetch;
+  return { realFetch, stats };
+}
+const later = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+test('download network: counts bytes; only Scratch file servers go through it', async () => {
+  const { realFetch, stats } = fakeServer(5);
+  let bytes = 0;
+  const f = makePausableFetch(realFetch, () => ({ onBytes: (n) => { bytes += n; } }));
+  const buf = await (await f('https://assets.scratch.mit.edu/internalapi/asset/a.png/get/')).arrayBuffer();
+  assert.equal(buf.byteLength, 5 * 1024);
+  assert.equal(bytes, 5 * 1024);
+  await (await f('https://example.com/other')).arrayBuffer();
+  assert.equal(bytes, 5 * 1024); // not counted, not pausable
+  assert.equal(stats.fetches, 2);
+});
+
+test('download network: pause stops a transfer that is already under way, and new ones; resume finishes them', async () => {
+  const { realFetch, stats } = fakeServer(200);
+  const f = makePausableFetch(realFetch, () => ({}));
+  const res = await f('https://assets.scratch.mit.edu/internalapi/asset/big.wav/get/');
+  const reader = res.body!.getReader();
+  for (let i = 0; i < 3; i++) await reader.read(); // a few chunks in
+  setDownloadsPaused(true);
+  const readsAtPause = stats.reads;
+  const pending = reader.read(); // the downloader keeps asking for more…
+  const second = f('https://assets.scratch.mit.edu/internalapi/asset/other.png/get/'); // …and starts another file
+  await later(60);
+  assert.ok(stats.reads <= readsAtPause + 1, `reads went from ${readsAtPause} to ${stats.reads} while paused`);
+  assert.equal(stats.fetches, 1); // the new request hasn't gone out
+  setDownloadsPaused(false);
+  await pending;
+  await second;
+  assert.equal(stats.fetches, 2);
+  let total = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.byteLength; }
+  assert.ok(total > 0);
+});
+
+test('download network: cancel stops requests even when the downloader forgot to pass the signal, also while paused', async () => {
+  const { realFetch, stats } = fakeServer(200);
+  const controller = new AbortController();
+  const f = makePausableFetch(realFetch, () => ({ signal: controller.signal }));
+  const res = await f('https://assets.scratch.mit.edu/internalapi/asset/big.wav/get/'); // no signal given here
+  const reader = res.body!.getReader();
+  await reader.read();
+  setDownloadsPaused(true);
+  const waiting = reader.read();
+  const queued = f('https://projects.scratch.mit.edu/123');
+  controller.abort();
+  await assert.rejects(waiting, (e: Error) => e.name === 'AbortError');
+  await assert.rejects(queued, (e: Error) => e.name === 'AbortError');
+  setDownloadsPaused(false);
+  assert.equal(stats.fetches, 1);
+  assert.ok(stats.cancelled);
+});
+
+test('downloads: speed, size and time left; paused time is not counted', async () => {
+  let t = 0;
+  let feed: { progress: (f: number) => void; bytes: (n: number) => void; finish: () => void } | null = null;
+  const steps: DownloadSteps = {
+    lookUp: async () => ({ title: 'G', author: 'a', thumbnailUrl: '' }),
+    download: (_id, onProgress, _signal, onBytes) => new Promise((resolve) => {
+      feed = { progress: onProgress, bytes: onBytes, finish: () => resolve({ data: new Uint8Array([1]), type: 'sb3' }) };
+    }),
+    thumbnail: async () => null,
+    save: (m) => m,
+    setPaused: () => {},
+  };
+  const m = new DownloadManager(steps, () => {}, { now: () => t });
+  const done = m.enqueue('1', null, {});
+  await tick(); await tick();
+  for (let s = 1; s <= 4; s++) { t += 1000; feed!.bytes(2_000_000); feed!.progress(s / 10); } // 2 MB/s, 10% per second
+  let item = m.list()[0];
+  assert.equal(item.bytes, 8_000_000);
+  assert.equal(item.speed, 2_000_000);
+  assert.equal(item.elapsedMs, 4000);
+  assert.equal(item.etaSeconds, 6); // 40% in 4 s → 6 s left
+  m.pause('1');
+  t += 60_000; // a minute paused
+  m.resume('1');
+  t += 1000; feed!.bytes(2_000_000); feed!.progress(0.5);
+  item = m.list()[0];
+  assert.equal(item.elapsedMs, 5000); // the pause doesn't count
+  feed!.finish();
+  await done;
+  item = m.list()[0];
+  assert.deepEqual([item.status, item.speed, item.etaSeconds, item.bytes], ['done', 0, null, 10_000_000]);
+});
+
+test('library: each game\'s size on disk (project + thumbnail), and sorting by size', () => {
+  const lib = tempLibrary();
+  lib.add(meta, { data: new Uint8Array(3000), type: 'sb3' }, new Uint8Array(500));
+  lib.add({ ...meta, id: '200', title: 'Big' }, { data: new Uint8Array(90000), type: 'sb3' }, null);
+  assert.equal(lib.sizeOf('104'), 3500);
+  assert.equal(lib.sizeOf('200'), 90000);
+  assert.equal(lib.sizeOf('999'), 0); // not in the library
+  const games = lib.list().map((g) => ({ ...g, sizeBytes: lib.sizeOf(g.id) }));
+  assert.deepEqual(sortGames(games, 'size', false).map((g) => g.id), ['200', '104']);
+});
+
+test('store: Works with touch is read from the Store, and browse can show only those', async () => {
+  const { browse } = await import('../src/shared/store-browse');
+  const data = parseStore({ verified: ['1', '2', '3'], recommended: [], touch: ['2'], games: { 1: { title: 'A' }, 2: { title: 'B', touch: true }, 3: { title: 'C', touch: 'yes' } } });
+  assert.deepEqual(Object.values(data.games).map((g) => g.touch), [false, true, false]); // only a real true counts
+  assert.deepEqual(browse(data, { query: '', tag: null, sort: 'title', touchOnly: true }).map((g) => g.id), ['2']);
+  assert.equal(browse(data, { query: '', tag: null, sort: 'title' }).length, 3);
+});
+
+test('store browse: Recommended only', async () => {
+  const { browse } = await import('../src/shared/store-browse');
+  const data = parseStore({ verified: ['1', '2', '3'], recommended: ['1', '3'], games: { 1: { title: 'A', recommended: true }, 2: { title: 'B' }, 3: { title: 'C', recommended: true, touch: true } } });
+  assert.deepEqual(browse(data, { query: '', tag: null, sort: 'title', recommendedOnly: true }).map((g) => g.id), ['1', '3']);
+  assert.deepEqual(browse(data, { query: '', tag: null, sort: 'title', recommendedOnly: true, touchOnly: true }).map((g) => g.id), ['3']);
 });

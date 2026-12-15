@@ -19,6 +19,7 @@ export interface PlayerSettings {
   pointerLock: boolean;
   pauseButton: boolean;
   autoplay: boolean;
+  startFullscreen: boolean;
 }
 
 /** Exactly how Scratch itself runs games. */
@@ -39,6 +40,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   pointerLock: false,
   pauseButton: false,
   autoplay: false,
+  startFullscreen: false,
 };
 
 /**
@@ -98,6 +100,7 @@ export interface AppSettings {
   libraryScale: number;                // size of the game cards, 0.5–2, separate from uiScale
   customOrder: string[];               // game ids, for the Custom (drag to reorder) sort
   storeCurator: boolean;               // shows "Add to Store…" (for whoever runs the Flagship Store)
+  tourSeen: boolean;                   // the welcome tour has been finished or skipped
 }
 
 export const UI_SCALES = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -130,6 +133,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   libraryScale: 1,
   customOrder: [],
   storeCurator: false,
+  tourSeen: false,
 };
 
 /** The profile a game uses: its own choice if it still exists, else the default, else Enhanced. */
@@ -254,6 +258,10 @@ export const PLAYER_SETTING_GROUPS: SettingGroup[] = [
       {
         key: 'autoplay', type: 'toggle', label: 'Skip "Click to play"',
         description: 'Starts games immediately. Sound may stay muted until you click the game once.',
+      },
+      {
+        key: 'startFullscreen', type: 'toggle', label: 'Start in fullscreen',
+        description: 'Opens the game fullscreen. Press F11 or Esc to leave it. Push the mouse against the top of the screen to bring back the buttons.',
       },
     ],
   },
