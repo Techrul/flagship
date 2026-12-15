@@ -3,7 +3,7 @@
 A game launcher for Scratch games. Paste a project link, and Flagship downloads it, keeps a local copy,
 and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser tab needed.
 
-> **Status:** early beta (v0.5). Expect things to break.
+> **Status:** early beta (v0.7). Expect things to break.
 
 > [!WARNING]
 > ## 🤖 This project is vibe-coded
@@ -21,17 +21,21 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 - **Add games** by pasting a Scratch or TurboWarp link, or just the project ID
 - **Games are saved locally**, so they keep working even if they get unshared
 - **Store** of hand-picked games (every one tested in Flagship): one click adds a game with settings tuned for it (list kept in [flagship-store](https://github.com/Techrul/flagship-store))
-- **Downloads** page: games download one at a time in a queue, with pause, resume, cancel and retry
-- **Library** with thumbnails, playtime tracking, a **favorites** shelf, sorting (recently added/played, A–Z, most played, or drag them into your own order) and a card size slider
+  - Staff picks, a Recommended shelf, a **Works with touch** row, search by name, creator, ID or link, and a **Try something new** dice roll for a random game you don't have yet
+- **Downloads** page: games download one at a time in a queue, with pause, resume, cancel, retry, speed and time left
+- **Library** with thumbnails, playtime tracking, how much space each game takes, a **favorites** shelf, sorting (recently added/played, A–Z, most played, size, or drag them into your own order) and a card size slider
 - **Cloud-variable saves** are kept on your computer, per game
 - **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off
 - **Setting profiles**: every TurboWarp option (FPS, interpolation, turbo, clone limits, stage size, controller support, mouse lock…) explained in plain English
   - **Enhanced** (default): smoother and faster than vanilla, and **almost** never breaks a game
   - **Vanilla**: exactly like Scratch
   - Make your own, pick any as the default, and tweak settings per game, even before it downloads (the sliders button next to Add game)
+  - **Start in fullscreen**, for every game or just some
+- **Your Scratch username** for games that greet you or keep saves per player, with a different one per game if you like
 - **Adjustable interface size** (Settings → Appearance, or <kbd>Ctrl</kbd> <kbd>+</kbd> / <kbd>−</kbd>)
 - **11 built-in themes** (true-black OLED (I hate cringe gray dark mode) by default), a custom accent color, [custom themes](#custom-themes), and an app icon that matches your theme
 - **Updates itself**, with an optional [beta channel](#beta-channel)
+- **Penny** 🚩, the mascot, waves hello, gives you a quick **welcome tour** on first launch (replay it in Settings) and keeps you company on empty pages and loading screens
 - Runs on **Windows, macOS¹ and Linux**, on both x64 and ARM²
 
 <sub>¹ I don't own a Mac so I have not personally tested on Mac.<br>
@@ -56,7 +60,7 @@ Package managers (Scoop, Homebrew, winget, AUR) go live with the first stable v0
 | **Installer** | Download `…-win-x64.exe` and run it. Updates itself. |
 | **Portable** | Download `…-win-x64.zip`, unzip anywhere, run `Flagship.exe`. |
 | **Scoop** | `scoop bucket add flagship https://github.com/Techrul/flagship` then `scoop install flagship/flagship` |
-| **winget** | `soon maybe?` |
+| **winget** | Submitted and waiting for Microsoft's approval. Once it's in: `winget install Techrul.Flagship` |
 
 **"Windows protected your PC"?** Flagship isn't signed with a paid certificate cause I don't got money like that. Click **More info → Run anyway**.
 
@@ -148,6 +152,21 @@ Want changes before they're released? **Settings → Updates & about → Update 
 - Beta broken? **Back to stable now** goes straight back to the last stable release. Your library and settings are backed up first (to `backups/` in Flagship's data folder).
 - Running from a git clone? Stable = the `main` branch, Beta = `beta`. Switching changes branch and restarts.
 
+## Playing games
+
+| Do this | How |
+|---|---|
+| Fullscreen on/off | <kbd>F11</kbd> or the **Fullscreen** button. <kbd>Esc</kbd> also leaves it. |
+| Get the buttons back in fullscreen | Push the mouse against the very top edge of the screen |
+| Turbo mode on/off | <kbd>Shift</kbd> + click the green flag. A **⚡ Turbo** button shows while it's on; click it to turn turbo off. |
+| Pause | The pause button. Scripts, timers and sound freeze until you resume. |
+| Quit the game | <kbd>Ctrl</kbd> <kbd>W</kbd> or **Quit**. Works even while it's loading or frozen. |
+| Instructions & credits | ⋯ on the game → **About & controls** |
+
+> **KDE Plasma on Wayland:** going fullscreen while a big game is still loading can leave the window at the wrong size
+> (a desktop/Electron issue). On Wayland, Flagship waits until the game has loaded, then goes fullscreen.
+> Press <kbd>F11</kbd> again to cancel. **Start in fullscreen** isn't affected.
+
 ## Uninstalling
 
 **Settings → Updates & about → Uninstall Flagship…** removes it the right way for how you installed it.
@@ -170,9 +189,11 @@ The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any col
 | v0.1 – v0.3 | ✅ Library, downloader, player, settings, profiles, themes, pause button |
 | v0.4 | ✅ Builds for every platform, GitHub releases, package managers |
 | v0.5 | ✅ Self-updating, beta channel, uninstall button, favorites, sorting |
+| v0.6 | ✅ **Store** of hand-picked games, Downloads page, storage per game, native dialogs |
+| v0.7 | ✅ Penny the mascot, welcome tour, per-game usernames, start in fullscreen, smoother fullscreen and loading |
 | Next | Per-game notes & save-code vault, collections |
-| Then | **Store**: hand-picked games with tuned presets (the list lives in [flagship-store](https://github.com/Techrul/flagship-store)), search Scratch, studio import |
-| Then | Big picture mode, controller navigation, verified controller presets |
+| Then | Search Scratch, studio import, on-screen touch controls |
+| Then | Big picture mode, controller navigation, controller presets |
 | Later | Save states, plugins |
 
 ## Running from source
