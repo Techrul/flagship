@@ -189,8 +189,8 @@ The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any col
 | v0.1 – v0.3 | ✅ Library, downloader, player, settings, profiles, themes, pause button |
 | v0.4 | ✅ Builds for every platform, GitHub releases, package managers |
 | v0.5 | ✅ Self-updating, beta channel, uninstall button, favorites, sorting |
-| v0.6 | ✅ **Store** of hand-picked games, Downloads page, storage per game, native dialogs |
-| v0.7 | ✅ Penny the mascot, welcome tour, per-game usernames, start in fullscreen, smoother fullscreen and loading |
+| v0.6 | ✅ **Store** of hand-picked games, staff picks, Try something new |
+| v0.7 | ✅ Penny the mascot, welcome tour, Downloads page, storage per game, per-game usernames, start in fullscreen, smoother fullscreen and loading |
 | Next | Per-game notes & save-code vault, collections |
 | Then | Search Scratch, studio import, on-screen touch controls |
 | Then | Big picture mode, controller navigation, controller presets |
