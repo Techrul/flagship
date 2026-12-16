@@ -51,7 +51,6 @@ or use a package manager (no "unknown app" warnings, since it downloads and chec
 > Only pick `arm64` / `aarch64` for ARM devices like a Raspberry Pi or a Snapdragon laptop.
 
 Every release has a `SHA256SUMS.txt` if you want to check your download integrity.
-Package managers (Scoop, Homebrew, winget, AUR) go live with the first stable v0.5 release.
 
 ### Windows
 
@@ -163,8 +162,8 @@ Want changes before they're released? **Settings → Updates & about → Update 
 | Quit the game | <kbd>Ctrl</kbd> <kbd>W</kbd> or **Quit**. Works even while it's loading or frozen. |
 | Instructions & credits | ⋯ on the game → **About & controls** |
 
-> (a desktop/Electron issue). On Wayland, Flagship waits until the game has loaded, then goes fullscreen.
-> Press <kbd>F11</kbd> again to cancel. **Start in fullscreen** isn't affected.
+> **Linux on Wayland (e.g. KDE Plasma):** going fullscreen while a big game is loading waits until it has loaded
+> (a desktop/Electron issue made it half-sized otherwise). Press <kbd>F11</kbd> again to cancel. **Start in fullscreen** isn't affected.
 
 ## Uninstalling
 
