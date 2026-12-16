@@ -60,7 +60,7 @@ Package managers (Scoop, Homebrew, winget, AUR) go live with the first stable v0
 | **Installer** | Download `…-win-x64.exe` and run it. Updates itself. |
 | **Portable** | Download `…-win-x64.zip`, unzip anywhere, run `Flagship.exe`. |
 | **Scoop** | `scoop bucket add flagship https://github.com/Techrul/flagship` then `scoop install flagship/flagship` |
-| **winget** | Submitted and waiting for Microsoft's approval. Once it's in: `winget install Techrul.Flagship` |
+| **winget (soon)** | Submitted and waiting for Microsoft's approval. Once it's in: `winget install Techrul.Flagship` |
 
 **"Windows protected your PC"?** Flagship isn't signed with a paid certificate cause I don't got money like that. Click **More info → Run anyway**.
 
@@ -136,7 +136,7 @@ Settings → Updates & about (handy for big picture).
 |---|---|
 | **AppImage**, **Windows installer** | Click **Update**. It installs when you close Flagship, or click **Restart now**. |
 | **.deb / .rpm / .pacman** | Click **Update**, then **Install** (asks for your password). |
-| **winget / Scoop / Homebrew** | `winget upgrade`, `scoop update flagship` or `brew upgrade` |
+| **winget (soon) / Scoop / Homebrew** | `winget upgrade`, `scoop update flagship` or `brew upgrade` |
 | **macOS .dmg, .zip, .tar.gz, makepkg** | The banner links to the download. (Mac self-updating needs a paid Apple certificate.) |
 | **git clone** | Click **Update now**: it pulls, rebuilds and restarts. |
 
@@ -158,12 +158,11 @@ Want changes before they're released? **Settings → Updates & about → Update 
 |---|---|
 | Fullscreen on/off | <kbd>F11</kbd> or the **Fullscreen** button. <kbd>Esc</kbd> also leaves it. |
 | Get the buttons back in fullscreen | Push the mouse against the very top edge of the screen |
-| Turbo mode on/off | <kbd>Shift</kbd> + click the green flag. A **⚡ Turbo** button shows while it's on; click it to turn turbo off. |
+| Turbo mode on/off | <kbd>Shift</kbd> + click the green flag. A **⚡ Turbo** button shows while it's on; click it to turn turbo mode off. |
 | Pause | The pause button. Scripts, timers and sound freeze until you resume. |
 | Quit the game | <kbd>Ctrl</kbd> <kbd>W</kbd> or **Quit**. Works even while it's loading or frozen. |
 | Instructions & credits | ⋯ on the game → **About & controls** |
 
-> **KDE Plasma on Wayland:** going fullscreen while a big game is still loading can leave the window at the wrong size
 > (a desktop/Electron issue). On Wayland, Flagship waits until the game has loaded, then goes fullscreen.
 > Press <kbd>F11</kbd> again to cancel. **Start in fullscreen** isn't affected.
 
@@ -211,77 +210,11 @@ npm start
 - The clone updates itself from the branch it's on (or `git pull` then `npm start`).
 - `npm test` runs the tests, `npm run build` makes a production build, `npm run dist` builds installers into `release/`.
 
-## Maintainer notes
-
-<details>
-<summary>The Store</summary>
-
-The Store's game list lives in its own repo, **[Techrul/flagship-store](https://github.com/Techrul/flagship-store)**,
-so changing it never needs a Flagship release. Flagship only downloads its `store.json`.
-
-**Adding a game from Flagship:** turn on **Settings → Updates & about → Store curator tools**, tune the game until it
-plays well, then **⋯ → Add to Store…**: tick Recommended if you like, add tags and a note, and click **Copy & open the form**.
-Paste the line into the first box of the form that opens and click **Run workflow**. The game's settings become its Store preset.
-
-You can also use the forms directly in that repo: **Actions → Add to Store** (project ID, tags, note, profile, FPS,
-interpolation, controller) or **Actions → Remove from Store**. Only the repo owner can run them, so nobody else can
-change the Store.
-
-</details>
-
-<details>
-<summary>Releasing</summary>
-
-Work lands on `beta`. Tested work gets merged into `main`. Every push to either builds and tests all platforms (Actions tab).
-
-**Beta builds are automatic.** Every push to `beta` publishes a pre-release `v<next version>-beta.<run number>`.
-The next version is `package.json`'s, or one patch higher if that's already out as stable. Only the newest 3 are kept,
-and older ones (with their tags) are deleted, including any `-beta.N` pre-release made by hand.
-
-**Stable release:**
-1. Set `version` in `package.json` on `beta`, then merge `beta` into `main`.
-2. **Releases → Draft a new release.** Tag = `v` + that exact version (e.g. `v0.6.0`), target = `main`, **Pre-release unticked**.
-3. Publish. CI builds every platform (~15 min) and attaches the files, `SHA256SUMS.txt`, and the `latest*.yml` / `.blockmap`
-   files that self-updating copies need (don't delete those).
-
-If the tag and `package.json` don't match, the build stops with an error: delete the release *and* its tag, fix it, and publish again.
-
-</details>
-
-<details>
-<summary>Package managers</summary>
-
-On a stable release, CI updates these:
-
-| Package manager | How | Setup needed |
-|---|---|---|
-| Scoop | Commits `bucket/flagship.json` to `main` | none |
-| Homebrew | Commits `Casks/flagship.rb` to `main` | none |
-| winget | Opens a PR to `microsoft/winget-pkgs` | `WINGET_TOKEN` repo secret (classic token, `public_repo` scope) |
-| AUR | Pushes `packaging/aur/PKGBUILD` to `flagship-bin` | ⏸️ AUR registration is paused. When it reopens: make an [AUR account](https://aur.archlinux.org/register), add an SSH key, then add `AUR_SSH_PRIVATE_KEY` and `AUR_EMAIL` repo secrets |
-
-Without the secrets, those steps are skipped with a note in the run log.
-
-All package files are generated by `scripts/render-packages.mjs` from the release's checksums. Edit that, not the generated files.
-
-First AUR upload by hand (after a stable release, so `packaging/aur/PKGBUILD` exists on `main`):
-
-```sh
-git clone ssh://aur@aur.archlinux.org/flagship-bin.git
-cp flagship/packaging/aur/PKGBUILD flagship-bin/
-cd flagship-bin
-makepkg -si                          # build + install it as a test
-makepkg --printsrcinfo > .SRCINFO
-git add PKGBUILD .SRCINFO && git commit -m "Initial upload" && git push
-```
-
-</details>
-
 ## Credits & legal
 
 - Games run on the [TurboWarp](https://github.com/TurboWarp) player (Scaffolding, from [`@turbowarp/packager`](https://github.com/TurboWarp/packager)) and are downloaded with [`@turbowarp/sbdl`](https://github.com/forkphorus/sb-downloader).
 - Scratch projects belong to their creators and are shared under Scratch's Creative Commons license. Flagship always shows the original author.
 - Flagship is not affiliated with, endorsed by, or connected to the Scratch Team or Scratch Foundation. Scratch is a trademark of the Scratch Foundation.
-- Code written by Claude (Anthropic), directed and tested by Techrul. See the notice at the top.
+- Code written by [Claude (Anthropic)](https://claude.ai), directed and tested by Techrul. See the notice at the top.
 
 Flagship itself is MIT licensed. See [LICENSE](LICENSE).
