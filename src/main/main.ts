@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session, shell } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -17,6 +17,7 @@ import { backupData, canGoBackTo } from './downgrade';
 import { Rgb, parseColor, themedIcon } from './theme-icon';
 import { STORE_ADD_FORM, STORE_REPO } from '../shared/store-entry';
 import { StoreClient } from './store';
+import { deviceWords, installPermissions } from './permissions';
 
 // Serves cached thumbnails to the UI as flagship-media://thumb/<id>
 protocol.registerSchemesAsPrivileged([
@@ -141,6 +142,7 @@ function createLibraryWindow(): BrowserWindow {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
+      spellcheck: false, // Chromium's spell checker downloads dictionaries from Google; game titles and links don't need it
       nodeIntegration: false,
       sandbox: true,
     },
@@ -201,6 +203,7 @@ function openPlayer(id: string): BrowserWindow {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
+      spellcheck: false, // Chromium's spell checker downloads dictionaries from Google; game titles and links don't need it
       nodeIntegration: false,
       sandbox: true,
       // Keep loading at full speed even if the window is in the background; turned back on once loaded.
@@ -623,6 +626,32 @@ function registerMediaProtocol(): void {
 }
 
 app.whenReady().then(async () => {
+  // Microphone / webcam: a game asks first; everything but mouse lock and fullscreen is refused (permissions.ts).
+  // No spell checker anywhere, so nothing downloads dictionaries from Google's servers.
+  session.defaultSession.setSpellCheckerEnabled(false);
+  installPermissions(session.defaultSession, {
+    gameTitle: (contents) => {
+      for (const [id, win] of playerWindows) if (!win.isDestroyed() && win.webContents === contents) return library.get(id)?.title ?? 'This game';
+      return null;
+    },
+    ask: async (contents, title, devices) => {
+      const what = deviceWords(devices);
+      const answer = process.env.FLAGSHIP_SMOKE && process.env.FLAGSHIP_MEDIA_ANSWER; // the smoke test can't click
+      if (answer) { console.log(`[smoke] asked: "${title}" wants your ${what} → ${answer}`); return answer === 'allow'; }
+      const win = BrowserWindow.fromWebContents(contents);
+      const options = {
+        type: 'question' as const,
+        buttons: ["Don't allow", 'Allow'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+        message: `"${title}" wants to use your ${what}`,
+        detail: `Some Scratch games react to sound (the "loudness" block) or use the webcam (video sensing). If you allow it, it lasts until you close the game.`,
+      };
+      const { response } = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+      return response === 1;
+    },
+  });
   library = new Library(path.join(app.getPath('userData'), 'library'));
   settings = new SettingsStore(app.getPath('userData'));
   customThemes = new CustomThemes(path.join(app.getPath('userData'), 'themes'));

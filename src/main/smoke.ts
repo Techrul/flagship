@@ -122,6 +122,22 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'spot-uninstall');
     return;
   }
+  if (process.env.FLAGSHIP_MEDIA_CHECK) {
+    // Mic / webcam: the game asks (FLAGSHIP_MEDIA_ANSWER answers for us), the library never gets them.
+    const p = ctx.openPlayer('104');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    for (let i = 0; i < 80 && !/running|ready|click/i.test(await pjs(`window.__flagshipState || ''`).catch(() => '')); i++) await wait(100);
+    const tryMedia = (who: (c: string) => Promise<unknown>, constraints: string) =>
+      who(`navigator.mediaDevices.getUserMedia(${constraints}).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'granted'; }, (e) => 'refused: ' + e.name)`);
+    log('game asks for the microphone:', await tryMedia(pjs, '{ audio: true }'));
+    log('game asks again:', await tryMedia(pjs, '{ audio: true }'));
+    log('game asks for the webcam:', await tryMedia(pjs, '{ video: true }'));
+    log('library asks for the microphone:', await tryMedia(js, '{ audio: true }'));
+    log('game asks for location:', await pjs(`new Promise((r) => navigator.geolocation.getCurrentPosition(() => r('granted'), (e) => r('refused: ' + e.code)))`));
+    log('game notifications:', await pjs(`Notification.requestPermission()`));
+    p.close();
+    return;
+  }
   if (process.env.FLAGSHIP_REAL_KEYS && !process.env.FLAGSHIP_DEFER_FULLSCREEN) {
     // Desktops where fullscreen doesn't wait: one real F11 press = one switch, even mid-load.
     ctx.library.add({ id: '105', title: 'Big Loader', author: 'x', instructions: '', description: '' },

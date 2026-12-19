@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { parseProjectInput } from '../src/main/scratch';
 import { Library } from '../src/main/library';
+import { decide, deviceWords, installPermissions, requestedDevices } from '../src/main/permissions';
 
 test('parses every way people paste Scratch projects', () => {
   const cases: Record<string, string | null> = {
@@ -1289,4 +1290,49 @@ test('store browse: Recommended only', async () => {
   const data = parseStore({ verified: ['1', '2', '3'], recommended: ['1', '3'], games: { 1: { title: 'A', recommended: true }, 2: { title: 'B' }, 3: { title: 'C', recommended: true, touch: true } } });
   assert.deepEqual(browse(data, { query: '', tag: null, sort: 'title', recommendedOnly: true }).map((g) => g.id), ['1', '3']);
   assert.deepEqual(browse(data, { query: '', tag: null, sort: 'title', recommendedOnly: true, touchOnly: true }).map((g) => g.id), ['3']);
+});
+
+test('permissions: mouse lock is fine, games ask for the mic or webcam, everything else is refused', async () => {
+  assert.equal(decide('pointerLock', true), 'allow');
+  assert.equal(decide('pointerLock', false), 'allow');
+  assert.equal(decide('media', true), 'ask');
+  assert.equal(decide('media', false), 'deny');            // the library never gets them
+  for (const p of ['geolocation', 'notifications', 'midiSysex', 'openExternal', 'display-capture', 'clipboard-read']) {
+    assert.equal(decide(p, true), 'deny', p);
+  }
+  assert.equal(deviceWords(['audio']), 'microphone');
+  assert.equal(deviceWords(['video']), 'webcam');
+  assert.equal(deviceWords(['audio', 'video']), 'microphone and webcam');
+  assert.deepEqual(requestedDevices(undefined), ['audio', 'video']);
+  assert.deepEqual(requestedDevices(['audio', 'audio', 'bogus']), ['audio']);
+
+  // The handlers themselves, with a fake session and a fake game window.
+  let request: any; let check: any;
+  const fakeSession = { setPermissionRequestHandler: (h: any) => { request = h; }, setPermissionCheckHandler: (h: any) => { check = h; } };
+  const game = {} as any; const libraryPage = {} as any;
+  const asked: string[] = []; let reply = false;
+  installPermissions(fakeSession as any, {
+    gameTitle: (c) => (c === game ? 'Moonbase' : null),
+    ask: async (_c, title, devices) => { asked.push(`${title}:${devices.join('+')}`); return reply; },
+  });
+  const ask = (contents: any, permission: string, mediaTypes?: string[]) =>
+    new Promise<boolean>((resolve) => request(contents, permission, resolve, { mediaTypes }));
+
+  assert.equal(await ask(libraryPage, 'media', ['audio']), false);
+  assert.equal(await ask(game, 'geolocation'), false);
+  assert.equal(await ask(game, 'pointerLock'), true);
+  assert.deepEqual(asked, []);                             // none of those ask anyone
+  reply = false;
+  assert.equal(await ask(game, 'media', ['audio']), false);
+  assert.equal(await ask(game, 'media', ['audio']), false); // "Don't allow" sticks, no second question
+  assert.deepEqual(asked, ['Moonbase:audio']);
+  reply = true;
+  assert.equal(await ask(game, 'media', ['video']), true);
+  assert.equal(await ask(game, 'media', ['video']), true);  // and so does "Allow"
+  assert.deepEqual(asked, ['Moonbase:audio', 'Moonbase:video']);
+  assert.equal(check(game, 'media', '', { mediaType: 'video' }), true);
+  assert.equal(check(game, 'media', '', { mediaType: 'audio' }), false);
+  assert.equal(check(libraryPage, 'media', '', { mediaType: 'video' }), false);
+  assert.equal(check(game, 'notifications', '', {}), false);
+  assert.equal(check(null, 'pointerLock', '', {}), true);
 });
