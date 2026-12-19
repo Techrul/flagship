@@ -44,7 +44,6 @@ contextBridge.exposeInMainWorld('flagship', {
   installKind: () => ipcRenderer.invoke('updates:install-kind'),
   reportAccent: (color: string) => ipcRenderer.send('theme:accent', color),
   loadFinished: () => ipcRenderer.send('player:loaded'),
-  setFullscreen: (on: boolean) => ipcRenderer.send('player:set-fullscreen', on),
   toggleFullscreen: () => ipcRenderer.send('player:toggle-fullscreen'),
   isFullscreen: () => ipcRenderer.invoke('player:is-fullscreen'),
   onFullscreenChanged: on('player:fullscreen-changed'),

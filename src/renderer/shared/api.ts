@@ -75,8 +75,6 @@ export interface FlagshipApi {
   reportAccent(color: string): void;
   /** Tells the app this game window finished loading (or failed to), so it can save power again in the background. */
   loadFinished(): void;
-  /** Game windows only: the window's own fullscreen (F11 does the same from the main process). */
-  setFullscreen(on: boolean): void;
   /** Like pressing F11: on, off, or cancel a wait for loading. */
   toggleFullscreen(): void;
   isFullscreen(): Promise<boolean>;

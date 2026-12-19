@@ -122,6 +122,63 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'spot-uninstall');
     return;
   }
+  if (process.env.FLAGSHIP_THEME_CHECK) {
+    // The examples in docs/themes.md, for real (the theme files are put in the themes folder before launch).
+    const probe = `(() => { const cs = getComputedStyle(document.documentElement); const tab = document.querySelector('.tab');
+      const top = document.querySelector('.topbar');
+      return 'radius ' + cs.getPropertyValue('--radius').trim() + ' | control ' + cs.getPropertyValue('--radius-control').trim()
+        + ' | accent ' + cs.getPropertyValue('--accent').trim() + ' | scheme ' + cs.colorScheme
+        + ' | tab corners ' + getComputedStyle(tab).borderTopLeftRadius + ' | topbar ' + getComputedStyle(top).backgroundColor
+        + ' | body bg image ' + (getComputedStyle(document.body).backgroundImage.slice(0, 22)); })()`;
+    log('page height vs window:', await js(`document.documentElement.scrollHeight + ' / ' + innerHeight + ' | body ' + document.body.offsetHeight + ' | html ' + document.documentElement.offsetHeight`));
+    await js(`window.__cspBlocked = []; document.addEventListener('securitypolicyviolation', (e) => window.__cspBlocked.push(e.violatedDirective + ' ' + e.blockedURI))`);
+    log('themes Flagship lists:', await js(`window.flagship.listCustomThemes().then((t) => t.map((x) => x.name + ' (' + x.file + ')').join(', '))`));
+    for (const file of ['chunky.css', 'light.css', 'remote.css']) {
+      await js(`window.flagship.setSettings({ theme: 'custom:${file}' })`);
+      await wait(700);
+      log(file + ':', await js(probe));
+      await shot(win, 'theme-' + file.replace('.css', ''));
+    }
+    log('blocked by the page rules:', await js(`window.__cspBlocked.join(', ') || 'nothing'`));
+    await js(`document.getElementById('nav-settings').click()`);
+    await wait(300);
+    await js(`window.flagship.setSettings({ theme: 'custom:missing.css' })`);
+    await wait(500);
+    log('missing file:', await js(`getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() + ' | warning shown ' + [...document.querySelectorAll('.setting-description, p')].some((p) => /custom theme file is missing/.test(p.textContent) && p.offsetParent !== null)`));
+    return;
+  }
+  if (process.env.FLAGSHIP_BRIDGE_CHECK) {
+    // A game window only gets its small bridge, and the main process refuses library-only requests from it.
+    const p = ctx.openPlayer('104');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    for (let i = 0; i < 80 && !/running|ready|click/i.test(await pjs(`window.__flagshipState || ''`).catch(() => '')); i++) await wait(100);
+    log('game window bridge:', await pjs(`Object.keys(window.flagship).sort().join(', ')`));
+    log('library bridge size:', await js(`Object.keys(window.flagship).length`));
+    const attempt = (code: string) => pjs(`(async () => { try { const r = await (${code}); return 'answered: ' + JSON.stringify(r).slice(0, 60); } catch (e) { return 'refused: ' + String(e.message || e).slice(-60); } })()`);
+    // Straight at the main process, past the bridge (as if the page had a raw way to send messages).
+    log('own game:', await attempt(`window.flagship.getGame('104')`));
+    log('another game id:', await attempt(`window.flagship.getGame('999')`));
+    log('removeGame via bridge:', await attempt(`window.flagship.removeGame?.('104') ?? Promise.reject(new Error('not on this bridge'))`));
+    log('still in library:', await js(`window.flagship.getGame('104').then((g) => !!g)`));
+    p.close();
+    return;
+  }
+  if (process.env.FLAGSHIP_MEDIA_CHECK) {
+    // Mic / webcam: the game asks (FLAGSHIP_MEDIA_ANSWER answers for us), the library never gets them.
+    const p = ctx.openPlayer('104');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    for (let i = 0; i < 80 && !/running|ready|click/i.test(await pjs(`window.__flagshipState || ''`).catch(() => '')); i++) await wait(100);
+    const tryMedia = (who: (c: string) => Promise<unknown>, constraints: string) =>
+      who(`navigator.mediaDevices.getUserMedia(${constraints}).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'granted'; }, (e) => 'refused: ' + e.name)`);
+    log('game asks for the microphone:', await tryMedia(pjs, '{ audio: true }'));
+    log('game asks again:', await tryMedia(pjs, '{ audio: true }'));
+    log('game asks for the webcam:', await tryMedia(pjs, '{ video: true }'));
+    log('library asks for the microphone:', await tryMedia(js, '{ audio: true }'));
+    log('game asks for location:', await pjs(`new Promise((r) => navigator.geolocation.getCurrentPosition(() => r('granted'), (e) => r('refused: ' + e.code)))`));
+    log('game notifications:', await pjs(`Notification.requestPermission()`));
+    p.close();
+    return;
+  }
   if (process.env.FLAGSHIP_REAL_KEYS && !process.env.FLAGSHIP_DEFER_FULLSCREEN) {
     // Desktops where fullscreen doesn't wait: one real F11 press = one switch, even mid-load.
     ctx.library.add({ id: '105', title: 'Big Loader', author: 'x', instructions: '', description: '' },
