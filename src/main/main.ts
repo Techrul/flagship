@@ -180,6 +180,42 @@ function stepScale(step: 1 | -1 | 0): void {
   libraryWindow?.webContents.setZoomFactor(settings.get().uiScale);
 }
 
+// ---- Who may ask for what ----
+// Game windows get a small bridge (preload-player.ts), and on top of that the main process only answers them on
+// these channels, and only about their own game. Everything else is for the library window alone, so even if
+// something inside a game page escaped Scratch's rules, it couldn't remove games, change settings or uninstall.
+const GAME_WINDOW_CHANNELS = new Set([
+  'game:get', 'game:project', 'game:effective-settings', 'settings:get', 'theme:accent',
+  'player:loaded', 'player:toggle-fullscreen', 'player:is-fullscreen',
+]);
+const GAME_SCOPED = new Set(['game:get', 'game:project', 'game:effective-settings']);
+
+function gameIdOf(sender: Electron.WebContents): string | null {
+  for (const [id, win] of playerWindows) if (!win.isDestroyed() && win.webContents === sender) return id;
+  return null;
+}
+
+/** Throws (or, for one-way messages, says no) unless this window may use this channel with these arguments. */
+function allowed(sender: Electron.WebContents, channel: string, args: unknown[]): boolean {
+  if (libraryWindow && !libraryWindow.isDestroyed() && sender === libraryWindow.webContents) return true;
+  const gameId = gameIdOf(sender);
+  if (gameId === null || !GAME_WINDOW_CHANNELS.has(channel)) return false;
+  return !GAME_SCOPED.has(channel) || String(args[0]) === gameId;
+}
+
+function handle(channel: string, listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown): void {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!allowed(event.sender, channel, args)) throw new Error(`"${channel}" isn't available to this window`);
+    return listener(event, ...args);
+  });
+}
+
+function listen(channel: string, listener: (event: Electron.IpcMainEvent, ...args: any[]) => void): void {
+  ipcMain.on(channel, (event, ...args) => {
+    if (allowed(event.sender, channel, args)) listener(event, ...args);
+  });
+}
+
 function openPlayer(id: string): BrowserWindow {
   const game = library.get(id);
   if (!game) throw new Error(`Game ${id} is not in the library`);
@@ -201,7 +237,7 @@ function openPlayer(id: string): BrowserWindow {
     icon: currentIcon(),
     autoHideMenuBar: true,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload-player.js'),
       contextIsolation: true,
       spellcheck: false, // Chromium's spell checker downloads dictionaries from Google; game titles and links don't need it
       nodeIntegration: false,
@@ -289,9 +325,9 @@ async function fakeDownload(onProgress: (f: number) => void, signal: AbortSignal
 
 function registerIpc(): void {
   // Sizes are measured fresh each time (a handful of files per game), so they're never out of date.
-  ipcMain.handle('library:list', () => library.list().map((g) => ({ ...g, sizeBytes: library.sizeOf(g.id) })));
+  handle('library:list', () => library.list().map((g) => ({ ...g, sizeBytes: library.sizeOf(g.id) })));
 
-  ipcMain.handle('library:add', async (_event, input: string, profile: string | null = null, overrides: unknown = {}, hint: unknown = {}) => {
+  handle('library:add', async (_event, input: string, profile: string | null = null, overrides: unknown = {}, hint: unknown = {}) => {
     const id = parseProjectInput(String(input));
     if (!id) {
       return { ok: false, error: "That doesn't look like a Scratch project link or ID." };
@@ -302,38 +338,38 @@ function registerIpc(): void {
   });
 
   // ----- the Downloads page -----
-  ipcMain.handle('downloads:list', () => downloads.list());
-  ipcMain.handle('downloads:pause', (_event, id: unknown) => downloads.pause(String(id)));
-  ipcMain.handle('downloads:resume', (_event, id: unknown) => downloads.resume(String(id)));
-  ipcMain.handle('downloads:cancel', (_event, id: unknown) => downloads.cancel(String(id)));
-  ipcMain.handle('downloads:clear', () => downloads.clearFinished());
-  ipcMain.handle('downloads:retry', (_event, id: unknown) => { void downloads.retry(String(id)); });
+  handle('downloads:list', () => downloads.list());
+  handle('downloads:pause', (_event, id: unknown) => downloads.pause(String(id)));
+  handle('downloads:resume', (_event, id: unknown) => downloads.resume(String(id)));
+  handle('downloads:cancel', (_event, id: unknown) => downloads.cancel(String(id)));
+  handle('downloads:clear', () => downloads.clearFinished());
+  handle('downloads:retry', (_event, id: unknown) => { void downloads.retry(String(id)); });
 
   // Store curator tools: opens the Store repo or its Add to Store form. Fixed addresses, so nothing else can be opened this way.
-  ipcMain.handle('store:get', (_event, force: unknown) => store.get(force === true));
-  ipcMain.handle('store:about', (_event, id: unknown) => store.about(String(id)));
-  ipcMain.handle('store:open', (_event, which: unknown) => shell.openExternal(which === 'form' ? STORE_ADD_FORM : STORE_REPO));
+  handle('store:get', (_event, force: unknown) => store.get(force === true));
+  handle('store:about', (_event, id: unknown) => store.about(String(id)));
+  handle('store:open', (_event, which: unknown) => shell.openExternal(which === 'form' ? STORE_ADD_FORM : STORE_REPO));
 
-  ipcMain.handle('library:favorite', (_event, id: string, favorite: boolean) => {
+  handle('library:favorite', (_event, id: string, favorite: boolean) => {
     const game = library.setFavorite(String(id), favorite === true);
     libraryWindow?.webContents.send('library:changed');
     return game ?? null;
   });
 
-  ipcMain.handle('library:remove', (_event, id: string) => {
+  handle('library:remove', (_event, id: string) => {
     playerWindows.get(id)?.close();
     library.remove(String(id));
   });
 
-  ipcMain.handle('game:play', (_event, id: string) => { openPlayer(String(id)); });
+  handle('game:play', (_event, id: string) => { openPlayer(String(id)); });
 
-  ipcMain.handle('game:get', (_event, id: string) => library.get(String(id)) ?? null);
+  handle('game:get', (_event, id: string) => library.get(String(id)) ?? null);
 
   // The player asks for its project file; it comes back as raw bytes.
-  ipcMain.handle('game:project', (_event, id: string) => library.readProjectAsync(String(id)));
+  handle('game:project', (_event, id: string) => library.readProjectAsync(String(id)));
 
   // ----- settings -----
-  ipcMain.handle('settings:get', () => settings.get());
+  handle('settings:get', () => settings.get());
 
   // A game finished loading (or failed to): background windows can be slowed down again to save power.
   // Fullscreen is the window's own (like F11 in any app), not the page's: on some Linux desktops the page's
@@ -342,16 +378,12 @@ function registerIpc(): void {
     const win = BrowserWindow.fromWebContents(sender);
     return win && [...playerWindows.values()].includes(win) ? win : null;
   };
-  ipcMain.on('player:set-fullscreen', (event, on: unknown) => {
-    const win = playerWindowOf(event.sender);
-    if (win) setPlayerFullscreen(win, on === true);
-  });
-  ipcMain.on('player:toggle-fullscreen', (event) => {
+  listen('player:toggle-fullscreen', (event) => {
     const win = playerWindowOf(event.sender);
     if (win) togglePlayerFullscreen(win);
   });
-  ipcMain.handle('player:is-fullscreen', (event) => playerWindowOf(event.sender)?.isFullScreen() ?? false);
-  ipcMain.on('player:loaded', (event) => {
+  handle('player:is-fullscreen', (event) => playerWindowOf(event.sender)?.isFullScreen() ?? false);
+  listen('player:loaded', (event) => {
     if (!event.sender.isDestroyed()) event.sender.setBackgroundThrottling(true);
     const win = playerWindowOf(event.sender);
     const state = win && playerLoad.get(win);
@@ -361,7 +393,7 @@ function registerIpc(): void {
     }
   });
 
-  ipcMain.on('theme:accent', (_event, color: unknown) => {
+  listen('theme:accent', (_event, color: unknown) => {
     const rgb = parseColor(color);
     if (!rgb || rgb.join(',') === iconAccent?.join(',')) return;
     iconAccent = rgb;
@@ -373,7 +405,7 @@ function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('settings:set', (_event, patch: unknown) => {
+  handle('settings:set', (_event, patch: unknown) => {
     const before = channel();
     const iconBefore = settings.get().themedIcon;
     const updated = settings.update(patch);
@@ -398,22 +430,22 @@ function registerIpc(): void {
       return { ok: false, error: (error as Error).message };
     }
   };
-  ipcMain.handle('profiles:create', (_event, name: unknown, copyFrom: unknown) =>
+  handle('profiles:create', (_event, name: unknown, copyFrom: unknown) =>
     profileAction(() => settings.createProfile(name, copyFrom)));
-  ipcMain.handle('profiles:update', (_event, id: unknown, patch: unknown) =>
+  handle('profiles:update', (_event, id: unknown, patch: unknown) =>
     profileAction(() => settings.updateProfile(id, patch)));
-  ipcMain.handle('profiles:delete', (_event, id: unknown) =>
+  handle('profiles:delete', (_event, id: unknown) =>
     profileAction(() => settings.deleteProfile(id)));
 
   /** config = { profile?: id | null, overrides?: {...} } */
-  ipcMain.handle('game:set-config', (_event, id: string, config: any) => {
+  handle('game:set-config', (_event, id: string, config: any) => {
     const game = library.setConfig(String(id), { profile: config?.profile, overrides: config?.overrides, username: config?.username });
     if (game) broadcast('game:settings-changed', { id: game.id });
     return game ?? null;
   });
 
   /** The game's profile merged with its overrides: what the player actually uses. */
-  ipcMain.handle('game:effective-settings', (_event, id: string) => {
+  handle('game:effective-settings', (_event, id: string) => {
     const game = library.get(String(id));
     return effectiveSettings(resolveProfile(settings.get(), game?.profile).settings, game?.settings);
   });
@@ -422,7 +454,7 @@ function registerIpc(): void {
   // git clone → git updater · AppImage / Windows installer / .pacman .deb .rpm → electron-updater
   // everything else → check GitHub Releases and say how to update that install.
   let lastReleaseUrl: string | null = null;
-  ipcMain.handle('updates:check', async () => {
+  handle('updates:check', async () => {
     try {
       if (autoUpdate) return { ok: true, result: { supported: true, kind: 'auto', state: await autoUpdate.check() } };
       if (install.kind === 'manual') {
@@ -436,10 +468,10 @@ function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('updates:state', () => autoUpdate?.snapshot ?? null);
+  handle('updates:state', () => autoUpdate?.snapshot ?? null);
 
   // Git clones: the update channel is the branch (main = stable, beta = beta).
-  ipcMain.handle('updates:switch-branch', async (event, branch: unknown) => {
+  handle('updates:switch-branch', async (event, branch: unknown) => {
     if (install.kind !== 'git') return { ok: false, error: 'Only copies running from git can switch branches.' };
     if (branch !== 'main' && branch !== 'beta') return { ok: false, error: 'Unknown branch.' };
     if (updating) return { ok: false, error: 'An update is already running.' };
@@ -455,10 +487,10 @@ function registerIpc(): void {
       updating = false;
     }
   });
-  ipcMain.handle('updates:install-kind', () => install.kind);
+  handle('updates:install-kind', () => install.kind);
 
   // "Back to stable now" (beta builds only): back up the data, switch to Stable, install the last stable release.
-  ipcMain.handle('updates:downgrade', async () => {
+  handle('updates:downgrade', async () => {
     const current = app.getVersion();
     if (install.kind === 'git') return { ok: false, error: 'Pick Stable under Update channel to switch to the main branch.' };
     if (!current.includes('-')) return { ok: false, error: "You're already on a stable release." };
@@ -487,7 +519,7 @@ function registerIpc(): void {
     return { ok: true, result: { mode: 'manual', version: stable.latest, backup, command } };
   });
 
-  ipcMain.handle('updates:apply', async (event) => {
+  handle('updates:apply', async (event) => {
     if (updating) return { ok: false, error: 'An update is already running.' };
     if (autoUpdate) {
       // First click downloads (progress via updates:state); once it's downloaded, the next one installs.
@@ -515,10 +547,10 @@ function registerIpc(): void {
     }
   });
 
-  ipcMain.handle('app:version', () => app.getVersion());
+  handle('app:version', () => app.getVersion());
 
   // The system's own dialog boxes (instead of the browser's confirm/alert), attached to the window that asked.
-  ipcMain.handle('dialog:show', async (event, raw: unknown) => {
+  handle('dialog:show', async (event, raw: unknown) => {
     const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
     const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -557,8 +589,8 @@ function registerIpc(): void {
       exeDir;
     return { ...uninstallPlan(install, process.platform, self), dataFolder: app.getPath('userData') };
   };
-  ipcMain.handle('uninstall:plan', () => planUninstall());
-  ipcMain.handle('uninstall:run', async (_event, deleteData: boolean) => {
+  handle('uninstall:plan', () => planUninstall());
+  handle('uninstall:run', async (_event, deleteData: boolean) => {
     const error = await performUninstall(planUninstall(), Boolean(deleteData), () => desktopEntry.remove());
     return error ? { ok: false, error } : { ok: true, result: null };
   });
@@ -567,17 +599,17 @@ function registerIpc(): void {
     performUninstall(planUninstall(), process.env.FLAGSHIP_UNINSTALL_NOW === 'delete-data', () => desktopEntry.remove())
       .then((error) => { if (error) { console.error('[uninstall]', error); app.exit(1); } });
   }
-  ipcMain.handle('uninstall:show-data', () => shell.openPath(app.getPath('userData')));
+  handle('uninstall:show-data', () => shell.openPath(app.getPath('userData')));
 
-  ipcMain.handle('menu:status', () => menuAction(() => desktopEntry.status()));
-  ipcMain.handle('menu:install', () => menuAction(() => desktopEntry.install()));
-  ipcMain.handle('menu:remove', () => menuAction(() => desktopEntry.remove()));
+  handle('menu:status', () => menuAction(() => desktopEntry.status()));
+  handle('menu:install', () => menuAction(() => desktopEntry.install()));
+  handle('menu:remove', () => menuAction(() => desktopEntry.remove()));
 
   // ----- custom themes -----
-  ipcMain.handle('themes:list', () => customThemes.list());
-  ipcMain.handle('themes:open-folder', () => shell.openPath(customThemes.dir));
+  handle('themes:list', () => customThemes.list());
+  handle('themes:open-folder', () => shell.openPath(customThemes.dir));
 
-  ipcMain.handle('game:open-on-scratch', (_event, id: string) => {
+  handle('game:open-on-scratch', (_event, id: string) => {
     if (/^\d+$/.test(String(id))) shell.openExternal(`https://scratch.mit.edu/projects/${id}/`);
   });
 }
@@ -625,10 +657,15 @@ function registerMediaProtocol(): void {
   });
 }
 
+// No spell checker anywhere, so nothing downloads dictionaries from Google's servers. This has to happen as the
+// session is created: by the time the app is ready, Chromium may already have started the download.
+app.on('session-created', (created) => {
+  created.setSpellCheckerEnabled(false);
+  try { created.setSpellCheckerLanguages([]); } catch { /* macOS uses the system spell checker and has no list */ }
+});
+
 app.whenReady().then(async () => {
   // Microphone / webcam: a game asks first; everything but mouse lock and fullscreen is refused (permissions.ts).
-  // No spell checker anywhere, so nothing downloads dictionaries from Google's servers.
-  session.defaultSession.setSpellCheckerEnabled(false);
   installPermissions(session.defaultSession, {
     gameTitle: (contents) => {
       for (const [id, win] of playerWindows) if (!win.isDestroyed() && win.webContents === contents) return library.get(id)?.title ?? 'This game';

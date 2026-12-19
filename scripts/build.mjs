@@ -13,7 +13,7 @@ const common = { bundle: true, sourcemap: dev, minify: !dev, logLevel: 'info' };
 // Main process + preload (Node side)
 await esbuild.build({
   ...common,
-  entryPoints: { main: 'src/main/main.ts', preload: 'src/main/preload.ts' },
+  entryPoints: { main: 'src/main/main.ts', preload: 'src/main/preload.ts', 'preload-player': 'src/main/preload-player.ts' },
   outdir: 'dist/main',
   platform: 'node',
   format: 'cjs',

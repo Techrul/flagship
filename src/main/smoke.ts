@@ -122,6 +122,22 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'spot-uninstall');
     return;
   }
+  if (process.env.FLAGSHIP_BRIDGE_CHECK) {
+    // A game window only gets its small bridge, and the main process refuses library-only requests from it.
+    const p = ctx.openPlayer('104');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    for (let i = 0; i < 80 && !/running|ready|click/i.test(await pjs(`window.__flagshipState || ''`).catch(() => '')); i++) await wait(100);
+    log('game window bridge:', await pjs(`Object.keys(window.flagship).sort().join(', ')`));
+    log('library bridge size:', await js(`Object.keys(window.flagship).length`));
+    const attempt = (code: string) => pjs(`(async () => { try { const r = await (${code}); return 'answered: ' + JSON.stringify(r).slice(0, 60); } catch (e) { return 'refused: ' + String(e.message || e).slice(-60); } })()`);
+    // Straight at the main process, past the bridge (as if the page had a raw way to send messages).
+    log('own game:', await attempt(`window.flagship.getGame('104')`));
+    log('another game id:', await attempt(`window.flagship.getGame('999')`));
+    log('removeGame via bridge:', await attempt(`window.flagship.removeGame?.('104') ?? Promise.reject(new Error('not on this bridge'))`));
+    log('still in library:', await js(`window.flagship.getGame('104').then((g) => !!g)`));
+    p.close();
+    return;
+  }
   if (process.env.FLAGSHIP_MEDIA_CHECK) {
     // Mic / webcam: the game asks (FLAGSHIP_MEDIA_ANSWER answers for us), the library never gets them.
     const p = ctx.openPlayer('104');
