@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+
+PackageIdentifier: Techrul.Flagship
+PackageVersion: 0.7.1
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/Techrul/flagship/releases/download/v0.7.1/Flagship-0.7.1-win-x64.exe
+  InstallerSha256: CF3BB201675750FFD8A527DDEB5C41F8CF9F615AD9F490F442751FAD07EA2A70
+- Architecture: arm64
+  InstallerUrl: https://github.com/Techrul/flagship/releases/download/v0.7.1/Flagship-0.7.1-win-arm64.exe
+  InstallerSha256: 671B8E84C8BFD2136B6AE65E5B3C46633B0E521BDAF7F1738B2AE425146036E2
+ManifestType: installer
+ManifestVersion: 1.9.0

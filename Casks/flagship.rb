@@ -1,6 +1,6 @@
 cask "flagship" do
-  version "0.7.0"
-  sha256 "35ba2a66bb1326b9695ee291f8a21f2567100e328d8974f75188d0d3a6766b9c"
+  version "0.7.1"
+  sha256 "8773ecfb0b4887f721045e738f672b0bc60653b0736c666beb72c248a3f15d29"
 
   url "https://github.com/Techrul/flagship/releases/download/v#{version}/Flagship-#{version}-mac-universal.zip"
   name "Flagship"

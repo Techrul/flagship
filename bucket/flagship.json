@@ -1,16 +1,16 @@
 {
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "A launcher for Scratch games, powered by TurboWarp. Vibe-coded (written by AI).",
   "homepage": "https://github.com/Techrul/flagship",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.0/Flagship-0.7.0-win-x64.zip",
-      "hash": "8f064e7cafa3806ef015fbb9f5aff1e43d476b9027892acf81a2b0f418ef8992"
+      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.1/Flagship-0.7.1-win-x64.zip",
+      "hash": "92660d3823141a107225545d6b7522ff291e23622d658b77786c28d5090f8aa9"
     },
     "arm64": {
-      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.0/Flagship-0.7.0-win-arm64.zip",
-      "hash": "99a46e36c2546f8ec071fd87bf785eda7b0d59c744fad6653bde77e68e1c3299"
+      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.1/Flagship-0.7.1-win-arm64.zip",
+      "hash": "d6d34d286a62f8db463ede9a4be8498ed2f0b086a48b6c1bfdeadb9b509a6a69"
     }
   },
   "shortcuts": [
