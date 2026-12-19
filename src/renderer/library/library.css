@@ -750,6 +750,22 @@ kbd {
 .hero-title { margin: 0; font-size: 28px; line-height: 1.15; }
 .hero-author { margin: 6px 0 0; color: var(--text-dim); }
 .hero-note { margin: 14px 0 0; font-size: 15px; line-height: 1.5; }
+/* The curator's note on a Store game (a tip like "interpolation makes the menus weird"): a small labeled box,
+   so it doesn't read as the game's own description. */
+.hero-note {
+  display: flex; flex-direction: column; gap: 3px; width: fit-content; max-width: 560px; box-sizing: border-box;
+  padding: 8px 12px 9px; border-radius: var(--radius-control);
+  border-left: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  font-size: 14px; line-height: 1.45;
+}
+.hero-note[hidden] { display: none; }
+.note-label {
+  display: inline-flex; align-items: center; gap: 5px;
+  color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.note-label .icon { width: 13px; height: 13px; stroke-width: 2.4; }
+.note-text { color: var(--text); }
 .hero-tags { margin-top: 14px; }
 .hero-stats { margin: 14px 0 0; color: var(--text-dim); font-size: 14px; font-variant-numeric: tabular-nums; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; } /* wraps instead of spilling into the side list */

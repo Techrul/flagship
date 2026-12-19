@@ -182,7 +182,7 @@ function renderHero(game: StoreGame | null): void {
   hero.querySelector('.hero-title')!.textContent = game.title;
   byline(hero.querySelector('.hero-author')!, game, [game.touch && '👆 Works with touch']);
   const note = hero.querySelector<HTMLElement>('.hero-note')!;
-  note.textContent = game.note;
+  note.querySelector('.note-text')!.textContent = game.note;
   note.hidden = !game.note;
   tagChips(hero.querySelector('.hero-tags')!, game.tags);
   hero.querySelector('.hero-stats')!.textContent =
@@ -543,7 +543,7 @@ function openDetails(game: StoreGame, surprise: string | false = false): void {
   ].filter(Boolean).join('   ');
   $('details-title').textContent = game.title;
   byline($('details-author'), game);
-  $('details-note').textContent = game.note;
+  $('details-note').querySelector('.note-text')!.textContent = game.note;
   $('details-note').hidden = !game.note;
   tagChips($('details-tags'), game.tags);
   $('details-loves').textContent = game.loves.toLocaleString();

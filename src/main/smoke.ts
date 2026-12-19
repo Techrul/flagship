@@ -122,6 +122,20 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'spot-uninstall');
     return;
   }
+  if (process.env.FLAGSHIP_NOTE_CHECK) {
+    // Store notes: a labeled note box in the spotlight and in a game's details.
+    win.setSize(1300, 820);
+    await js(`document.getElementById('tab-store').click()`);
+    for (let i = 0; i < 40 && !(await js(`!!document.querySelector('#store-hero .hero-title')?.textContent`)); i++) await wait(150);
+    await wait(600);
+    log('spotlight note:', await js(`(() => { const n = document.querySelector('#store-hero .hero-note'); return n.hidden ? 'hidden' : n.querySelector('.note-label').textContent + ': ' + n.querySelector('.note-text').textContent + ' | icon ' + !!n.querySelector('svg'); })()`));
+    await shot(win, 'note-spotlight');
+    await js(`document.querySelector('#store-hero .hero-details, #store-hero [data-action="details"], #store-hero button:not(.hero-add)')?.click()`);
+    await wait(800);
+    log('details note:', await js(`(() => { const n = document.getElementById('details-note'); return n.hidden ? 'hidden' : n.querySelector('.note-text').textContent; })()`));
+    await shot(win, 'note-details');
+    return;
+  }
   if (process.env.FLAGSHIP_THEME_CHECK) {
     // The examples in docs/themes.md, for real (the theme files are put in the themes folder before launch).
     const probe = `(() => { const cs = getComputedStyle(document.documentElement); const tab = document.querySelector('.tab');
