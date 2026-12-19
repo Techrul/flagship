@@ -14,6 +14,7 @@ html, body {
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
 }
+body { min-height: 100vh; } /* always at least the window's height, so a theme's background on body fills the window */
 
 button, input, select { font: inherit; color: inherit; }
 

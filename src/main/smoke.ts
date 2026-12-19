@@ -122,6 +122,31 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'spot-uninstall');
     return;
   }
+  if (process.env.FLAGSHIP_THEME_CHECK) {
+    // The examples in docs/themes.md, for real (the theme files are put in the themes folder before launch).
+    const probe = `(() => { const cs = getComputedStyle(document.documentElement); const tab = document.querySelector('.tab');
+      const top = document.querySelector('.topbar');
+      return 'radius ' + cs.getPropertyValue('--radius').trim() + ' | control ' + cs.getPropertyValue('--radius-control').trim()
+        + ' | accent ' + cs.getPropertyValue('--accent').trim() + ' | scheme ' + cs.colorScheme
+        + ' | tab corners ' + getComputedStyle(tab).borderTopLeftRadius + ' | topbar ' + getComputedStyle(top).backgroundColor
+        + ' | body bg image ' + (getComputedStyle(document.body).backgroundImage.slice(0, 22)); })()`;
+    log('page height vs window:', await js(`document.documentElement.scrollHeight + ' / ' + innerHeight + ' | body ' + document.body.offsetHeight + ' | html ' + document.documentElement.offsetHeight`));
+    await js(`window.__cspBlocked = []; document.addEventListener('securitypolicyviolation', (e) => window.__cspBlocked.push(e.violatedDirective + ' ' + e.blockedURI))`);
+    log('themes Flagship lists:', await js(`window.flagship.listCustomThemes().then((t) => t.map((x) => x.name + ' (' + x.file + ')').join(', '))`));
+    for (const file of ['chunky.css', 'light.css', 'remote.css']) {
+      await js(`window.flagship.setSettings({ theme: 'custom:${file}' })`);
+      await wait(700);
+      log(file + ':', await js(probe));
+      await shot(win, 'theme-' + file.replace('.css', ''));
+    }
+    log('blocked by the page rules:', await js(`window.__cspBlocked.join(', ') || 'nothing'`));
+    await js(`document.getElementById('nav-settings').click()`);
+    await wait(300);
+    await js(`window.flagship.setSettings({ theme: 'custom:missing.css' })`);
+    await wait(500);
+    log('missing file:', await js(`getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() + ' | warning shown ' + [...document.querySelectorAll('.setting-description, p')].some((p) => /custom theme file is missing/.test(p.textContent) && p.offsetParent !== null)`));
+    return;
+  }
   if (process.env.FLAGSHIP_BRIDGE_CHECK) {
     // A game window only gets its small bridge, and the main process refuses library-only requests from it.
     const p = ctx.openPlayer('104');

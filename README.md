@@ -5,6 +5,10 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 
 > **Status:** early beta (v0.7). Expect things to break.
 
+📚 **[Docs](docs/README.md):** [shortcuts](docs/shortcuts.md) · [settings explained](docs/settings.md) ·
+[custom themes](docs/themes.md) · [troubleshooting](docs/troubleshooting.md) · [privacy](docs/privacy.md) ·
+[safety](docs/safety.md) · [for Scratch creators](docs/creators.md)
+
 > [!WARNING]
 > ## 🤖 This project is vibe-coded
 > **Almost all of Flagship's code, tests, build setup and docs were written by an AI** ([Claude](https://claude.ai)).
@@ -165,6 +169,8 @@ Want changes before they're released? **Settings → Updates & about → Update 
 > **Linux on Wayland (e.g. KDE Plasma):** going fullscreen while a big game is loading waits until it has loaded
 > (a desktop/Electron issue made it half-sized otherwise). Press <kbd>F11</kbd> again to cancel. **Start in fullscreen** isn't affected.
 
+All the shortcuts, including the library's: [docs/shortcuts.md](docs/shortcuts.md).
+
 ## Uninstalling
 
 **Settings → Updates & about → Uninstall Flagship…** removes it the right way for how you installed it.
@@ -179,6 +185,7 @@ Your library, notes and settings are kept unless you tick the box. They live in:
 
 **Settings → Appearance → Open folder.** Copy `example.css`, rename it, change the colors, then hit **Reload**.
 The first line (`/* name: My Theme */`) sets the name shown in Flagship. Any color you don't set falls back to the OLED theme.
+Every variable, light themes, backgrounds and styling specific parts: see the [custom themes guide](docs/themes.md).
 
 ## Roadmap (Subject to change based on vibes)
 
