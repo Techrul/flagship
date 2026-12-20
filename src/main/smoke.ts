@@ -122,6 +122,25 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'spot-uninstall');
     return;
   }
+  if (process.env.FLAGSHIP_DOCS_CHECK) {
+    // The docs links: where they point, and that clicking one hands it to the browser (caught here instead).
+    const { shell } = await import('electron');
+    const opened: string[] = [];
+    (shell as any).openExternal = async (url: string) => { opened.push(url); };
+    await js(`document.getElementById('nav-settings').click()`);
+    await wait(400);
+    log('docs links in Settings:', await js(`[...document.querySelectorAll('a[href*="flagship/docs"]')].map((a) => a.textContent.trim() + ' → ' + a.getAttribute('href').replace('https://techrul.github.io', '')).join(' | ')`));
+    await js(`document.querySelector('.repo-links a[href*="flagship/docs"]').click()`);
+    await wait(400);
+    log('clicking Docs & help opened:', opened.join(', ') || 'nothing');
+    await js(`document.getElementById('about').scrollIntoView({ block: 'start' })`);
+    await wait(300);
+    await shot(win, 'docs-about');
+    await js(`document.querySelector('.docs-link[href$="themes/"]').scrollIntoView({ block: 'center' })`);
+    await wait(300);
+    await shot(win, 'docs-themes');
+    return;
+  }
   if (process.env.FLAGSHIP_NOTE_CHECK) {
     // Store notes: a labeled note box in the spotlight and in a game's details.
     win.setSize(1300, 820);
