@@ -735,6 +735,7 @@ test('store entry: the pasteable line, and the same checks as the Store', () => 
 
 // ---------- the Store page's data ----------
 import { StoreClient, parseStore, STORE_API_URL, STORE_JSON_URL } from '../src/main/store';
+import { STORE_TAG } from '../src/shared/store';
 
 test('store: only clean data gets through', () => {
   const data = parseStore({
@@ -1335,4 +1336,13 @@ test('permissions: mouse lock is fine, games ask for the mic or webcam, everythi
   assert.equal(check(libraryPage, 'media', '', { mediaType: 'video' }), false);
   assert.equal(check(game, 'notifications', '', {}), false);
   assert.equal(check(null, 'pointerLock', '', {}), true);
+});
+
+test('Store tags may have dots, like "2.5d", but not at the ends or doubled', () => {
+  for (const ok of ['2d', '2.5d', 'local-multiplayer', 'v1.4', 'a', 'x'.repeat(24)]) assert.ok(STORE_TAG.test(ok), ok);
+  for (const bad of ['.5d', '2.', '2..5d', '-x', 'Two', '2 d', '', 'x'.repeat(25), '.']) assert.ok(!STORE_TAG.test(bad), bad);
+  const data = parseStore({ games: { '1': { title: 'T', author: 'A', tags: ['2.5d', '.bad', 'platformer'] } } });
+  assert.deepEqual(data.games['1'].tags, ['2.5d', 'platformer']);
+  assert.deepEqual(parseStoreTags('2.5D, Local multiplayer'), [['2.5d', 'local-multiplayer'], null]);
+  assert.match(parseStoreTags('2..5d')[1] ?? '', /isn't a valid tag/);
 });

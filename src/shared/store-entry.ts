@@ -1,6 +1,7 @@
 // "Add to Store…" (Store curator tools): turns a game in your library into the one line the Store's
 // Add to Store form accepts. The Store checks everything again on its side; this just gets it right first time.
 import { AppSettings, BUILT_IN_PROFILES, PlayerSettings, effectiveSettings, resolveProfile } from './settings';
+import { STORE_TAG } from './store';
 
 export const STORE_REPO = 'https://github.com/Techrul/flagship-store';
 export const STORE_ADD_FORM = `${STORE_REPO}/actions/workflows/add.yml`;
@@ -23,8 +24,8 @@ export interface StorePreset {
 /** Same rules as the Store: lowercase words and dashes, up to 8, no repeats. Returns [tags, problem]. */
 export function parseStoreTags(text: string): [string[], string | null] {
   const tags = [...new Set(text.split(',').map((t) => t.trim().toLowerCase().replace(/\s+/g, '-')).filter(Boolean))];
-  const bad = tags.find((t) => !/^[a-z0-9][a-z0-9-]{0,23}$/.test(t));
-  if (bad) return [tags, `"${bad}" isn't a valid tag: letters, numbers and dashes only.`];
+  const bad = tags.find((t) => !STORE_TAG.test(t));
+  if (bad) return [tags, `"${bad}" isn't a valid tag: letters, numbers, dashes and dots (like 2.5d) only.`];
   if (tags.length > MAX_STORE_TAGS) return [tags, `At most ${MAX_STORE_TAGS} tags.`];
   return [tags, null];
 }

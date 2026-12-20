@@ -3,7 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { sanitizePlayerSettings } from '../shared/settings';
-import { aboutText } from '../shared/store';
+import { STORE_TAG, aboutText } from '../shared/store';
 import type { StoreAbout, StoreData, StoreGame, StoreResult } from '../shared/store';
 
 // Always fresh, but GitHub allows 60 of these an hour per internet connection without an account.
@@ -40,7 +40,7 @@ export function parseStore(raw: unknown): StoreData {
       title: text(g.title, 200) || `Project ${id}`,
       author: text(g.author, 60),
       note: text(g.note, 200),
-      tags: Array.isArray(g.tags) ? g.tags.filter((t): t is string => typeof t === 'string' && /^[a-z0-9][a-z0-9-]{0,23}$/.test(t)).slice(0, 8) : [],
+      tags: Array.isArray(g.tags) ? g.tags.filter((t): t is string => typeof t === 'string' && STORE_TAG.test(t)).slice(0, 8) : [],
       loves: count(stats.loves),
       favorites: count(stats.favorites),
       views: count(stats.views),

@@ -61,3 +61,7 @@ export function aboutText(value: unknown, max = ABOUT_MAX): string {
   if (out.length > max) out = `${out.slice(0, max).trimEnd()}…`;
   return out;
 }
+
+/** A Store tag: lowercase letters, numbers, dashes and dots (like "2.5d"), up to 24 characters; no dot at the start
+ *  or end and no two in a row. The Store's form script (flagship-store) uses the same rule. */
+export const STORE_TAG = /^(?!.*\.\.)[a-z0-9][a-z0-9.-]{0,23}(?<!\.)$/;
