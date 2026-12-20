@@ -85,13 +85,17 @@ body { display: flex; flex-direction: column; }
 .fs-pending { margin: 4px 0 0; color: var(--accent); font-size: 13px; }
 .load-scene { display: flex; align-items: flex-end; gap: 18px; height: 186px; }
 .load-mascot { width: 70px; height: 80px; flex-shrink: 0; }
-.load-stack { align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; width: 136px; }
+.load-stack { align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; width: 140px; }
 
 /* Code blocks snapping onto the loading stack (load-blocks.ts). Generic shapes in Flagship's colors. */
 .lblock { display: block; overflow: visible; animation: lblock-snap 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
 .lblock-body { fill: var(--block); stroke: color-mix(in srgb, var(--block) 65%, #000); stroke-width: 1; }
 .lblock-word { fill: rgba(255, 255, 255, 0.82); }
 .lblock-input { fill: #fff; stroke: rgba(0, 0, 0, 0.18); stroke-width: 1; }
+.lblock-slot { fill: color-mix(in srgb, var(--block) 70%, #000); } /* the "if" block's pointy condition slot */
+.lblock-arm { fill: var(--arm); } /* the "if" block's left side, next to the blocks inside it */
+.lblock-arm-edge { stroke: color-mix(in srgb, var(--arm) 65%, #000); stroke-width: 1; }
+.lblock-patch { fill: var(--block); }
 @keyframes lblock-snap {
   from { opacity: 0; transform: translate(-14px, -16px) rotate(-7deg); }
   70% { opacity: 1; transform: translate(0, 1.5px) rotate(0.6deg); }
