@@ -1,0 +1,57 @@
+# Re-runs the failed part of a Build when GitHub had a hiccup, like never finding a free Mac for it.
+# - At most 2 retries, and jobs that already worked aren't run again.
+# - Not when the code itself is broken (type check, tests, build), when you cancelled it, or when a newer push replaced it.
+# - Never when a package manager job (winget, Scoop, Homebrew, AUR) failed: retrying those submits things to other places.
+# GitHub only runs this file from the main branch, but it then covers builds of beta too.
+name: Retry
+
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+
+permissions:
+  actions: write # to re-run jobs
+  contents: read # to see whether there's a newer push
+
+jobs:
+  retry:
+    name: Retry failed jobs
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retry if it wasn't the code's fault
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          say() { echo "::notice::$1"; }
+
+          gh api "$api/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion | IN("failure", "cancelled", "timed_out"))' > failed.json
+          echo "Failed: $(jq -r '.name' failed.json | paste -sd, -)"
+
+          if jq -e -s 'any(.[]; .name | test("winget|Scoop"))' failed.json > /dev/null; then
+            say "Not retrying: a package manager job failed, so that one needs a person."
+            exit 0
+          fi
+          broken="$(jq -r '.steps[]? | select(.conclusion == "failure") | .name
+            | select(test("^Run (npx tsc|npm test|npm run build)$|^Check the tag"))' failed.json | sort -u | paste -sd, -)"
+          if [ -n "$broken" ]; then
+            say "Not retrying: this looks like a real problem ($broken)."
+            exit 0
+          fi
+          if [ "$EVENT" = "push" ] && [ "$(gh api "$api/commits/$BRANCH" --jq .sha)" != "$SHA" ]; then
+            say "Not retrying: there's a newer push to $BRANCH."
+            exit 0
+          fi
+
+          say "Retrying the failed jobs (retry $ATTEMPT of 2)."
+          if [ -n "$DRY_RUN" ]; then exit 0; fi
+          sleep 60 # give GitHub a moment to recover
+          gh api -X POST "$api/actions/runs/$RUN/rerun-failed-jobs"

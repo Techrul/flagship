@@ -160,6 +160,8 @@ jobs:
               echo "Everything since the last stable release: https://github.com/$GITHUB_REPOSITORY/compare/$stable...${GITHUB_SHA::7}"
             fi
           } > notes.md
+          # On a retry, a half-finished try of this same build may be in the way.
+          gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create "v$VERSION" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --prerelease --latest=false --title "Flagship v$VERSION (beta build)" --notes-file notes.md
 
