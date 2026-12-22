@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { parseProjectInput } from '../src/main/scratch';
 import { Library } from '../src/main/library';
+import { chordLabel, chordOf, chordProblem, cleanChord } from '../src/shared/keys';
 import { NotesStore } from '../src/main/notes';
 import { Screenshots } from '../src/main/screenshots';
 import { MAX_NOTE_TEXT, noteTitle } from '../src/shared/notes';
@@ -1402,4 +1403,17 @@ test('screenshots: named by date, unique within a second, only their own files c
   shots.remove('104', '../secret.png');
   assert.equal(shots.list('104').length, 1);
   assert.ok(fs.existsSync(path.join(root, 'secret.png')));
+});
+
+test('screenshot key: reads presses, refuses keys games need, falls back to F12', () => {
+  const press = (code: string, key: string, mods = {}) => ({ code, key, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods });
+  assert.equal(chordOf(press('F12', 'F12')), 'F12');
+  assert.equal(chordOf(press('KeyS', 'S', { ctrlKey: true, shiftKey: true })), 'Ctrl+Shift+KeyS');
+  assert.equal(chordOf(press('', 'BrowserFavorites')), 'BrowserFavorites'); // laptop media keys have no code sometimes
+  for (const p of [press('ControlLeft', 'Control', { ctrlKey: true }), press('', 'Unidentified'), press('CapsLock', 'CapsLock')]) assert.equal(chordOf(p), null);
+  for (const ok of ['F12', 'F9', 'PrintScreen', 'Ctrl+Shift+KeyS', 'Alt+Digit1', 'BrowserFavorites']) assert.equal(chordProblem(ok), null, ok);
+  for (const bad of ['KeyS', 'Shift+KeyS', 'Space', 'ArrowUp', 'Escape', 'F11', 'Shift+Tab', 'Ctrl+KeyW', 'Ctrl+KeyC', 'Ctrl+', '', null, 5, 'Shift+Ctrl+F1', '<b>']) assert.ok(chordProblem(bad), String(bad));
+  assert.equal(cleanChord('KeyA', 'F12'), 'F12');
+  assert.equal(chordLabel('Ctrl+Shift+KeyS'), 'Ctrl+Shift+S');
+  assert.equal(chordLabel('F12'), 'F12');
 });

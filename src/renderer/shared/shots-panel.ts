@@ -3,6 +3,7 @@ import { api } from './api';
 import { withIcon } from './icons';
 import { mascot } from './mascot';
 import type { Screenshot } from '../../shared/notes';
+import { chordLabel, pickKey } from './key-picker';
 import { button, confirmingButton, el, reloadOnChange } from './hub-parts';
 
 const watch = reloadOnChange((callback) => api.onScreenshotsChanged(callback));
@@ -24,9 +25,22 @@ export function createShotsPanel(gameId: string, take?: () => Promise<unknown>):
 
   const bar = el('div', 'shots-bar');
   const count = el('span', 'shots-count');
-  if (take) bar.append(button('Take screenshot (F12)', 'primary', 'camera', () => { void take(); }));
+  const hint = el('p', 'shots-hint');
+  hint.setAttribute('role', 'status');
+  hint.hidden = true;
+  const say = (message: string) => { hint.textContent = message; hint.hidden = !message; };
+  const takeButton = button('Take screenshot', 'primary', 'camera', () => { void take?.(); });
+  const changeKey = button('Change key', '', 'keyboard', async () => {
+    const key = await pickKey(say);
+    if (!key) return;
+    await api.setScreenshotKey(key);
+    say(`Done. ${chordLabel(key)} takes a screenshot now.`);
+  });
+  if (take) bar.append(takeButton);
   const folder = button('Open folder', '', 'folder', () => { void api.showScreenshots(gameId); });
-  bar.append(folder, count);
+  bar.append(folder);
+  if (take) bar.append(changeKey);
+  bar.append(count);
 
   const grid = el('div', 'shots-grid');
 
@@ -64,10 +78,16 @@ export function createShotsPanel(gameId: string, take?: () => Promise<unknown>):
   const emptyTitle = el('b');
   emptyTitle.textContent = 'No screenshots yet';
   const emptyText = el('p');
-  emptyText.textContent = 'Press F12 while playing to save a picture of the game.';
   empty.append(mascot('sleepy', 'hub-mascot'), emptyTitle, emptyText);
 
-  root.append(bar, grid, viewer, empty);
+  const showKey = (key: string) => {
+    withIcon(takeButton, 'camera', `Take screenshot (${chordLabel(key)})`);
+    emptyText.textContent = `Press ${chordLabel(key)} while playing to save a picture of the game.`;
+  };
+  void api.getSettings().then((s) => showKey(s.screenshotKey));
+  if (take) api.onSettingsChanged((s) => { showKey(s.screenshotKey); say(''); });
+
+  root.append(bar, hint, grid, viewer, empty);
 
   const dateText = (shot: Screenshot) => new Date(shot.takenAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 

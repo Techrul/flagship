@@ -1,4 +1,5 @@
 // Settings shared by the main process, the library UI and the player.
+import { DEFAULT_SCREENSHOT_KEY } from './keys';
 import type { LibrarySort } from './library-sort';
 
 /** How TurboWarp runs a game. Global defaults live in AppSettings; each game can override any of them. */
@@ -100,6 +101,7 @@ export interface AppSettings {
   libraryScale: number;                // size of the game cards, 0.5–2, separate from uiScale
   customOrder: string[];               // game ids, for the Custom (drag to reorder) sort
   storeCurator: boolean;               // shows "Add to Store…" (for whoever runs the Flagship Store)
+  screenshotKey: string;               // e.g. "F12" or "Ctrl+Shift+KeyS" (see keys.ts)
   tourSeen: boolean;                   // the welcome tour has been finished or skipped
 }
 
@@ -133,6 +135,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   libraryScale: 1,
   customOrder: [],
   storeCurator: false,
+  screenshotKey: DEFAULT_SCREENSHOT_KEY,
   tourSeen: false,
 };
 

@@ -1,3 +1,4 @@
+import { DEFAULT_SCREENSHOT_KEY, cleanChord } from '../shared/keys';
 import { LIBRARY_SORTS, LibrarySort } from '../shared/library-sort';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -35,6 +36,7 @@ interface StoredSettings {
   libraryScale?: number;
   customOrder?: unknown;
   storeCurator?: boolean;
+  screenshotKey: string;
   tourSeen?: boolean;
 }
 
@@ -117,6 +119,7 @@ export class SettingsStore {
       libraryScale: clampScale(raw?.libraryScale),
       customOrder: cleanOrder(raw?.customOrder),
       storeCurator: raw?.storeCurator === true,
+      screenshotKey: cleanChord(raw?.screenshotKey, DEFAULT_SCREENSHOT_KEY),
       tourSeen: raw?.tourSeen === true || !!process.env.FLAGSHIP_SMOKE, // see fresh()
     };
   }
@@ -140,6 +143,7 @@ export class SettingsStore {
       libraryScale: this.settings.libraryScale,
       customOrder: this.settings.customOrder,
       storeCurator: this.settings.storeCurator,
+      screenshotKey: this.settings.screenshotKey,
       tourSeen: this.settings.tourSeen,
     };
     const tmp = `${this.file}.tmp`;
@@ -168,6 +172,7 @@ export class SettingsStore {
     if (LIBRARY_SORTS.some((s) => s.id === patch?.librarySort)) next.librarySort = patch.librarySort;
     if (typeof patch?.favoritesFirst === 'boolean') next.favoritesFirst = patch.favoritesFirst;
     if (typeof patch?.storeCurator === 'boolean') next.storeCurator = patch.storeCurator;
+    if (patch?.screenshotKey !== undefined) next.screenshotKey = cleanChord(patch.screenshotKey, next.screenshotKey);
     if (typeof patch?.tourSeen === 'boolean') next.tourSeen = patch.tourSeen;
     if (Array.isArray(patch?.customOrder)) next.customOrder = cleanOrder(patch.customOrder);
     if (typeof patch?.libraryScale === 'number') next.libraryScale = clampScale(patch.libraryScale, next.libraryScale);

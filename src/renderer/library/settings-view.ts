@@ -1,4 +1,6 @@
 // The Settings page, the per-game settings dialog, profile pickers, and update checks.
+import { chordLabel, pickKey } from '../shared/key-picker';
+import { DEFAULT_SCREENSHOT_KEY } from '../../shared/keys';
 import { ask, tell } from '../shared/dialogs';
 import { api, Game } from '../shared/api';
 import { applyTheme } from '../shared/theme-runtime';
@@ -6,6 +8,8 @@ import { renderSettingsForm } from './settings-form';
 import { BUILT_IN_THEMES, ThemeInfo } from '../../shared/themes';
 import { AppSettings, PlayerSettings, Profile, UI_SCALES, UpdateChannel, effectiveChannel, effectiveSettings, resolveProfile } from '../../shared/settings';
 import type { UpdateState } from '../../shared/updates';
+
+const SCREENSHOT_NOTE = 'Saves a picture of the game while you play. Click the button, then press the key you want.';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -84,6 +88,16 @@ export async function initSettings(opts: { onClose(): void; onChange(): void }):
     api.setSettings({ username: (event.target as HTMLInputElement).value });
   });
 
+  $('screenshot-key').addEventListener('click', async () => {
+    const say = (message: string) => { $('screenshot-key-note').textContent = message || SCREENSHOT_NOTE; };
+    $('screenshot-key').textContent = 'Press a key…';
+    const key = await pickKey(say);
+    if (key) await api.setSettings({ screenshotKey: key });
+    $('screenshot-key').textContent = chordLabel(key ?? current.screenshotKey);
+  });
+  $('screenshot-key-reset').addEventListener('click', () => { api.setSettings({ screenshotKey: DEFAULT_SCREENSHOT_KEY }); });
+  $('screenshot-key-note').textContent = SCREENSHOT_NOTE;
+
   initProfileButtons();
   initUpdates();
   initAppMenu();
@@ -152,6 +166,8 @@ export async function renderSettingsPage(): Promise<void> {
 
   const username = $<HTMLInputElement>('username-input');
   if (document.activeElement !== username) username.value = current.username;
+  $('screenshot-key').textContent = chordLabel(current.screenshotKey);
+  $('screenshot-key-reset').hidden = current.screenshotKey === DEFAULT_SCREENSHOT_KEY;
 
   renderProfiles();
 }

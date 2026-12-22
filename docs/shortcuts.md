@@ -5,7 +5,7 @@
 | Do this | How |
 |---|---|
 | Open or close the [overlay](overlay.md): notes, screenshots, game details | <kbd>Shift</kbd> <kbd>Tab</kbd> or the **Overlay** button. <kbd>Esc</kbd> closes it too. |
-| Take a screenshot | <kbd>F12</kbd> |
+| Take a screenshot | <kbd>F12</kbd>, or the key you pick in Settings → Player → **Screenshot key** |
 | Fullscreen on/off | <kbd>F11</kbd> or the **Fullscreen** button |
 | Leave fullscreen | <kbd>Esc</kbd> (the game still gets the key too) |
 | Get the buttons back in fullscreen | Push the mouse against the very top edge of the screen for a moment. They hide again when you move away or click the game. |

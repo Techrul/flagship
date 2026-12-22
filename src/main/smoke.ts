@@ -251,6 +251,19 @@ export async function runSmokeTest(ctx: {
     keys('key F12'); await wait(1200);
     log('F12 in the overlay:', await pjs(`document.getElementById('toast').textContent + ' | grid ' + document.querySelectorAll('.shot').length + ' | ' + ${hub}`));
     await shot(p, 'overlay-shots');
+    // Another key: refused, cancelled, never arriving, then chosen (and the old one no longer does anything).
+    const change = () => pjs(`[...document.querySelectorAll('.shots-bar .hub-button')].find((b) => /Change/.test(b.textContent)).click()`);
+    const bar = () => pjs(`document.querySelector('.shots-bar .primary').textContent + ' | ' + document.querySelector('.shots-hint').textContent`);
+    await change(); await wait(200); await shot(p, 'overlay-key');
+    keys('key s'); await wait(200); log('picked S:', await bar());
+    keys('key Escape'); await wait(200); log('Esc:', await bar(), '|', await pjs(hub));
+    await change(); await wait(8400); log('nothing pressed:', await bar());
+    await change(); await wait(100); keys('key ctrl+shift+s'); await wait(400); log('picked Ctrl+Shift+S:', await bar());
+    keys('key F12'); await wait(900); log('F12 now:', await pjs(`document.querySelectorAll('.shot').length`));
+    keys('key ctrl+shift+s'); await wait(1500); log('new key:', await pjs(`document.querySelectorAll('.shot').length`));
+    log('saved setting:', await js(`window.flagship.getSettings().then((s) => s.screenshotKey)`), '| library button:', await js(`document.getElementById('screenshot-key').textContent`));
+    await js(`document.getElementById('screenshot-key-reset').click()`); await wait(400); log('reset:', await bar());
+    await js(`window.flagship.listScreenshots('104').then((s) => window.flagship.deleteScreenshot('104', s[0].file))`); await wait(300);
     await pjs(`document.querySelector('.shot').click()`); await wait(400);
     fs.copyFileSync(path.join(ctx.outDir, '../smokehome/.config/Flagship/screenshots/104', (await js(`window.flagship.listScreenshots('104').then((s) => s[0].file)`))), path.join(ctx.outDir, 'taken.png'));
     log('picture loads:', await pjs(`(() => { const i = document.querySelector('.shot-big'); return i.naturalWidth + 'x' + i.naturalHeight; })()`), '| stage', await pjs(`(() => { const r = document.querySelector('#stage canvas').getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); })()`));
@@ -295,7 +308,9 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'library-notes');
     await js(`document.querySelector('#hub-dialog [data-tab="shots"]').click()`); await wait(500);
     await shot(win, 'library-shots');
-    await js(`document.getElementById('hub-close').click()`);
+    await js(`document.getElementById('hub-close').click(); document.getElementById('nav-settings').click()`); await wait(400);
+    await js(`document.getElementById('screenshot-key').scrollIntoView({ block: 'center' })`); await wait(300);
+    await shot(win, 'settings-key');
     return;
   }
   if (process.env.FLAGSHIP_NOTE_CHECK) {

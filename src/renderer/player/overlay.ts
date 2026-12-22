@@ -8,6 +8,8 @@ import { button, el } from '../shared/hub-parts';
 import { createNotesPanel } from '../shared/notes-panel';
 import { createShotsPanel, shotUrl } from '../shared/shots-panel';
 import { icon } from '../shared/icons';
+import { isPicking } from '../shared/key-picker';
+import { DEFAULT_SCREENSHOT_KEY, chordOf } from '../../shared/keys';
 import { createWindows } from './windows';
 import { formatBytes } from '../../shared/downloads';
 import { resolveProfile } from '../../shared/settings';
@@ -134,7 +136,7 @@ export function createOverlay(gameId: string, hooks: {
     { id: 'notes', label: 'Notes', icon: 'note', element: notes.element, show: notes.show, hide: notes.flush, focus: notes.focus,
       place: { x: 0.95, y: 0.5, w: 540, h: 380, open: true }, minWidth: 280, minHeight: 300 },
     { id: 'shots', label: 'Screenshots', icon: 'camera', element: shots.element, show: shots.show,
-      place: { x: 0.6, y: 0.85, w: 560, h: 420, open: false }, minWidth: 300, minHeight: 260 },
+      place: { x: 0.6, y: 0.85, w: 640, h: 420, open: false }, minWidth: 300, minHeight: 260 },
   ]);
 
   const time = el('b', 'hub-time');
@@ -204,14 +206,18 @@ export function createOverlay(gameId: string, hooks: {
 
   // ----- keys -----
   // On the window and first in line, so these win over the game and over whatever has focus.
+  let screenshotKey = DEFAULT_SCREENSHOT_KEY;
+  void api.getSettings().then((s) => { screenshotKey = s.screenshotKey; });
+  api.onSettingsChanged((s) => { screenshotKey = s.screenshotKey; });
   window.addEventListener('keydown', (event) => {
+    if (isPicking()) return; // that key press is the answer to "Press the key you want"
     if (event.key === 'Tab' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!event.repeat) { if (isOpen) close(); else open(); }
       return;
     }
-    if (event.key === 'F12' && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
+    if (chordOf(event) === screenshotKey) {
       event.preventDefault();
       event.stopImmediatePropagation();
       if (!event.repeat) void takeScreenshot();
@@ -229,7 +235,7 @@ export function createOverlay(gameId: string, hooks: {
   for (const type of ['keydown', 'keyup', 'keypress'] as const) {
     root.addEventListener(type, (event) => event.stopPropagation());
     window.addEventListener(type, (event) => {
-      if (isOpen && !root.contains(event.target as Node)) event.stopImmediatePropagation();
+      if (isOpen && !isPicking() && !root.contains(event.target as Node)) event.stopImmediatePropagation();
     }, true);
   }
   // Closing the window right after typing still saves.

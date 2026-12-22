@@ -59,7 +59,7 @@ export interface FlagshipApi {
   setGameConfig(id: string, config: { profile?: string | null; overrides?: Partial<PlayerSettings>; username?: string | null }): Promise<Game | null>;
   getEffectiveSettings(id: string): Promise<PlayerSettings>;
   getSettings(): Promise<AppSettings>;
-  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale' | 'themedIcon' | 'libraryScale' | 'customOrder' | 'storeCurator' | 'tourSeen'>>): Promise<AppSettings>;
+  setSettings(patch: Partial<Pick<AppSettings, 'theme' | 'accent' | 'username' | 'defaultProfile' | 'updateChannel' | 'autoDownloadUpdates' | 'librarySort' | 'favoritesFirst' | 'uiScale' | 'themedIcon' | 'libraryScale' | 'customOrder' | 'storeCurator' | 'tourSeen' | 'screenshotKey'>>): Promise<AppSettings>;
   createProfile(name: string, copyFrom: string): Promise<Result<string>>;
   updateProfile(id: string, patch: { name?: string; settings?: Partial<PlayerSettings> }): Promise<Result<AppSettings>>;
   deleteProfile(id: string): Promise<Result<AppSettings>>;
@@ -103,6 +103,8 @@ export interface FlagshipApi {
   /** Game windows only: saves a picture of this part of the window. */
   /** covered: something was just hidden from in front of the game, so wait until that shows. */
   takeScreenshot(id: string, area: { x: number; y: number; width: number; height: number }, covered: boolean): Promise<Result<Screenshot>>;
+  /** Game windows only (the library uses setSettings). */
+  setScreenshotKey(key: string): Promise<void>;
   /** Game windows only: tells the app the overlay is open, so Esc closes it instead of leaving fullscreen. */
   setOverlayOpen(open: boolean): void;
   onLibraryChanged(callback: () => void): void;

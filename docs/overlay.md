@@ -28,8 +28,13 @@ For save codes, tips, or where you left off. Each game has its own notes, as man
 
 ## Screenshots
 
-<kbd>F12</kbd> takes one at any time, even with the overlay closed. It's only the game: Flagship's own buttons and the
+<kbd>F12</kbd> (you can change it) takes one at any time, even with the overlay closed. It's only the game: Flagship's own buttons and the
 overlay aren't in it. In the **Screenshots** window, click one to see it big, copy it, find it in its folder or delete it.
+
+**<kbd>F12</kbd> does nothing?** Another program is probably catching it first (on KDE, the Yakuake terminal uses it by
+default), or your laptop does something else with it. Click **Change key** in the Screenshots window, or go to
+Settings → Player → **Screenshot key**, and press the one you'd like. If that key doesn't reach Flagship either, it says so.
+The **Take screenshot** button always works.
 
 Screenshots are the size the game is on your screen, so take them in fullscreen for bigger ones.
 

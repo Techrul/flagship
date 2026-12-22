@@ -193,7 +193,7 @@ const GAME_WINDOW_CHANNELS = new Set([
   'game:get', 'game:project', 'game:effective-settings', 'settings:get', 'theme:accent',
   'player:loaded', 'player:toggle-fullscreen', 'player:is-fullscreen', 'player:overlay', 'game:open-on-scratch',
   'notes:list', 'notes:save', 'notes:delete',
-  'shots:list', 'shots:take', 'shots:delete', 'shots:copy', 'shots:show',
+  'shots:list', 'shots:take', 'shots:delete', 'shots:copy', 'shots:show', 'shots:set-key',
 ]);
 const GAME_SCOPED = new Set([
   'game:get', 'game:project', 'game:effective-settings', 'game:open-on-scratch',
@@ -227,12 +227,21 @@ function listen(channel: string, listener: (event: Electron.IpcMainEvent, ...arg
   });
 }
 
+/** A picture of part of a window. If the system never hands one over, that's an error instead of waiting forever. */
+async function capture(contents: Electron.WebContents, area: Electron.Rectangle): Promise<Electron.NativeImage> {
+  let timer: NodeJS.Timeout | undefined;
+  const tooLong = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("your system didn't hand over the picture in time.")), 5000);
+  });
+  try { return await Promise.race([contents.capturePage(area), tooLong]); } finally { clearTimeout(timer); }
+}
+
 /** Waits until captures show the page as it is now. A capture can hand back a frame from a moment ago, which would
  *  put the overlay that was just hidden into the picture. So a tiny marker is shown until a capture has it, then
  *  taken away until a capture doesn't: every capture after that is newer than the hiding. */
 async function freshFrame(contents: Electron.WebContents, x: number, y: number, zoom: number): Promise<void> {
   const seen = async (): Promise<boolean> => {
-    const pixels = (await contents.capturePage({ x, y, width: 4, height: 4 })).toBitmap(); // BGRA
+    const pixels = (await capture(contents, { x, y, width: 4, height: 4 })).toBitmap(); // BGRA
     const near = (i: number, value: number) => Math.abs((pixels[i] ?? 0) - value) < 24;
     return near(0, 254) && near(1, 1) && near(2, 253);
   };
@@ -431,7 +440,7 @@ function registerIpc(): void {
       const [x, y, width, height] = [num(area?.x), num(area?.y), num(area?.width), num(area?.height)];
       if (width < 1 || height < 1) throw new Error("There's nothing to take a picture of yet.");
       if (covered) await freshFrame(event.sender, x, y, zoom);
-      const image = await event.sender.capturePage({ x, y, width, height });
+      const image = await capture(event.sender, { x, y, width, height });
       if (image.isEmpty()) throw new Error('The picture came out empty. Try again.');
       const shot = screenshots.save(String(id), image.toPNG());
       tellOthers(event.sender, 'shots:changed', String(id));
@@ -439,6 +448,10 @@ function registerIpc(): void {
     } catch (error) {
       return { ok: false, error: (error as Error).message };
     }
+  });
+  // The one setting a game window may change, because the overlay lets you pick the key right there.
+  handle('shots:set-key', (_event, key: unknown) => {
+    broadcast('settings:changed', settings.update({ screenshotKey: String(key) }));
   });
   handle('shots:delete', (event, id: string, file: unknown) => {
     screenshots.remove(String(id), file);

@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('flagship', {
   showScreenshots: (id: string, file?: string) => ipcRenderer.invoke('shots:show', id, file),
   onScreenshotsChanged: on('shots:changed'),
   takeScreenshot: (id: string, area: unknown, covered: boolean) => ipcRenderer.invoke('shots:take', id, area, covered),
+  setScreenshotKey: (key: string) => ipcRenderer.invoke('shots:set-key', key),
   setOverlayOpen: (open: boolean) => ipcRenderer.send('player:overlay', open),
   openOnScratch: (id: string) => ipcRenderer.invoke('game:open-on-scratch', id),
   onSettingsChanged: on('settings:changed'),

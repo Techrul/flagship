@@ -161,7 +161,7 @@ Want changes before they're released? **Settings → Updates & about → Update 
 | Do this | How |
 |---|---|
 | Notes, screenshots and game details | <kbd>Shift</kbd> <kbd>Tab</kbd> or the **Overlay** button |
-| Take a screenshot | <kbd>F12</kbd> |
+| Take a screenshot | <kbd>F12</kbd> (change it in Settings → Player) |
 | Fullscreen on/off | <kbd>F11</kbd> or the **Fullscreen** button. <kbd>Esc</kbd> also leaves it. |
 | Get the buttons back in fullscreen | Push the mouse against the very top edge of the screen |
 | Turbo mode on/off | <kbd>Shift</kbd> + click the green flag. A **⚡ Turbo** button shows while it's on; click it to turn turbo mode off. |
