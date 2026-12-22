@@ -4,6 +4,7 @@ Everything you might want to know about using Flagship, beyond the [README](../R
 
 | Page | What's in it |
 |---|---|
+| [The overlay](overlay.md) | Notes, screenshots and game details with Shift+Tab |
 | [Keyboard shortcuts](shortcuts.md) | Every key and mouse trick, in games and in the library |
 | [Settings explained](settings.md) | What each player setting does, Enhanced vs Vanilla, and per-game tweaks |
 | [Custom themes](themes.md) | Make your own theme: every color variable, a full example, and styling specific parts |

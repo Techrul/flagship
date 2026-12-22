@@ -56,6 +56,16 @@ contextBridge.exposeInMainWorld('flagship', {
   listCustomThemes: () => ipcRenderer.invoke('themes:list'),
   openThemesFolder: () => ipcRenderer.invoke('themes:open-folder'),
   onLibraryChanged: on('library:changed'),
+  // Notes and screenshots of a game (from a game window: only its own).
+  listNotes: (id: string) => ipcRenderer.invoke('notes:list', id),
+  saveNote: (id: string, note: unknown) => ipcRenderer.invoke('notes:save', id, note),
+  deleteNote: (id: string, noteId: string) => ipcRenderer.invoke('notes:delete', id, noteId),
+  onNotesChanged: on('notes:changed'),
+  listScreenshots: (id: string) => ipcRenderer.invoke('shots:list', id),
+  deleteScreenshot: (id: string, file: string) => ipcRenderer.invoke('shots:delete', id, file),
+  copyScreenshot: (id: string, file: string) => ipcRenderer.invoke('shots:copy', id, file),
+  showScreenshots: (id: string, file?: string) => ipcRenderer.invoke('shots:show', id, file),
+  onScreenshotsChanged: on('shots:changed'),
   onSettingsChanged: on('settings:changed'),
   onGameSettingsChanged: on('game:settings-changed'),
 });

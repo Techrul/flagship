@@ -55,8 +55,8 @@ Only change these if a game glitches, or its instructions tell you to.
 |---|---|---|---|
 | **Save cloud variables** | on | on | Games that save progress in cloud variables (☁) remember it on this computer, separately for each game. Off means they start fresh every time. Nothing is sent to Scratch's servers. |
 
-Lots of Scratch games use **save codes** instead (a long string you copy and paste back in later). Flagship doesn't
-handle those for you yet: a notes and save-code vault is next on the roadmap.
+Lots of Scratch games use **save codes** instead (a long string you copy and paste back in later). Keep
+those in the game's [notes](overlay.md) (<kbd>Shift</kbd> <kbd>Tab</kbd>).
 
 ## Controls & launching
 

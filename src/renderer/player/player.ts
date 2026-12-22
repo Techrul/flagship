@@ -1,6 +1,8 @@
 import { api } from '../shared/api';
 import { applyTheme } from '../shared/theme-runtime';
+import { fillIcons } from '../shared/icons';
 import { fillMascots, mascot } from '../shared/mascot';
+import { createOverlay } from './overlay';
 import { createLoadStack } from './load-blocks';
 import type { PlayerSettings } from '../../shared/settings';
 
@@ -18,6 +20,15 @@ const loadingText = $<HTMLSpanElement>('loading-text');
 const playButton = document.querySelector<HTMLButtonElement>('.click-to-play')!;
 const errorText = $<HTMLParagraphElement>('error');
 fillMascots();
+fillIcons();
+
+// ----- the overlay (Shift+Tab) -----
+// Works from the start, also while a game loads. Once the game runs, it's paused for as long as the overlay is open.
+let heldByOverlay = false;                  // paused by the overlay, not by the player
+let holdGame: () => void = () => {};        // set once there's a game to pause
+let releaseGame: () => void = () => {};
+let stageArea: () => DOMRect | null = () => null;
+const hub = createOverlay(id, { onOpen: () => holdGame(), onClose: () => releaseGame(), stage: () => stageArea() });
 
 /** detail: the technical reason, shown small underneath for bug reports. */
 function showError(message: string, detail?: string) {
@@ -51,7 +62,7 @@ function applyLiveSettings(scaffolding: any, s: PlayerSettings, username: string
   scaffolding.setUsername(username);
   $('pause').hidden = !s.pauseButton;
   // Turning the pause button off while paused would leave the game stuck, so resume first.
-  if (!s.pauseButton && vm.isPaused?.()) vm.setPaused(false);
+  if (!s.pauseButton && vm.isPaused?.() && !heldByOverlay) vm.setPaused(false);
   (window as any).__flagshipSettings = { ...s, username }; // read by the smoke test
 }
 
@@ -218,7 +229,23 @@ async function main() {
     document.removeEventListener('keydown', startKeys);
     scaffolding.start(); // starts the VM and runs "when flag clicked" scripts
     state('running');
+    if (hub.isOpen) holdGame(); // it finished loading behind the overlay ("Skip click to play")
   };
+
+  holdGame = () => {
+    // The game never sees these keys let go, so let go of them for it (Shift, and anything held while pressing it).
+    vm.runtime.ioDevices.keyboard._keysPressed = [];
+    vm.postIOData('mouse', { isDown: false });
+    if (!started || vm.isPaused()) return; // already paused by the player: stays that way afterwards
+    heldByOverlay = true;
+    vm.setPaused(true);
+  };
+  releaseGame = () => {
+    if (!heldByOverlay) return;
+    heldByOverlay = false;
+    vm.setPaused(false);
+  };
+  stageArea = () => (started ? document.querySelector('#stage canvas')?.getBoundingClientRect() ?? null : null);
   const startKeys = (event: KeyboardEvent) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -229,6 +256,7 @@ async function main() {
   // ----- pause -----
   // The UI follows the VM's own events, so anything that unpauses (like the green flag) updates it too.
   const showPaused = (paused: boolean) => {
+    if (paused && heldByOverlay) return state('paused by overlay'); // the overlay is what's on screen
     pausedPanel.hidden = !paused;
     overlay.hidden = !paused;
     pauseButton.classList.toggle('active', paused);
@@ -301,7 +329,7 @@ async function main() {
     hintTimer = window.setTimeout(() => hint.classList.add('fade'), 2600);
   };
   hint.addEventListener('transitionend', () => { if (hint.classList.contains('fade')) hint.hidden = true; });
-  vm.runtime.on('RUNTIME_PAUSED', () => revealControls(true));
+  vm.runtime.on('RUNTIME_PAUSED', () => { if (!heldByOverlay) revealControls(true); });
   vm.runtime.on('RUNTIME_UNPAUSED', () => revealControls(false));
   gameReady = true;
   // Scaffolding only re-measures on window resize; fullscreen changes need a nudge.

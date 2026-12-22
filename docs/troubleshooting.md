@@ -64,7 +64,8 @@ Everything Flagship keeps is in one folder:
 
 | Inside | What it is |
 |---|---|
-| `library/` | Your games: one folder each (the game file and its thumbnail), plus `library.json` with playtime, favorites and per-game settings |
+| `library/` | Your games: one folder each (the game file, its thumbnail and your notes for it in `notes.json`), plus `library.json` with playtime, favorites and per-game settings |
+| `screenshots/` | Your screenshots, one folder per game (named by its Scratch project ID) |
 | `settings.json` | Your settings and profiles |
 | `themes/` | Your custom themes |
 | `backups/` | Automatic backups of your library list and settings, made before going back from beta to stable |

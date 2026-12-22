@@ -29,6 +29,7 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 - **Downloads** page: games download one at a time in a queue, with pause, resume, cancel, retry, speed and time left
 - **Library** with thumbnails, playtime tracking, how much space each game takes, a **favorites** shelf, sorting (recently added/played, A–Z, most played, size, or drag them into your own order) and a card size slider
 - **Cloud-variable saves** are kept on your computer, per game
+- **Overlay** (<kbd>Shift</kbd> <kbd>Tab</kbd> in a game): **notes** for save codes and tips, **screenshots** (<kbd>F12</kbd>) and **game details**, without leaving the game
 - **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off
 - **Setting profiles**: every TurboWarp option (FPS, interpolation, turbo, clone limits, stage size, controller support, mouse lock…) explained in plain English
   - **Enhanced** (default): smoother and faster than vanilla, and **almost** never breaks a game
@@ -159,6 +160,8 @@ Want changes before they're released? **Settings → Updates & about → Update 
 
 | Do this | How |
 |---|---|
+| Notes, screenshots and game details | <kbd>Shift</kbd> <kbd>Tab</kbd> or the **Overlay** button |
+| Take a screenshot | <kbd>F12</kbd> |
 | Fullscreen on/off | <kbd>F11</kbd> or the **Fullscreen** button. <kbd>Esc</kbd> also leaves it. |
 | Get the buttons back in fullscreen | Push the mouse against the very top edge of the screen |
 | Turbo mode on/off | <kbd>Shift</kbd> + click the green flag. A **⚡ Turbo** button shows while it's on; click it to turn turbo mode off. |
@@ -196,7 +199,7 @@ Every variable, light themes, backgrounds and styling specific parts: see the [c
 | v0.5 | ✅ Self-updating, beta channel, uninstall button, favorites, sorting |
 | v0.6 | ✅ **Store** of hand-picked games, staff picks, Try something new |
 | v0.7 | ✅ Penny the mascot, welcome tour, Downloads page, storage per game, per-game usernames, start in fullscreen, smoother fullscreen and loading |
-| Next | Per-game notes & save-code vault, collections |
+| Next | Overlay with per-game notes, screenshots and game details (in the beta), collections |
 | Then | Search Scratch, studio import, on-screen touch controls |
 | Then | Big picture mode, controller navigation, controller presets |
 | Later | Save states, plugins |

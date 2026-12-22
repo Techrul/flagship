@@ -5,6 +5,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { parseProjectInput } from '../src/main/scratch';
 import { Library } from '../src/main/library';
+import { NotesStore } from '../src/main/notes';
+import { Screenshots } from '../src/main/screenshots';
+import { MAX_NOTE_TEXT, noteTitle } from '../src/shared/notes';
 import { decide, deviceWords, installPermissions, requestedDevices } from '../src/main/permissions';
 
 test('parses every way people paste Scratch projects', () => {
@@ -1345,4 +1348,58 @@ test('Store tags may have dots, like "2.5d", but not at the ends or doubled', ()
   assert.deepEqual(data.games['1'].tags, ['2.5d', 'platformer']);
   assert.deepEqual(parseStoreTags('2.5D, Local multiplayer'), [['2.5d', 'local-multiplayer'], null]);
   assert.match(parseStoreTags('2..5d')[1] ?? '', /isn't a valid tag/);
+});
+
+test('notes: several per game, saved one at a time, survive a re-download, go with the game', () => {
+  const lib = tempLibrary();
+  lib.add(meta, project, null);
+  const notes = new NotesStore((id) => (lib.has(id) ? lib.gameDir(id) : null));
+  assert.deepEqual(notes.list('104'), []);
+  const code = 'A1'.repeat(100_000); // a big save code comes back exactly
+  notes.save('104', { id: 'note-0001', title: 'Save code', text: code }, new Date('2026-12-21T10:00:00Z'));
+  notes.save('104', { id: 'note-0002', title: '', text: 'Boss is weak to fire\nreally' }, new Date('2026-12-21T11:00:00Z'));
+  assert.deepEqual(notes.list('104').map((n) => n.id), ['note-0002', 'note-0001']); // newest first
+  assert.equal(notes.list('104')[1].text, code);
+  notes.save('104', { id: 'note-0001', title: 'Save code', text: 'new' }, new Date('2026-12-21T12:00:00Z'));
+  assert.deepEqual(notes.list('104').map((n) => [n.id, n.text.slice(0, 4)]), [['note-0001', 'new'], ['note-0002', 'Boss']]);
+  lib.add(meta, project, null); // re-download
+  assert.equal(notes.list('104').length, 2);
+  notes.remove('104', 'note-0001');
+  assert.deepEqual(notes.list('104').map((n) => n.id), ['note-0002']);
+
+  assert.throws(() => notes.save('104', { id: '../../evil', text: 'x' }), /Invalid/);
+  assert.throws(() => notes.save('104', { id: 'note-0003', text: 'x'.repeat(MAX_NOTE_TEXT + 1) }), /too long/); // never cut short
+  assert.throws(() => notes.save('999', { id: 'note-0003', text: 'x' }), /isn't in your library/);
+
+  const file = path.join(lib.gameDir('104'), 'notes.json');
+  fs.writeFileSync(file, '{ broken');
+  assert.deepEqual(notes.list('104'), []);
+  assert.ok(fs.readdirSync(lib.gameDir('104')).some((f) => f.startsWith('notes.json.corrupt-'))); // kept, not destroyed
+  notes.save('104', { id: 'note-0004', text: 'after' });
+  lib.remove('104');
+  assert.ok(!fs.existsSync(file));
+
+  assert.equal(noteTitle({ title: ' Codes ', text: 'x' }), 'Codes');
+  assert.equal(noteTitle({ title: '', text: '\n\n  first line\nsecond' }), 'first line');
+  assert.equal(noteTitle({ title: '', text: '  ' }), 'Untitled note');
+});
+
+test('screenshots: named by date, unique within a second, only their own files can be reached', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'flagship-shots-'));
+  const shots = new Screenshots(root);
+  assert.deepEqual(shots.list('104'), []);
+  const at = new Date(2026, 11, 21, 14, 3, 5);
+  assert.equal(shots.save('104', new Uint8Array([1]), at).file, '2026-12-21_14-03-05.png');
+  assert.equal(shots.save('104', new Uint8Array([1, 2]), at).file, '2026-12-21_14-03-05_2.png');
+  fs.writeFileSync(path.join(root, '104', 'holiday.png'), 'not ours');
+  assert.equal(shots.list('104').length, 2);
+  assert.deepEqual(shots.list('105'), []);
+  fs.writeFileSync(path.join(root, 'secret.png'), 'x');
+  for (const bad of ['../secret.png', 'holiday.png', '', null, '2026-12-21_14-03-05.png/..']) assert.equal(shots.resolve('104', bad), null);
+  assert.equal(shots.resolve('../104', '2026-12-21_14-03-05.png'), null);
+  assert.ok(shots.resolve('104', '2026-12-21_14-03-05.png'));
+  shots.remove('104', '2026-12-21_14-03-05.png');
+  shots.remove('104', '../secret.png');
+  assert.equal(shots.list('104').length, 1);
+  assert.ok(fs.existsSync(path.join(root, 'secret.png')));
 });

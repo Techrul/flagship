@@ -6,6 +6,7 @@ import type { StoreAbout, StoreResult } from '../../shared/store';
 import type { DownloadItem } from '../../shared/downloads';
 import type { MenuStatus } from '../../main/desktop-entry';
 import type { CustomThemeInfo } from '../../shared/themes';
+import type { Note, Screenshot } from '../../shared/notes';
 
 export interface Game {
   id: string;
@@ -88,6 +89,22 @@ export interface FlagshipApi {
   onUpdateState(callback: (state: UpdateState) => void): void;
   listCustomThemes(): Promise<CustomThemeInfo[]>;
   openThemesFolder(): Promise<void>;
+  listNotes(id: string): Promise<Note[]>;
+  saveNote(id: string, note: Pick<Note, 'id' | 'title' | 'text'>): Promise<Result<Note>>;
+  deleteNote(id: string, noteId: string): Promise<void>;
+  /** Another window changed this game's notes. */
+  onNotesChanged(callback: (p: { id: string }) => void): void;
+  listScreenshots(id: string): Promise<Screenshot[]>;
+  deleteScreenshot(id: string, file: string): Promise<void>;
+  copyScreenshot(id: string, file: string): Promise<boolean>;
+  /** Opens the game's screenshots folder (with one of them selected). */
+  showScreenshots(id: string, file?: string): Promise<void>;
+  onScreenshotsChanged(callback: (p: { id: string }) => void): void;
+  /** Game windows only: saves a picture of this part of the window. */
+  /** covered: something was just hidden from in front of the game, so wait until that shows. */
+  takeScreenshot(id: string, area: { x: number; y: number; width: number; height: number }, covered: boolean): Promise<Result<Screenshot>>;
+  /** Game windows only: tells the app the overlay is open, so Esc closes it instead of leaving fullscreen. */
+  setOverlayOpen(open: boolean): void;
   onLibraryChanged(callback: () => void): void;
   onSettingsChanged(callback: (settings: AppSettings) => void): void;
   onGameSettingsChanged(callback: (p: { id: string }) => void): void;

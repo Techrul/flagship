@@ -4,7 +4,7 @@
 import { api } from '../shared/api';
 import { fillIcons, icon, setIcon, withIcon } from '../shared/icons';
 import { parseProjectInput } from '../../shared/project-input';
-import { aboutMessage, renderAbout } from './about';
+import { aboutMessage, renderAbout } from '../shared/about';
 import { onDownloads, statusLine } from './downloads-view';
 import { isActive } from '../../shared/downloads';
 import type { DownloadItem } from '../../shared/downloads';

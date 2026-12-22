@@ -15,8 +15,10 @@ export async function runSmokeTest(ctx: {
   outDir: string;
 }): Promise<void> {
   const win = ctx.libraryWindow;
-  const shot = async (target: BrowserWindow, name: string) =>
+  const shot = async (target: BrowserWindow, name: string) => {
+    for (let i = 0; i < 3; i++) { await target.webContents.capturePage(); await wait(120); } // the first can be an old frame
     fs.writeFileSync(path.join(ctx.outDir, `${name}.png`), (await target.webContents.capturePage()).toPNG());
+  };
   const js = (code: string) => win.webContents.executeJavaScript(code);
   const log = (...args: unknown[]) => console.log('[smoke]', ...args);
 
@@ -139,6 +141,119 @@ export async function runSmokeTest(ctx: {
     await js(`document.querySelector('.docs-link[href$="themes/"]').scrollIntoView({ block: 'center' })`);
     await wait(300);
     await shot(win, 'docs-themes');
+    return;
+  }
+  if (process.env.FLAGSHIP_OVERLAY_LOADING) {
+    // Opened while a big game still loads, in a small window; and only this game's notes can be reached.
+    const { execSync } = await import('node:child_process');
+    const keys = (what: string) => execSync(`xdotool ${what}`);
+    ctx.library.add({ id: '105', title: 'A big game with quite a long name for a small window', author: 'flagship-dev', instructions: '', description: '' },
+      { data: fs.readFileSync(process.env.FLAGSHIP_OVERLAY_LOADING), type: 'sb3' }, null);
+    const p = ctx.openPlayer('105');
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    p.setMinimumSize(300, 300); p.setSize(520, 480);
+    await wait(1200); p.focus(); await wait(200);
+    log('before:', await pjs('window.__flagshipState'));
+    keys('key shift+Tab'); await wait(500);
+    log('while loading:', await pjs(`window.__flagshipState + ' | hub ' + !document.getElementById('hub').hidden`));
+    await pjs(`document.querySelector('[data-tab="notes"]').click(); document.querySelector('.hub-empty .hub-button')?.click()`); await wait(300);
+    keys('type --delay 10 "typed while loading"'); await wait(900);
+    await shot(p, 'small-notes');
+    await pjs(`document.querySelector('[data-tab="details"]').click()`); await wait(400); await shot(p, 'small-details');
+    for (let i = 0; i < 600 && !/ready|running|paused/.test(await pjs('window.__flagshipState')); i++) await wait(100);
+    await wait(500);
+    log('loaded under the overlay:', await pjs(`window.__flagshipState + ' | hub ' + !document.getElementById('hub').hidden`));
+    keys('key shift+Tab'); await wait(400);
+    log('closed:', await pjs(`window.__flagshipState + ' | play button hidden ' + document.querySelector('.click-to-play').hidden`));
+    await pjs(`document.querySelector('.click-to-play').click()`); await wait(1000);
+    log('started:', await pjs('window.__flagshipState'));
+    log("own notes:", JSON.stringify(await pjs(`window.flagship.listNotes('105').then((n) => n.map((x) => x.text))`)));
+    log("another game's notes:", await pjs(`window.flagship.listNotes('104').then(() => 'ALLOWED', (e) => e.message)`));
+    log("another game's screenshots:", await pjs(`window.flagship.listScreenshots('104').then(() => 'ALLOWED', (e) => e.message)`));
+    return;
+  }
+  if (process.env.FLAGSHIP_OVERLAY_CHECK) {
+    // The overlay: real key presses (xdotool), a paused game that never sees them, notes that save, screenshots
+    // without Flagship's own buttons in them, and the same notes in the library.
+    const { execSync } = await import('node:child_process');
+    const keys = (what: string) => execSync(`xdotool ${what}`);
+    const p = ctx.openPlayer('104');
+    p.setSize(1000, 800);
+    const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    const hub = `(document.getElementById('hub').hidden ? 'closed' : 'open')`;
+    for (let i = 0; i < 100 && !/ready|running/.test(await pjs(`window.__flagshipState || ''`).catch(() => '')); i++) await wait(100);
+    p.focus(); await wait(300);
+    keys('key F12'); await wait(400);
+    log('F12 before starting:', await pjs(`document.getElementById('toast').textContent`));
+    await pjs(`document.querySelector('.click-to-play').click()`); await wait(500);
+    const game = `window.__flagshipState + ' | vm paused ' + window.__flagshipVm.isPaused() + ' | keys held ' + JSON.stringify(window.__flagshipVm.runtime.ioDevices.keyboard._keysPressed)`;
+    keys('keydown d'); await wait(200);
+    log('holding d:', await pjs(game));
+    keys('key shift+Tab'); await wait(600);
+    log('Shift+Tab:', await pjs(hub), '|', await pjs(game));
+    keys('keyup d');
+    await shot(p, 'overlay-notes-empty');
+    await pjs(`document.querySelector('.hub-empty .hub-button').click()`); await wait(200);
+    keys('type --delay 15 "LVL7-x9Qa save code"'); await wait(100);
+    log('typed:', await pjs(`document.querySelector('.note-text-box').value + ' | ' + document.querySelector('.note-saved').textContent`), '|', await pjs(game));
+    await wait(800);
+    log('after a moment:', await pjs(`document.querySelector('.note-saved').textContent + ' | list: ' + document.querySelector('.note-item-title').textContent`));
+    await pjs(`document.querySelector('.note-foot .hub-button').click()`); await wait(300);
+    log('copy button:', await pjs(`document.querySelector('.note-foot .hub-button').textContent`), '| clipboard:', await (await import('electron')).clipboard.readText());
+    await shot(p, 'overlay-notes');
+    await pjs(`document.querySelector('[data-tab="details"]').click()`); await wait(500);
+    log('details:', await pjs(`[...document.querySelectorAll('.details-facts > *')].map((e) => e.textContent).join(' ')`));
+    await shot(p, 'overlay-details');
+    await pjs(`document.querySelector('[data-tab="shots"]').click()`); await wait(300);
+    await shot(p, 'overlay-shots-empty');
+    keys('key F12'); await wait(1200);
+    log('F12 in the overlay:', await pjs(`document.getElementById('toast').textContent + ' | grid ' + document.querySelectorAll('.shot').length + ' | ' + ${hub}`));
+    await shot(p, 'overlay-shots');
+    await pjs(`document.querySelector('.shot').click()`); await wait(400);
+    fs.copyFileSync(path.join(ctx.outDir, '../smokehome/.config/Flagship/screenshots/104', (await js(`window.flagship.listScreenshots('104').then((s) => s[0].file)`))), path.join(ctx.outDir, 'taken.png'));
+    log('picture loads:', await pjs(`(() => { const i = document.querySelector('.shot-big'); return i.naturalWidth + 'x' + i.naturalHeight; })()`), '| stage', await pjs(`(() => { const r = document.querySelector('#stage canvas').getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); })()`));
+    await shot(p, 'overlay-shot-big');
+    await pjs(`[...document.querySelectorAll('.shot-tools .hub-button')].find((b) => /Copy/.test(b.textContent)).click()`); await wait(400);
+    log('copy image:', await (await import('electron')).clipboard.has('image/png'));
+    keys('key Escape'); await wait(200);
+    log('Esc 1:', await pjs(`document.querySelector('.shot-viewer').hidden + ' | ' + ${hub}`));
+    keys('key Escape'); await wait(300);
+    log('Esc 2:', await pjs(hub), '|', await pjs(game));
+    // In fullscreen, Esc closes the overlay first and only then leaves fullscreen.
+    keys('key F11'); await wait(1200);
+    keys('key shift+Tab'); await wait(400); await shot(p, 'overlay-fullscreen');
+    keys('key Escape'); await wait(600);
+    log('fullscreen, Esc with the overlay open:', await pjs(hub), '| still fullscreen', p.isFullScreen());
+    const before = Date.now();
+    keys('key F12');
+    while (Date.now() - before < 6000 && (await js(`window.flagship.listScreenshots('104').then((s) => s.length)`)) < 2) await wait(20);
+    log('fullscreen screenshot took', Date.now() - before, 'ms');
+    fs.copyFileSync(path.join(ctx.outDir, '../smokehome/.config/Flagship/screenshots/104', (await js(`window.flagship.listScreenshots('104').then((s) => s[0].file)`))), path.join(ctx.outDir, 'taken-fs.png'));
+    keys('key Escape'); await wait(900);
+    log('Esc again: fullscreen', p.isFullScreen());
+    // Paused by the player first: closing the overlay must not resume the game.
+    await pjs(`window.__flagshipVm.setPaused(true)`); await wait(150);
+    keys('key shift+Tab'); await wait(300); keys('key shift+Tab'); await wait(300);
+    log('paused before, overlay opened and closed:', await pjs(game));
+    await pjs(`window.__flagshipVm.setPaused(false)`);
+    // Typing and closing the window straight away still saves.
+    keys('key shift+Tab'); await wait(300);
+    await pjs(`document.querySelector('[data-tab="notes"]').click()`); await wait(300);
+    await pjs(`document.querySelector('.note-text-box').focus()`);
+    keys('key ctrl+End'); keys('type --delay 5 " END"');
+    for (let i = 0; i < 40 && !(await pjs(`document.querySelector('.note-text-box').value`)).endsWith(' END'); i++) await wait(10);
+    log('typed, not saved yet:', await pjs(`document.querySelector('.note-saved').textContent`));
+    keys('key ctrl+w'); await wait(2500);
+    log('window gone:', p.isDestroyed());
+    log('saved while closing:', JSON.stringify(await js(`window.flagship.listNotes('104').then((n) => n.map((x) => x.text))`)));
+    log('screenshots on disk:', await js(`window.flagship.listScreenshots('104').then((s) => s.length)`));
+    // The library's dialog, narrow and wide.
+    await js(`document.querySelector('.card[data-id="104"] [data-action="notes"]').click()`); await wait(600);
+    log('library dialog:', await js(`document.getElementById('hub-dialog').open + ' | ' + document.querySelector('#hub-dialog .note-text-box').value`));
+    await shot(win, 'library-notes');
+    await js(`document.querySelector('#hub-dialog [data-tab="shots"]').click()`); await wait(500);
+    await shot(win, 'library-shots');
+    await js(`document.getElementById('hub-close').click()`);
     return;
   }
   if (process.env.FLAGSHIP_NOTE_CHECK) {

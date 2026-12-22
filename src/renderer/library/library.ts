@@ -5,13 +5,16 @@ import { initStoreCurator, openAddToStore } from './store-curator';
 import { initStoreView, showStore, storeGameFor, viewInStore } from './store-view';
 import { fillIcons } from '../shared/icons';
 import { fillMascots, mascot } from '../shared/mascot';
+import { createHub } from '../shared/hub';
+import { createNotesPanel } from '../shared/notes-panel';
+import { createShotsPanel } from '../shared/shots-panel';
 import { initTour, startTour } from './tour';
 import { ask } from '../shared/dialogs';
 import { currentDownload, currentDownloads, downloadActions, initDownloadsView, onDownloads, statusLine } from './downloads-view';
 import { formatBytes, isActive } from '../../shared/downloads';
 import type { DownloadItem } from '../../shared/downloads';
 import { parseProjectInput } from '../../shared/project-input';
-import { renderAbout } from './about';
+import { renderAbout } from '../shared/about';
 import {
   GameConfig, checkForUpdates, chooseNewGameSettings, fillProfileSelect, getSettings, initSettings, openGameSettings, renderSettingsPage,
 } from './settings-view';
@@ -190,13 +193,14 @@ function renderCard(game: Game): HTMLElement {
     if (action === 'favorite') api.setFavorite(game.id, !game.favorite);
     if (action === 'store') openAddToStore(game);
     if (action === 'about') openAbout(game);
+    if (action === 'notes') openHub(game);
     if (action === 'view-store') void viewInStore(game.id, () => showView('store'));
     if (action === 'settings') openGameSettings(game);
     if (action === 'scratch') api.openOnScratch(game.id);
     if (action === 'redownload') await addGame(game.id, game.profile);
     if (action === 'remove') {
       // Notes live with the game, so removal is a real loss; confirm first.
-      if (await ask(`Remove "${game.title}" from your library?`, { detail: 'Its notes and cached files will be deleted.', confirm: 'Remove', danger: true })) {
+      if (await ask(`Remove "${game.title}" from your library?`, { detail: 'Its notes and downloaded files will be deleted. Screenshots are kept.', confirm: 'Remove', danger: true })) {
         await api.removeGame(game.id);
         await refresh();
       }
@@ -205,6 +209,29 @@ function renderCard(game: Game): HTMLElement {
 
   return card;
 }
+
+// ---------- Notes & screenshots (the same screens as the overlay in a game) ----------
+const hubDialog = $<HTMLDialogElement>('hub-dialog');
+let hubBack: () => boolean = () => false;
+let hubFlush: () => void = () => {};
+function openHub(game: Game): void {
+  const notes = createNotesPanel(game.id);
+  const shots = createShotsPanel(game.id);
+  const hub = createHub([
+    { id: 'notes', label: 'Notes', icon: 'note', element: notes.element, show: notes.show },
+    { id: 'shots', label: 'Screenshots', icon: 'camera', element: shots.element, show: shots.show },
+  ], notes.flush);
+  hubBack = () => hub.current === 'shots' && shots.back();
+  hubFlush = notes.flush;
+  $('hub-title').textContent = game.title;
+  $('hub-content').replaceChildren(hub.tabs, hub.body);
+  hubDialog.showModal();
+  void hub.select('notes');
+}
+$('hub-close').addEventListener('click', () => hubDialog.close());
+hubDialog.addEventListener('cancel', (event) => { if (hubBack()) event.preventDefault(); }); // Esc: big picture → grid → closed
+hubDialog.addEventListener('close', () => { hubFlush(); $('hub-content').replaceChildren(); });
+window.addEventListener('pagehide', () => hubFlush());
 
 // ---------- About & controls (the creator's instructions and notes, saved when the game was added) ----------
 const aboutDialog = $<HTMLDialogElement>('about-dialog');

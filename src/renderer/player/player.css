@@ -240,3 +240,36 @@ body { display: flex; flex-direction: column; }
 }
 .fs-hint.fade { opacity: 0; }
 :root:not(.fullscreen) .fs-hint { display: none; }
+
+/* ---------- the overlay (Shift+Tab): notes, screenshots, game details ---------- */
+#overlay-button { display: inline-flex; align-items: center; gap: 6px; }
+#overlay-button .icon { width: 16px; height: 16px; }
+.hub {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px;
+  background: var(--overlay); backdrop-filter: blur(4px); animation: hub-in 0.14s ease-out;
+}
+.hub-card {
+  display: flex; flex-direction: column; width: min(980px, 100%); height: min(680px, 100%); overflow: hidden;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-lift);
+}
+.hub-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 6px; }
+.hub-head h2 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-clock { flex: 1; color: var(--text-dim); font-size: 13px; white-space: nowrap; }
+.hub-foot { padding: 9px 16px; border-top: 1px solid var(--border); color: var(--text-dim); font-size: 12px; }
+.hub-foot kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; font-weight: 600; }
+.hub-foot kbd:not(:first-child) { margin-left: 14px; }
+@media (max-width: 640px) { .hub-clock { display: none; } .hub-head h2 { flex: 1; } }
+@keyframes hub-in { from { opacity: 0; } }
+
+.toast {
+  position: fixed; right: 18px; bottom: 18px; z-index: 60; display: flex; align-items: center; gap: 12px; padding: 9px 16px 9px 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-lift); font-size: 13px; font-weight: 600; pointer-events: none; animation: toast-in 0.2s ease-out;
+}
+.toast img { width: 72px; height: 54px; object-fit: contain; border-radius: 4px; background: #000; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* While a screenshot is taken, everything of Flagship's that covers the game is out of the picture. */
+.taking-shot .hub, .taking-shot .toast, .taking-shot .overlay, .taking-shot .fs-hint, :root.fullscreen .taking-shot .controls { visibility: hidden !important; }
+.taking-shot .hub { backdrop-filter: none; }
+@media (prefers-reduced-motion: reduce) { .hub, .toast { animation: none; } }

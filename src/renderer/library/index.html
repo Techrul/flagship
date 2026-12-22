@@ -6,6 +6,7 @@
         content="default-src 'self'; img-src 'self' flagship-media: data:; style-src 'self' flagship-media:; script-src 'self'">
   <title>Flagship</title>
   <link rel="stylesheet" href="../shared/themes.css">
+  <link rel="stylesheet" href="../shared/hub.css">
   <link rel="stylesheet" href="library.css">
 </head>
 <body>
@@ -429,7 +430,7 @@
       </div>
       <label class="uninstall-data">
         <input id="uninstall-delete-data" type="checkbox">
-        <span><span id="uninstall-data-label">Also delete my library, notes, saves and settings</span><br>
+        <span><span id="uninstall-data-label">Also delete my library, notes, screenshots, saves and settings</span><br>
           <span class="dim"><span id="uninstall-data-path"></span> · <button id="uninstall-show-data" class="link-button" type="button">open folder</button></span>
         </span>
       </label>
@@ -477,6 +478,17 @@
       <button id="game-settings-cancel" class="secondary-button" type="button" hidden>Cancel</button>
       <button id="game-settings-confirm" class="primary-button" type="button" hidden>Use these settings</button>
     </footer>
+  </dialog>
+
+  <dialog id="hub-dialog" class="dialog hub-dialog">
+    <header class="dialog-head">
+      <div>
+        <p class="dialog-kicker">Notes &amp; screenshots</p>
+        <h2 id="hub-title"></h2>
+      </div>
+      <button id="hub-close" class="icon-button" type="button" aria-label="Close">✕</button>
+    </header>
+    <div id="hub-content" class="hub-content"></div>
   </dialog>
 
   <dialog id="about-dialog" class="dialog dialog-small">
@@ -588,6 +600,7 @@
       </div>
       <div class="card-dropdown" hidden>
         <button data-action="favorite">Add to favorites</button>
+        <button data-action="notes">Notes &amp; screenshots</button>
         <button data-action="about">About &amp; controls</button>
         <button data-action="view-store" hidden>View in Store</button>
         <button data-action="settings">Game settings</button>

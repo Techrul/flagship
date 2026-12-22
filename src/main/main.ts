@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, net, protocol, session, shell } from 'electron';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -18,6 +18,8 @@ import { Rgb, parseColor, themedIcon } from './theme-icon';
 import { STORE_ADD_FORM, STORE_REPO } from '../shared/store-entry';
 import { StoreClient } from './store';
 import { deviceWords, installPermissions } from './permissions';
+import { NotesStore } from './notes';
+import { Screenshots } from './screenshots';
 
 // Serves cached thumbnails to the UI as flagship-media://thumb/<id>
 protocol.registerSchemesAsPrivileged([
@@ -40,6 +42,8 @@ let updating = false;
 let install: InstallInfo;
 let autoUpdate: AutoUpdater | null = null;
 const channel = () => effectiveChannel(settings.get().updateChannel, app.getVersion()); // set for appimage / nsis / system installs
+let notes: NotesStore;
+let screenshots: Screenshots;
 let libraryWindow: BrowserWindow | null = null;
 const playerWindows = new Map<string, BrowserWindow>();
 
@@ -50,6 +54,7 @@ const playerWindows = new Map<string, BrowserWindow>();
 const deferFullscreenWhileLoading =
   (process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY)) ||
   !!process.env.FLAGSHIP_DEFER_FULLSCREEN; // lets the smoke test try it anywhere
+const overlayOpen = new WeakSet<BrowserWindow>(); // game windows showing the overlay (Shift+Tab)
 const playerLoad = new WeakMap<BrowserWindow, { loaded: boolean; pending: boolean }>();
 
 function setPending(win: BrowserWindow, pending: boolean): void {
@@ -186,9 +191,15 @@ function stepScale(step: 1 | -1 | 0): void {
 // something inside a game page escaped Scratch's rules, it couldn't remove games, change settings or uninstall.
 const GAME_WINDOW_CHANNELS = new Set([
   'game:get', 'game:project', 'game:effective-settings', 'settings:get', 'theme:accent',
-  'player:loaded', 'player:toggle-fullscreen', 'player:is-fullscreen',
+  'player:loaded', 'player:toggle-fullscreen', 'player:is-fullscreen', 'player:overlay', 'game:open-on-scratch',
+  'notes:list', 'notes:save', 'notes:delete',
+  'shots:list', 'shots:take', 'shots:delete', 'shots:copy', 'shots:show',
 ]);
-const GAME_SCOPED = new Set(['game:get', 'game:project', 'game:effective-settings']);
+const GAME_SCOPED = new Set([
+  'game:get', 'game:project', 'game:effective-settings', 'game:open-on-scratch',
+  'notes:list', 'notes:save', 'notes:delete',
+  'shots:list', 'shots:take', 'shots:delete', 'shots:copy', 'shots:show',
+]);
 
 function gameIdOf(sender: Electron.WebContents): string | null {
   for (const [id, win] of playerWindows) if (!win.isDestroyed() && win.webContents === sender) return id;
@@ -214,6 +225,24 @@ function listen(channel: string, listener: (event: Electron.IpcMainEvent, ...arg
   ipcMain.on(channel, (event, ...args) => {
     if (allowed(event.sender, channel, args)) listener(event, ...args);
   });
+}
+
+/** Waits until captures show the page as it is now. A capture can hand back a frame from a moment ago, which would
+ *  put the overlay that was just hidden into the picture. So a tiny marker is shown until a capture has it, then
+ *  taken away until a capture doesn't: every capture after that is newer than the hiding. */
+async function freshFrame(contents: Electron.WebContents, x: number, y: number, zoom: number): Promise<void> {
+  const seen = async (): Promise<boolean> => {
+    const pixels = (await contents.capturePage({ x, y, width: 4, height: 4 })).toBitmap(); // BGRA
+    const near = (i: number, value: number) => Math.abs((pixels[i] ?? 0) - value) < 24;
+    return near(0, 254) && near(1, 1) && near(2, 253);
+  };
+  const until = async (wanted: boolean) => {
+    const giveUp = Date.now() + 3000; // a stuck picture shouldn't mean no picture
+    while (Date.now() < giveUp && (await seen()) !== wanted) await new Promise((done) => { setTimeout(done, 10); });
+  };
+  const marker = await contents.insertCSS(`html::after { content: '' !important; position: fixed !important; z-index: 2147483647 !important; left: ${x / zoom - 1}px !important; top: ${y / zoom - 1}px !important; width: 8px !important; height: 8px !important; background: rgb(253, 1, 254) !important; }`);
+  try { await until(true); } finally { await contents.removeInsertedCSS(marker); }
+  await until(false);
 }
 
 function openPlayer(id: string): BrowserWindow {
@@ -270,7 +299,8 @@ function openPlayer(id: string): BrowserWindow {
     // F11 also reaches the page (it does nothing there by default), so the "going fullscreen once it's loaded" note
     // can flip the moment the key is pressed, even while loading keeps the page slow to hear from main.
     if (input.type === 'keyDown' && input.key === 'F11' && !input.isAutoRepeat) togglePlayerFullscreen(win);
-    if (input.type === 'keyDown' && input.key === 'Escape' && (win.isFullScreen() || playerLoad.get(win)?.pending)) setPlayerFullscreen(win, false);
+    // With the overlay open, Esc closes that instead (the page does it).
+    if (input.type === 'keyDown' && input.key === 'Escape' && !overlayOpen.has(win) && (win.isFullScreen() || playerLoad.get(win)?.pending)) setPlayerFullscreen(win, false);
   });
   const tellFullscreen = () => { if (!win.isDestroyed()) win.webContents.send('player:fullscreen-changed', win.isFullScreen()); };
   win.on('enter-full-screen', tellFullscreen);
@@ -363,7 +393,70 @@ function registerIpc(): void {
 
   handle('game:play', (_event, id: string) => { openPlayer(String(id)); });
 
-  handle('game:get', (_event, id: string) => library.get(String(id)) ?? null);
+  handle('game:get', (_event, id: string) => {
+    const game = library.get(String(id));
+    return game ? { ...game, sizeBytes: library.sizeOf(game.id) } : null;
+  });
+
+  // ----- notes and screenshots (the overlay, and the library's "Notes & screenshots") -----
+  // Other windows showing the same game's notes hear about changes; the one that made them already knows.
+  const tellOthers = (sender: Electron.WebContents, channel: string, id: string) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed() && win.webContents !== sender) win.webContents.send(channel, { id });
+    }
+  };
+  handle('notes:list', (_event, id: string) => notes.list(String(id)));
+  handle('notes:save', (event, id: string, note: unknown) => {
+    try {
+      const saved = notes.save(String(id), note);
+      tellOthers(event.sender, 'notes:changed', String(id));
+      return { ok: true, result: saved };
+    } catch (error) {
+      return { ok: false, error: (error as Error).message };
+    }
+  });
+  handle('notes:delete', (event, id: string, noteId: unknown) => {
+    notes.remove(String(id), noteId);
+    tellOthers(event.sender, 'notes:changed', String(id));
+  });
+  handle('shots:list', (_event, id: string) => screenshots.list(String(id)));
+  handle('shots:take', async (event, id: string, area: any, covered: unknown) => {
+    try {
+      const win = playerWindowOf(event.sender);
+      if (!win) throw new Error('Screenshots are taken from a game window.');
+      // The page's measurements are in its own pixels, so its zoom has to be counted in. The page keeps them inside
+      // itself: the window's own idea of its size can be out of date in fullscreen.
+      const zoom = event.sender.getZoomFactor();
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(0, Math.round(v * zoom)), 16384) : 0);
+      const [x, y, width, height] = [num(area?.x), num(area?.y), num(area?.width), num(area?.height)];
+      if (width < 1 || height < 1) throw new Error("There's nothing to take a picture of yet.");
+      if (covered) await freshFrame(event.sender, x, y, zoom);
+      const image = await event.sender.capturePage({ x, y, width, height });
+      if (image.isEmpty()) throw new Error('The picture came out empty. Try again.');
+      const shot = screenshots.save(String(id), image.toPNG());
+      tellOthers(event.sender, 'shots:changed', String(id));
+      return { ok: true, result: shot };
+    } catch (error) {
+      return { ok: false, error: (error as Error).message };
+    }
+  });
+  handle('shots:delete', (event, id: string, file: unknown) => {
+    screenshots.remove(String(id), file);
+    tellOthers(event.sender, 'shots:changed', String(id));
+  });
+  handle('shots:copy', async (_event, id: string, file: unknown) => {
+    const full = screenshots.resolve(String(id), file);
+    if (!full) return false;
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([fs.readFileSync(full)], { type: 'image/png' }) })]);
+    return true;
+  });
+  handle('shots:show', async (_event, id: string, file: unknown) => {
+    const full = screenshots.resolve(String(id), file);
+    if (full) return shell.showItemInFolder(full);
+    const dir = screenshots.dir(String(id));
+    fs.mkdirSync(dir, { recursive: true });
+    await shell.openPath(dir);
+  });
 
   // The player asks for its project file; it comes back as raw bytes.
   handle('game:project', (_event, id: string) => library.readProjectAsync(String(id)));
@@ -381,6 +474,10 @@ function registerIpc(): void {
   listen('player:toggle-fullscreen', (event) => {
     const win = playerWindowOf(event.sender);
     if (win) togglePlayerFullscreen(win);
+  });
+  listen('player:overlay', (event, open: unknown) => {
+    const win = playerWindowOf(event.sender);
+    if (win) { if (open === true) overlayOpen.add(win); else overlayOpen.delete(win); }
   });
   handle('player:is-fullscreen', (event) => playerWindowOf(event.sender)?.isFullScreen() ?? false);
   listen('player:loaded', (event) => {
@@ -648,6 +745,11 @@ function registerMediaProtocol(): void {
       return store.thumbnail(id).then((file) =>
         file ? net.fetch(pathToFileURL(file).toString()) : new Response('Not found', { status: 404 }));
     }
+    if (url.host === 'shot') {
+      const [gameId, file] = id.split('/');
+      const full = screenshots.resolve(gameId, file);
+      return full ? net.fetch(pathToFileURL(full).toString()) : new Response('Not found', { status: 404 });
+    }
     if (url.host !== 'thumb' || !/^\d{1,12}$/.test(id)) {
       return new Response('Not found', { status: 404 });
     }
@@ -690,6 +792,8 @@ app.whenReady().then(async () => {
     },
   });
   library = new Library(path.join(app.getPath('userData'), 'library'));
+  notes = new NotesStore((id) => (library.has(id) ? library.gameDir(id) : null));
+  screenshots = new Screenshots(path.join(app.getPath('userData'), 'screenshots'));
   settings = new SettingsStore(app.getPath('userData'));
   customThemes = new CustomThemes(path.join(app.getPath('userData'), 'themes'));
   store = new StoreClient(path.join(app.getPath('userData'), 'store-cache'), storeFetch());

@@ -54,7 +54,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'While you play',
-    text: 'F11 goes fullscreen, Shift+click the green flag for turbo mode, and Ctrl+W quits the game.',
+    text: 'Shift+Tab opens the overlay for notes and screenshots, F11 goes fullscreen, and Ctrl+W quits the game.',
     mood: 'curious',
   },
   {

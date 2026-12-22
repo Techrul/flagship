@@ -4,9 +4,10 @@
   <meta charset="UTF-8">
   <!-- The TurboWarp compiler needs 'unsafe-eval'; Scratch loads assets from blob:/data: URLs. -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self' blob: data:; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' flagship-media:; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:">
+        content="default-src 'self' blob: data:; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' flagship-media:; img-src 'self' blob: data: flagship-media:; media-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src 'self' blob:">
   <title>Flagship</title>
   <link rel="stylesheet" href="../shared/themes.css">
+  <link rel="stylesheet" href="../shared/hub.css">
   <link rel="stylesheet" href="player.css">
 </head>
 <body>
@@ -22,11 +23,12 @@
     </button>
     <h1 id="title" class="title">Loading…</h1>
     <button id="turbo" class="control wide turbo" title="Turbo mode is on. Click to turn it off (or Shift+click the green flag)" hidden>⚡ Turbo</button>
+    <button id="overlay-button" class="control wide" title="Notes, screenshots and game details (Shift+Tab)"><i data-icon="layers"></i><span>Overlay</span></button>
     <button id="fullscreen" class="control wide" title="Fullscreen (F11)">⛶ Fullscreen</button>
     <button id="quit" class="control wide quit" title="Quit game (Ctrl+W)">✕ Quit</button>
   </header>
 
-  <div id="fs-hint" class="fs-hint" hidden>Push the mouse to the top edge for controls · F11 to exit</div>
+  <div id="fs-hint" class="fs-hint" hidden>Push the mouse to the top edge for controls · Shift+Tab for notes · F11 to exit</div>
 
   <div id="stage-wrap" class="stage-wrap">
     <div id="stage" class="stage"></div>
@@ -63,6 +65,9 @@
       </div>
     </div>
   </div>
+
+  <div id="hub" class="hub" role="dialog" aria-modal="true" aria-label="Overlay" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="vendor/scaffolding-min.js"></script>
   <script src="vendor/addons.js"></script>

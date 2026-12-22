@@ -582,8 +582,8 @@ function initUninstall(): void {
     confirmButton.textContent = 'Uninstall';
     deleteData.hidden = plan.mode !== 'run';
     $('uninstall-data-label').textContent = plan.mode === 'run'
-      ? 'Also delete my library, notes, saves and settings'
-      : 'Your library, notes and settings are kept here. Delete this folder too if you want them gone:';
+      ? 'Also delete my library, notes, screenshots, saves and settings'
+      : 'Your library, notes, screenshots and settings are kept here. Delete this folder too if you want them gone:';
     $('uninstall-cancel').textContent = plan.mode === 'run' ? 'Cancel' : 'Close';
     dialog.showModal();
   });
@@ -598,7 +598,7 @@ function initUninstall(): void {
     setTimeout(() => ($('uninstall-copy').textContent = 'Copy'), 1500);
   });
   confirmButton.addEventListener('click', async () => {
-    if (deleteData.checked && !(await ask('Delete your whole library, notes and settings?', { detail: "This can't be undone.", confirm: 'Delete everything', danger: true }))) return;
+    if (deleteData.checked && !(await ask('Delete your whole library, notes, screenshots and settings?', { detail: "This can't be undone.", confirm: 'Delete everything', danger: true }))) return;
     confirmButton.disabled = true;
     confirmButton.textContent = 'Uninstalling…';
     error.hidden = true;
