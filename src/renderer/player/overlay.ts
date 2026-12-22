@@ -1,18 +1,16 @@
-// The overlay: Shift+Tab over a running game brings up notes, screenshots and the game's details.
+// The overlay: Shift+Tab over a running game dims it and brings up floating windows (notes, screenshots, the game's
+// details) with a dock to toggle them at the bottom, laid out like the overlay people know from Steam.
 // The game is paused behind it (player.ts does that through onOpen / onClose), and no key pressed while it's
 // open reaches the game.
 import { api, Game } from '../shared/api';
 import { renderAbout } from '../shared/about';
-import { createHub } from '../shared/hub';
 import { button, el } from '../shared/hub-parts';
 import { createNotesPanel } from '../shared/notes-panel';
 import { createShotsPanel, shotUrl } from '../shared/shots-panel';
+import { icon } from '../shared/icons';
+import { createWindows } from './windows';
 import { formatBytes } from '../../shared/downloads';
 import { resolveProfile } from '../../shared/settings';
-
-const TAB_KEY = 'flagship:overlay-tab';
-const remembered = () => { try { return localStorage.getItem(TAB_KEY) ?? 'notes'; } catch { return 'notes'; } };
-const remember = (tab: string) => { try { localStorage.setItem(TAB_KEY, tab); } catch { /* only a convenience */ } };
 
 function hours(seconds: number): string {
   if (seconds < 60) return 'Less than a minute';
@@ -77,7 +75,7 @@ export function createOverlay(gameId: string, hooks: {
       }, covered);
       document.body.classList.remove('taking-shot');
       if (!result.ok) return showToast(`Couldn't save the screenshot: ${result.error}`);
-      if (isOpen && hub.current === 'shots') await shots.show();
+      if (isOpen && windows.isOpen('shots')) await shots.show();
       showToast('Screenshot saved', result.result.file);
     } catch (error) {
       showToast(`Couldn't save the screenshot: ${(error as Error).message}`);
@@ -110,7 +108,6 @@ export function createOverlay(gameId: string, hooks: {
     const tweaks = Object.keys(game.settings ?? {}).length;
     const rows: [string, string][] = [
       ['Creator', game.author],
-      ['This session', hours(sessionSeconds())],
       ['Total playtime', hours(game.playtimeSeconds + sessionSeconds())],
       ['Last played', day(game.lastPlayedAt)],
       ['Added', day(game.addedAt)],
@@ -127,36 +124,51 @@ export function createOverlay(gameId: string, hooks: {
     return list;
   }
 
-  // ----- the window over the game -----
+  // ----- what's over the game: clock and Exit top left, the game's name, Back to game top right, the dock, the windows -----
+  const root = document.getElementById('hub')!;
   const notes = createNotesPanel(gameId);
   const shots = createShotsPanel(gameId, takeScreenshot);
-  const hub = createHub([
-    { id: 'notes', label: 'Notes', icon: 'note', element: notes.element, show: notes.show },
-    { id: 'shots', label: 'Screenshots', icon: 'camera', element: shots.element, show: shots.show },
-    { id: 'details', label: 'Game details', icon: 'info', element: details, show: showDetails },
-  ], (tab) => { notes.flush(); remember(tab); });
+  const windows = createWindows(root, [
+    { id: 'details', label: 'Game details', icon: 'info', element: details, show: showDetails,
+      place: { x: 0.02, y: 0.58, w: 300, h: 460, open: true }, minWidth: 240, minHeight: 180 },
+    { id: 'notes', label: 'Notes', icon: 'note', element: notes.element, show: notes.show, hide: notes.flush, focus: notes.focus,
+      place: { x: 0.95, y: 0.5, w: 540, h: 380, open: true }, minWidth: 280, minHeight: 300 },
+    { id: 'shots', label: 'Screenshots', icon: 'camera', element: shots.element, show: shots.show,
+      place: { x: 0.6, y: 0.85, w: 560, h: 420, open: false }, minWidth: 300, minHeight: 260 },
+  ]);
 
-  const root = document.getElementById('hub')!;
-  const card = el('div', 'hub-card');
+  const time = el('b', 'hub-time');
+  const date = el('span');
+  const session = el('span');
+  const exit = button('Exit game', '', 'x', () => window.close());
+  const status = el('div', 'hub-status');
+  status.append(time, date, session, exit);
+  const title = el('h2', 'hub-title');
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'hub-back';
+  const backText = el('span', 'hub-back-text');
+  const backLabel = el('b');
+  backLabel.textContent = 'Back to game';
+  const backKey = el('small');
+  backKey.textContent = '(Shift+Tab)';
+  backText.append(backLabel, backKey);
+  const backIcon = el('span', 'hub-back-x');
+  backIcon.append(icon('x'));
+  back.append(backText, backIcon);
+  back.addEventListener('click', () => close());
   const head = el('header', 'hub-head');
-  const title = el('h2');
-  const clock = el('span', 'hub-clock');
-  const closeButton = button('Back to game', 'primary', 'play', () => close());
-  head.append(title, clock, closeButton);
-  const foot = el('footer', 'hub-foot');
-  for (const [key, what] of [['Shift+Tab', 'open or close'], ['F12', 'screenshot'], ['Esc', 'back']]) {
-    const kbd = el('kbd');
-    kbd.textContent = key;
-    foot.append(kbd, ` ${what}`);
-  }
-  card.append(head, hub.tabs, hub.body, foot);
-  root.append(card);
-  // Clicking outside the card goes back to the game.
-  root.addEventListener('pointerdown', (event) => { if (event.target === root) close(); });
+  head.append(status, title, back);
+  root.prepend(head);
+  root.append(windows.dock);
 
   let clockTimer: number | undefined;
   const tick = () => {
-    clock.textContent = `${new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · played ${hours(sessionSeconds()).toLowerCase()}`;
+    const now = new Date();
+    const minutes = Math.floor(sessionSeconds() / 60);
+    time.textContent = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    date.textContent = now.toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
+    session.textContent = `${minutes < 60 ? `${minutes} minute${minutes === 1 ? '' : 's'}` : hours(sessionSeconds())} this session`;
   };
   const behind = () => document.querySelectorAll<HTMLElement>('.controls, #stage-wrap');
 
@@ -170,15 +182,18 @@ export function createOverlay(gameId: string, hooks: {
     tick();
     clockTimer = window.setInterval(tick, 10_000);
     behind().forEach((part) => { part.inert = true; }); // Tab stays inside the overlay
+    document.body.classList.add('overlay-open');
     root.hidden = false;
-    void hub.select(remembered()).then(() => { if (isOpen && hub.current === 'notes') notes.focus(); });
+    root.focus(); // until a window takes it
+    void windows.showAll();
   }
 
   function close(): void {
     if (!isOpen) return;
     isOpen = false;
     uncoveredAt = performance.now();
-    notes.flush();
+    windows.hideAll();
+    document.body.classList.remove('overlay-open');
     window.clearInterval(clockTimer);
     root.hidden = true;
     behind().forEach((part) => { part.inert = false; });
@@ -207,7 +222,7 @@ export function createOverlay(gameId: string, hooks: {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!event.repeat && !(hub.current === 'shots' && shots.back())) close();
+      if (!event.repeat && !(windows.front === 'shots' && shots.back())) close();
     }
   }, true);
   // While it's open, nothing typed reaches the game (which listens on the document).

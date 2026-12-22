@@ -1,4 +1,4 @@
-/* Notes, screenshots and game details: the overlay in a game (player/overlay.ts) and the library's
+/* Notes, screenshots and game details: the windows of the overlay in a game (player/overlay.ts) and the library's
    "Notes & screenshots" dialog. Plus the creator's instructions ("about"), which both windows show. */
 
 .about-part { margin-top: 12px; }
@@ -37,7 +37,7 @@
 .hub-tab .icon { width: 17px; height: 17px; }
 .hub-tab:hover { color: var(--text); }
 .hub-tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
-.hub-body { flex: 1; min-height: 0; display: flex; }
+.hub-body { flex: 1; min-height: 0; display: flex; container-type: inline-size; }
 .hub-body > * { flex: 1; min-width: 0; min-height: 0; }
 .hub-body [hidden] { display: none; }
 
@@ -100,11 +100,12 @@
 .details-about .about-text { max-height: none; -webkit-mask-image: none; } /* there's room to show it all */
 .details-about .about-more { display: none; }
 
-/* Narrow windows: side by side becomes one under the other. */
-@media (max-width: 640px) {
+/* When the window (or dialog) they're in is narrow: side by side becomes one under the other. */
+@container (max-width: 480px) {
   .notes { flex-direction: column; }
   .notes-side { width: auto; border-right: none; border-bottom: 1px solid var(--border); max-height: 34%; }
   .details { flex-direction: column; }
   .details-side { width: 100%; }
+  .details-art { aspect-ratio: auto; height: 120px; }
 }
 @media (prefers-reduced-motion: reduce) { .shot { transition: none; } }

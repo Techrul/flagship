@@ -29,7 +29,7 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 - **Downloads** page: games download one at a time in a queue, with pause, resume, cancel, retry, speed and time left
 - **Library** with thumbnails, playtime tracking, how much space each game takes, a **favorites** shelf, sorting (recently added/played, A–Z, most played, size, or drag them into your own order) and a card size slider
 - **Cloud-variable saves** are kept on your computer, per game
-- **Overlay** (<kbd>Shift</kbd> <kbd>Tab</kbd> in a game): **notes** for save codes and tips, **screenshots** (<kbd>F12</kbd>) and **game details**, without leaving the game
+- **Overlay** (<kbd>Shift</kbd> <kbd>Tab</kbd> in a game) with floating windows you can move around: **notes** for save codes and tips, **screenshots** (<kbd>F12</kbd>) and **game details**, without leaving the game
 - **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off
 - **Setting profiles**: every TurboWarp option (FPS, interpolation, turbo, clone limits, stage size, controller support, mouse lock…) explained in plain English
   - **Enhanced** (default): smoother and faster than vanilla, and **almost** never breaks a game

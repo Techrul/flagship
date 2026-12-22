@@ -1,5 +1,4 @@
-// A row of tabs with one screen under it: the overlay in a game (Notes, Screenshots, Game details) and the
-// library's "Notes & screenshots" dialog.
+// A row of tabs with one screen under it: the library's "Notes & screenshots" dialog.
 import { withIcon } from './icons';
 import { el } from './hub-parts';
 

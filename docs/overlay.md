@@ -2,7 +2,20 @@
 
 Press <kbd>Shift</kbd> <kbd>Tab</kbd> while playing (or click **Overlay** in the top bar). The game pauses while it's
 open and carries on when you close it, unless you had already paused it yourself. <kbd>Shift</kbd> <kbd>Tab</kbd>,
-<kbd>Esc</kbd> or **Back to game** closes it, and it opens on the tab you used last.
+<kbd>Esc</kbd> or **Back to game** closes it.
+
+If you've used Steam's overlay, you know this one. Notes, screenshots and game details are **floating windows**, and
+the buttons at the bottom open and close them.
+
+| Do this | How |
+|---|---|
+| Move a window | Drag its title bar |
+| Resize a window | Drag its sides, bottom or bottom corners |
+| Bring a window to the front | Click it |
+| Move or resize with the keyboard | <kbd>Tab</kbd> to the title bar, then the arrow keys (with <kbd>Shift</kbd> to resize) |
+
+Flagship remembers which windows are open, where they are and how big, the same for every game. The clock, how long
+you've been playing and **Exit game** are at the top left.
 
 ## Notes
 
@@ -16,7 +29,7 @@ For save codes, tips, or where you left off. Each game has its own notes, as man
 ## Screenshots
 
 <kbd>F12</kbd> takes one at any time, even with the overlay closed. It's only the game: Flagship's own buttons and the
-overlay aren't in it. In the **Screenshots** tab, click one to see it big, copy it, find it in its folder or delete it.
+overlay aren't in it. In the **Screenshots** window, click one to see it big, copy it, find it in its folder or delete it.
 
 Screenshots are the size the game is on your screen, so take them in fullscreen for bigger ones.
 

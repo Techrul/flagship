@@ -244,21 +244,60 @@ body { display: flex; flex-direction: column; }
 /* ---------- the overlay (Shift+Tab): notes, screenshots, game details ---------- */
 #overlay-button { display: inline-flex; align-items: center; gap: 6px; }
 #overlay-button .icon { width: 16px; height: 16px; }
-.hub {
-  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px;
-  background: var(--overlay); backdrop-filter: blur(4px); animation: hub-in 0.14s ease-out;
-}
-.hub-card {
-  display: flex; flex-direction: column; width: min(980px, 100%); height: min(680px, 100%); overflow: hidden;
-  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-lift);
-}
-.hub-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 6px; }
-.hub-head h2 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hub-clock { flex: 1; color: var(--text-dim); font-size: 13px; white-space: nowrap; }
-.hub-foot { padding: 9px 16px; border-top: 1px solid var(--border); color: var(--text-dim); font-size: 12px; }
-.hub-foot kbd { padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text); font: inherit; font-weight: 600; }
-.hub-foot kbd:not(:first-child) { margin-left: 14px; }
-@media (max-width: 640px) { .hub-clock { display: none; } .hub-head h2 { flex: 1; } }
+/* Laid out like the overlay people know from Steam: the game dimmed behind it, clock top left, Back to game top
+   right, a dock at the bottom, and floating windows. */
+.hub { position: fixed; inset: 0; z-index: 50; overflow: hidden; background: var(--overlay); color: var(--text); outline: none; animation: hub-in 0.14s ease-out; }
+.overlay-open .controls, .overlay-open .fs-hint { visibility: hidden; } /* the overlay's own buttons are there instead */
+.hub-head { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; gap: 16px; padding: 18px 20px; pointer-events: none; }
+.hub-head button { pointer-events: auto; }
+.hub-status { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 13px; color: var(--text-dim); white-space: nowrap; }
+.hub-time { font-size: 21px; font-weight: 750; color: var(--text); font-variant-numeric: tabular-nums; }
+.hub-status .hub-button { margin-top: 8px; }
+.hub-status .hub-button:hover { border-color: var(--danger); color: var(--danger); }
+.hub-title { min-width: 0; margin: 0; font-size: 30px; font-weight: 800; line-height: 1.15; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hub-back { justify-self: end; align-self: start; display: flex; align-items: center; gap: 14px; padding: 0; border: none; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.hub-back-text { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; white-space: nowrap; }
+.hub-back b { font-size: 19px; font-weight: 750; }
+.hub-back small { font-size: 13px; color: var(--text-dim); }
+.hub-back-x { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); transition: background 0.12s ease, color 0.12s ease; }
+.hub-back-x .icon { width: 22px; height: 22px; }
+.hub-back:hover .hub-back-x { background: var(--accent); color: var(--accent-text); }
+.hub-back:focus-visible, .dock-button:focus-visible, .win-close:focus-visible, .win-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 760px) { .hub-title { font-size: 20px; } .hub-back-text { display: none; } }
+
+.dock { position: absolute; left: 50%; bottom: 22px; z-index: 40; transform: translateX(-50%); display: flex; gap: 10px; }
+.dock-button { position: relative; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); cursor: pointer; transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease; }
+.dock-button .icon { width: 23px; height: 23px; }
+.dock-button:hover { background: var(--surface-hover); border-color: var(--accent); }
+.dock-button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.dock-tip { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 0.12s ease; }
+.dock-button:hover .dock-tip, .dock-button:focus-visible .dock-tip { opacity: 1; }
+
+.win { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-lift); }
+.win[hidden] { display: none; }
+.win.front { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.win-bar { display: flex; align-items: center; gap: 9px; flex-shrink: 0; padding: 7px 7px 7px 13px; border-bottom: 1px solid var(--border); border-radius: var(--radius) var(--radius) 0 0; cursor: grab; touch-action: none; user-select: none; }
+.dragging .win-bar { cursor: grabbing; }
+.dragging { user-select: none; }
+.win-bar .icon { width: 17px; height: 17px; flex-shrink: 0; color: var(--text-dim); }
+.win.front .win-bar > .icon { color: var(--accent); }
+.win-bar h3 { flex: 1; min-width: 0; margin: 0; font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win-close { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: none; border-radius: var(--radius-control); background: none; color: var(--text-dim); cursor: pointer; }
+.win-close:hover { background: var(--surface-hover); }
+.win-close:hover .icon { color: var(--text); }
+.win-body { flex: 1; min-height: 0; display: flex; overflow: hidden; border-radius: 0 0 var(--radius) var(--radius); container-type: inline-size; }
+.win-body > * { flex: 1; min-width: 0; min-height: 0; }
+.win-body [hidden] { display: none; }
+/* Invisible edges to resize by; the bottom right corner shows a grip. */
+.win-edge { position: absolute; touch-action: none; }
+.win-edge-e, .win-edge-w { top: 44px; bottom: 12px; width: 8px; cursor: ew-resize; }
+.win-edge-e { right: -4px; }
+.win-edge-w { left: -4px; }
+.win-edge-s { left: 12px; right: 16px; bottom: -4px; height: 8px; cursor: ns-resize; }
+.win-edge-se, .win-edge-sw { bottom: -4px; width: 18px; height: 18px; }
+.win-edge-sw { left: -4px; cursor: nesw-resize; }
+.win-edge-se { right: -4px; cursor: nwse-resize; }
+.win-edge-se::after { content: ''; position: absolute; right: 8px; bottom: 8px; width: 7px; height: 7px; border-right: 2px solid var(--text-dim); border-bottom: 2px solid var(--text-dim); opacity: 0.7; }
 @keyframes hub-in { from { opacity: 0; } }
 
 .toast {
@@ -271,5 +310,4 @@ body { display: flex; flex-direction: column; }
 
 /* While a screenshot is taken, everything of Flagship's that covers the game is out of the picture. */
 .taking-shot .hub, .taking-shot .toast, .taking-shot .overlay, .taking-shot .fs-hint, :root.fullscreen .taking-shot .controls { visibility: hidden !important; }
-.taking-shot .hub { backdrop-filter: none; }
 @media (prefers-reduced-motion: reduce) { .hub, .toast { animation: none; } }

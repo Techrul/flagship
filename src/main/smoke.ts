@@ -156,10 +156,9 @@ export async function runSmokeTest(ctx: {
     log('before:', await pjs('window.__flagshipState'));
     keys('key shift+Tab'); await wait(500);
     log('while loading:', await pjs(`window.__flagshipState + ' | hub ' + !document.getElementById('hub').hidden`));
-    await pjs(`document.querySelector('[data-tab="notes"]').click(); document.querySelector('.hub-empty .hub-button')?.click()`); await wait(300);
+    await pjs(`document.querySelector('.win[data-window="notes"] .hub-empty .hub-button').click()`); await wait(300);
     keys('type --delay 10 "typed while loading"'); await wait(900);
     await shot(p, 'small-notes');
-    await pjs(`document.querySelector('[data-tab="details"]').click()`); await wait(400); await shot(p, 'small-details');
     for (let i = 0; i < 600 && !/ready|running|paused/.test(await pjs('window.__flagshipState')); i++) await wait(100);
     await wait(500);
     log('loaded under the overlay:', await pjs(`window.__flagshipState + ' | hub ' + !document.getElementById('hub').hidden`));
@@ -180,6 +179,15 @@ export async function runSmokeTest(ctx: {
     const p = ctx.openPlayer('104');
     p.setSize(1000, 800);
     const pjs = (code: string) => p.webContents.executeJavaScript(code);
+    // A window's place on the page, and real mouse drags from one point of the page to another.
+    const at = (id: string) => pjs(`(() => { const w = document.querySelector('.win[data-window="${id}"]'); if (w.hidden) return null; const r = w.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), front: w.classList.contains('front') }; })()`);
+    const drag = async (x: number, y: number, dx: number, dy: number) => {
+      const c = p.getContentBounds();
+      keys(`mousemove ${c.x + x} ${c.y + y}`); await wait(80); keys('mousedown 1'); await wait(80);
+      for (let k = 1; k <= 5; k++) { keys(`mousemove ${Math.round(c.x + x + (dx * k) / 5)} ${Math.round(c.y + y + (dy * k) / 5)}`); await wait(40); }
+      keys('mouseup 1'); await wait(150);
+    };
+    const dock = (id: string) => pjs(`document.querySelector('.dock-button[data-window="${id}"]').click()`);
     const hub = `(document.getElementById('hub').hidden ? 'closed' : 'open')`;
     for (let i = 0; i < 100 && !/ready|running/.test(await pjs(`window.__flagshipState || ''`).catch(() => '')); i++) await wait(100);
     p.focus(); await wait(300);
@@ -193,7 +201,8 @@ export async function runSmokeTest(ctx: {
     log('Shift+Tab:', await pjs(hub), '|', await pjs(game));
     keys('keyup d');
     await shot(p, 'overlay-notes-empty');
-    await pjs(`document.querySelector('.hub-empty .hub-button').click()`); await wait(200);
+    log('default windows:', JSON.stringify([await at('details'), await at('notes'), await at('shots')]));
+    await pjs(`document.querySelector('.win[data-window="notes"] .hub-empty .hub-button').click()`); await wait(200);
     keys('type --delay 15 "LVL7-x9Qa save code"'); await wait(100);
     log('typed:', await pjs(`document.querySelector('.note-text-box').value + ' | ' + document.querySelector('.note-saved').textContent`), '|', await pjs(game));
     await wait(800);
@@ -201,10 +210,43 @@ export async function runSmokeTest(ctx: {
     await pjs(`document.querySelector('.note-foot .hub-button').click()`); await wait(300);
     log('copy button:', await pjs(`document.querySelector('.note-foot .hub-button').textContent`), '| clipboard:', await (await import('electron')).clipboard.readText());
     await shot(p, 'overlay-notes');
-    await pjs(`document.querySelector('[data-tab="details"]').click()`); await wait(500);
+    log('fits without scrolling to View on Scratch:', await pjs(`(() => { const b = document.querySelector('.details-side .hub-button').getBoundingClientRect(); return b.bottom < document.querySelector('.win[data-window="details"]').getBoundingClientRect().bottom; })()`));
+    // Drag, resize by the corner and the left edge, push it off the page (it stays in), raise by clicking.
+    let n = await at('notes');
+    await drag(n.x + 120, n.y + 20, -90, 60);
+    log('dragged by -90, 60:', JSON.stringify(n), '→', JSON.stringify(await at('notes')));
+    n = await at('notes');
+    await drag(n.x + n.w - 5, n.y + n.h - 5, 60, 40);
+    log('corner by 60, 40 →', JSON.stringify(await at('notes')));
+    n = await at('notes');
+    await drag(n.x, n.y + 150, 700, 0);
+    log('left edge pushed far right (stops at the minimum) →', JSON.stringify(await at('notes')));
+    n = await at('notes');
+    await drag(n.x + 100, n.y + 20, 900, -900);
+    log('thrown off the top right →', JSON.stringify(await at('notes')));
+    n = await at('notes');
+    await drag(n.x + 100, n.y + 20, -640, 260);
+    const d = await at('details');
+    log('notes over details, front:', (await at('notes')).front, '| details front', d.front);
+    await drag(d.x + 60, d.y + d.h - 40, 0, 0);
+    log('after clicking details, front:', (await at('details')).front);
+    await shot(p, 'overlay-stacked');
+    await pjs(`document.querySelector('.win[data-window="notes"] .win-bar').focus()`);
+    n = await at('notes'); keys('key Right'); keys('key shift+Down'); await wait(150);
+    log('arrow keys:', JSON.stringify(n), '→', JSON.stringify(await at('notes')));
+    // Remembered while closed, and it follows its corner when the game window changes size.
+    n = await at('notes'); keys('key shift+Tab'); await wait(300); keys('key shift+Tab'); await wait(300);
+    log('same place after closing and opening:', JSON.stringify(await at('notes')) === JSON.stringify({ ...n, front: (await at('notes')).front }));
+    p.setSize(720, 480); await wait(500);
+    log('smallest window:', JSON.stringify([await at('details'), await at('notes')]), await pjs(`innerWidth + 'x' + innerHeight`));
+    await shot(p, 'overlay-small');
+    p.setSize(1000, 800); await wait(500);
+    log('back to full size:', JSON.stringify(await at('notes')) === JSON.stringify({ ...n, front: (await at('notes')).front }));
     log('details:', await pjs(`[...document.querySelectorAll('.details-facts > *')].map((e) => e.textContent).join(' ')`));
     await shot(p, 'overlay-details');
-    await pjs(`document.querySelector('[data-tab="shots"]').click()`); await wait(300);
+    await dock('notes'); await wait(200);
+    log('notes closed from the dock:', await at('notes'), await pjs(`document.querySelector('.dock-button[data-window="notes"]').getAttribute('aria-pressed')`));
+    await dock('shots'); await wait(300);
     await shot(p, 'overlay-shots-empty');
     keys('key F12'); await wait(1200);
     log('F12 in the overlay:', await pjs(`document.getElementById('toast').textContent + ' | grid ' + document.querySelectorAll('.shot').length + ' | ' + ${hub}`));
@@ -238,7 +280,7 @@ export async function runSmokeTest(ctx: {
     await pjs(`window.__flagshipVm.setPaused(false)`);
     // Typing and closing the window straight away still saves.
     keys('key shift+Tab'); await wait(300);
-    await pjs(`document.querySelector('[data-tab="notes"]').click()`); await wait(300);
+    await dock('notes'); await wait(300);
     await pjs(`document.querySelector('.note-text-box').focus()`);
     keys('key ctrl+End'); keys('type --delay 5 " END"');
     for (let i = 0; i < 40 && !(await pjs(`document.querySelector('.note-text-box').value`)).endsWith(' END'); i++) await wait(10);
