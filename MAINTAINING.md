@@ -39,7 +39,7 @@ On a stable release, CI updates these:
 |---|---|---|
 | Scoop | Commits `bucket/flagship.json` to `main` | none |
 | Homebrew | Commits `Casks/flagship.rb` to `main` | none |
-| winget | Opens a PR to `microsoft/winget-pkgs` | `WINGET_TOKEN` repo secret (classic token, `public_repo` scope) |
+| winget | Opens a PR to `microsoft/winget-pkgs` (skipped while Flagship's first one still waits for a moderator) | `WINGET_TOKEN` repo secret (classic token, `public_repo` scope) |
 | AUR | Pushes `packaging/aur/PKGBUILD` to `flagship-bin` | ⏸️ AUR registration is paused. When it reopens: make an [AUR account](https://aur.archlinux.org/register), add an SSH key, then add `AUR_SSH_PRIVATE_KEY` and `AUR_EMAIL` repo secrets |
 
 Without the secrets, those steps are skipped with a note in the run log.

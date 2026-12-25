@@ -261,14 +261,32 @@ jobs:
       - name: winget (skipped until the WINGET_TOKEN secret is added)
         if: env.HAS_TOKEN != 'true'
         run: echo "::notice::winget skipped. See README → Maintainer notes to set it up."
+      # New packages wait about two months for a moderator, oldest first. While ours waits, another pull request for
+      # every release would only add to the pile. Once Flagship is in winget, every release is submitted again.
+      - name: Is an earlier submission still waiting?
+        id: queue
+        if: env.HAS_TOKEN == 'true'
+        shell: bash
+        run: |
+          if gh api repos/microsoft/winget-pkgs/contents/manifests/t/Techrul/Flagship --silent 2> error.txt; then
+            echo "Flagship is in winget, so this is a normal update."
+          elif ! grep -q "HTTP 404" error.txt; then
+            cat error.txt; exit 1 # GitHub trouble, not an answer
+          else
+            waiting="$(gh pr list --repo microsoft/winget-pkgs --state open --search "Techrul.Flagship in:title" --json number --jq '[.[].number] | sort | map("#\(.)") | join(", ")')"
+            if [ -n "$waiting" ]; then
+              echo "::notice::winget skipped: $waiting still waits for a moderator, and a new one would only add to the queue."
+              echo "waiting=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
       - uses: actions/checkout@v7
-        if: env.HAS_TOKEN == 'true'
+        if: env.HAS_TOKEN == 'true' && steps.queue.outputs.waiting != 'true'
       - uses: actions/setup-node@v7
-        if: env.HAS_TOKEN == 'true'
+        if: env.HAS_TOKEN == 'true' && steps.queue.outputs.waiting != 'true'
         with:
           node-version: 22
       - name: Submit to microsoft/winget-pkgs
-        if: env.HAS_TOKEN == 'true'
+        if: env.HAS_TOKEN == 'true' && steps.queue.outputs.waiting != 'true'
         shell: pwsh
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
