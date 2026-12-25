@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { parseProjectInput } from '../src/main/scratch';
 import { Library } from '../src/main/library';
 import { chordLabel, chordOf, chordProblem, cleanChord } from '../src/shared/keys';
+import { CollectionsStore } from '../src/main/collections';
 import { NotesStore } from '../src/main/notes';
 import { Screenshots } from '../src/main/screenshots';
 import { MAX_NOTE_TEXT, noteTitle } from '../src/shared/notes';
@@ -1416,4 +1417,40 @@ test('screenshot key: reads presses, refuses keys games need, falls back to F12'
   assert.equal(cleanChord('KeyA', 'F12'), 'F12');
   assert.equal(chordLabel('Ctrl+Shift+KeyS'), 'Ctrl+Shift+S');
   assert.equal(chordLabel('F12'), 'F12');
+});
+
+test('collections: names, members, a removed game leaves, a deleted collection keeps its games, survives restarts and bad files', () => {
+  const lib = tempLibrary();
+  lib.add(meta, project, null);
+  lib.add({ ...meta, id: '105' }, project, null);
+  const has = (id: string) => lib.has(id);
+  const c = new CollectionsStore(lib.root, has);
+  assert.deepEqual(c.list(), []);
+  const rpg = c.put(null, '  My   RPGs ', ['104', '104', '999', '../x', 5]);
+  assert.deepEqual([rpg.name, rpg.games], ['My RPGs', ['104']]);
+  const arcade = c.put(null, 'arcade', []);
+  assert.deepEqual(c.list().map((x) => x.name), ['arcade', 'My RPGs']);
+  assert.throws(() => c.put(null, 'MY rpgs', []), /already have/);
+  assert.throws(() => c.put(null, '   ', []), /name/);
+  assert.throws(() => c.put('nope', 'x', []), /doesn't exist/);
+  assert.equal(c.put(rpg.id, 'my rpgs', ['104', '105']).name, 'my rpgs'); // its own name in another case is fine
+
+  c.setGame(arcade.id, '105', true);
+  c.setGame(arcade.id, '105', true);
+  c.setGame(arcade.id, '999', true); // not in the library
+  assert.deepEqual(c.list()[0].games, ['105']);
+  c.setGame(arcade.id, '105', false);
+  assert.deepEqual(c.list()[0].games, []);
+
+  lib.remove('105');
+  c.forgetGame('105');
+  const again = new CollectionsStore(lib.root, has); // restart
+  assert.deepEqual(again.list().map((x) => [x.name, x.games]), [['arcade', []], ['my rpgs', ['104']]]);
+  again.remove(rpg.id);
+  assert.ok(lib.has('104'));
+  assert.equal(new CollectionsStore(lib.root, has).list().length, 1);
+
+  fs.writeFileSync(path.join(lib.root, 'collections.json'), '{ broken');
+  assert.deepEqual(new CollectionsStore(lib.root, has).list(), []);
+  assert.ok(fs.readdirSync(lib.root).some((f) => f.startsWith('collections.json.corrupt-')));
 });

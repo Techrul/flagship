@@ -27,7 +27,7 @@ and plays it with [TurboWarp](https://turbowarp.org/)'s fast player. No browser 
 - **Store** of hand-picked games (every one tested in Flagship): one click adds a game with settings tuned for it (list kept in [flagship-store](https://github.com/Techrul/flagship-store))
   - Staff picks, a Recommended shelf, a **Works with touch** row, search by name, creator, ID or link, and a **Try something new** dice roll for a random game you don't have yet
 - **Downloads** page: games download one at a time in a queue, with pause, resume, cancel, retry, speed and time left
-- **Library** with thumbnails, playtime tracking, how much space each game takes, a **favorites** shelf, sorting (recently added/played, A–Z, most played, size, or drag them into your own order) and a card size slider
+- **Library** with thumbnails, playtime tracking, how much space each game takes, a **favorites** shelf, **collections** (your own groups of games), sorting (recently added/played, A–Z, most played, size, or drag them into your own order) and a card size slider
 - **Cloud-variable saves** are kept on your computer, per game
 - **Overlay** (<kbd>Shift</kbd> <kbd>Tab</kbd> in a game) with floating windows you can move around: **notes** for save codes and tips, **screenshots** (<kbd>F12</kbd>) and **game details**, without leaving the game
 - **Pause button** that freezes scripts, timers and sound, then resumes exactly where you left off
@@ -64,7 +64,7 @@ Every release has a `SHA256SUMS.txt` if you want to check your download integrit
 | **Installer** | Download `…-win-x64.exe` and run it. Updates itself. |
 | **Portable** | Download `…-win-x64.zip`, unzip anywhere, run `Flagship.exe`. |
 | **Scoop** | `scoop bucket add flagship https://github.com/Techrul/flagship` then `scoop install flagship/flagship` |
-| **winget (soon)** | Submitted and waiting for Microsoft's approval. Once it's in: `winget install Techrul.Flagship` |
+| **winget (soon)** | Submitted and waiting for Microsoft's approval, which takes about two months. Once it's in: `winget install Techrul.Flagship` |
 
 **"Windows protected your PC"?** Flagship isn't signed with a paid certificate cause I don't got money like that. Click **More info → Run anyway**.
 
@@ -199,7 +199,7 @@ Every variable, light themes, backgrounds and styling specific parts: see the [c
 | v0.5 | ✅ Self-updating, beta channel, uninstall button, favorites, sorting |
 | v0.6 | ✅ **Store** of hand-picked games, staff picks, Try something new |
 | v0.7 | ✅ Penny the mascot, welcome tour, Downloads page, storage per game, per-game usernames, start in fullscreen, smoother fullscreen and loading |
-| Next | Overlay with per-game notes, screenshots and game details (in the beta), collections |
+| Next | Overlay with per-game notes, screenshots and game details, collections (all in the beta) |
 | Then | Search Scratch, studio import, on-screen touch controls |
 | Then | Big picture mode, controller navigation, controller presets |
 | Later | Save states, plugins |

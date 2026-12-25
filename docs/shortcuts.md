@@ -32,6 +32,9 @@ shows *"Going fullscreen once it's loaded"* and switches when loading is done. P
 | Bigger or smaller game cards | The card size slider in the library, or type a size (50–200%) in the box next to it: <kbd>↑</kbd> / <kbd>↓</kbd> nudge it by 5%, <kbd>Enter</kbd> applies, <kbd>Esc</kbd> undoes |
 | Reset the card size | Double-click the slider |
 | Rearrange your library | Sort by **Custom (drag to reorder)**, then drag games around |
+| Add a game to a collection | Drag it onto the collection's name, or ⋯ on the game → **Collections…** |
+| Start a collection from a game | Drag it onto **New collection** |
+| Edit a collection | Right-click its name, or open it and click **Edit collection** |
 | Leave Settings | <kbd>Esc</kbd> |
 | Clear a Store search | <kbd>Esc</kbd> in the search box |
 | Add a game | Paste a Scratch link or project ID into **Add game** and press <kbd>Enter</kbd> |

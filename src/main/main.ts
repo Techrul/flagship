@@ -18,6 +18,7 @@ import { Rgb, parseColor, themedIcon } from './theme-icon';
 import { STORE_ADD_FORM, STORE_REPO } from '../shared/store-entry';
 import { StoreClient } from './store';
 import { deviceWords, installPermissions } from './permissions';
+import { CollectionsStore } from './collections';
 import { NotesStore } from './notes';
 import { Screenshots } from './screenshots';
 
@@ -42,6 +43,7 @@ let updating = false;
 let install: InstallInfo;
 let autoUpdate: AutoUpdater | null = null;
 const channel = () => effectiveChannel(settings.get().updateChannel, app.getVersion()); // set for appimage / nsis / system installs
+let collections: CollectionsStore;
 let notes: NotesStore;
 let screenshots: Screenshots;
 let libraryWindow: BrowserWindow | null = null;
@@ -398,6 +400,26 @@ function registerIpc(): void {
   handle('library:remove', (_event, id: string) => {
     playerWindows.get(id)?.close();
     library.remove(String(id));
+    collections.forgetGame(String(id));
+  });
+
+  handle('collections:list', () => collections.list());
+  handle('collections:save', (_event, id: unknown, name: unknown, games: unknown) => {
+    try {
+      const saved = collections.put(id, name, games);
+      libraryWindow?.webContents.send('library:changed');
+      return { ok: true, result: saved };
+    } catch (error) {
+      return { ok: false, error: (error as Error).message };
+    }
+  });
+  handle('collections:set-game', (_event, id: unknown, gameId: unknown, inside: unknown) => {
+    collections.setGame(id, String(gameId), inside === true);
+    libraryWindow?.webContents.send('library:changed');
+  });
+  handle('collections:delete', (_event, id: unknown) => {
+    collections.remove(id);
+    libraryWindow?.webContents.send('library:changed');
   });
 
   handle('game:play', (_event, id: string) => { openPlayer(String(id)); });
@@ -805,6 +827,7 @@ app.whenReady().then(async () => {
     },
   });
   library = new Library(path.join(app.getPath('userData'), 'library'));
+  collections = new CollectionsStore(path.join(app.getPath('userData'), 'library'), (id) => library.has(id));
   notes = new NotesStore((id) => (library.has(id) ? library.gameDir(id) : null));
   screenshots = new Screenshots(path.join(app.getPath('userData'), 'screenshots'));
   settings = new SettingsStore(app.getPath('userData'));

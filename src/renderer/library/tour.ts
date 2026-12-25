@@ -50,7 +50,7 @@ const STEPS: Step[] = [
   {
     view: 'library', target: 'tab-library',
     title: 'Your library',
-    text: 'Click a game to play it. The ⋯ on each game has favorites, settings, and About & controls.',
+    text: 'Click a game to play it. The ⋯ on each game has its settings, controls and notes. Got a lot of games? Group them into collections.',
   },
   {
     title: 'While you play',

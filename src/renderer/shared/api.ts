@@ -6,6 +6,7 @@ import type { StoreAbout, StoreResult } from '../../shared/store';
 import type { DownloadItem } from '../../shared/downloads';
 import type { MenuStatus } from '../../main/desktop-entry';
 import type { CustomThemeInfo } from '../../shared/themes';
+import type { Collection } from '../../shared/collections';
 import type { Note, Screenshot } from '../../shared/notes';
 
 export interface Game {
@@ -51,6 +52,11 @@ export interface FlagshipApi {
   getStoreAbout(id: string): Promise<StoreAbout>;
   /** A system dialog box (see shared/dialogs.ts). */
   showDialog(options: { kind: 'confirm' | 'error'; message: string; detail: string; confirm: string; danger: boolean }): Promise<boolean>;
+  listCollections(): Promise<Collection[]>;
+  /** id null makes a new one. `games` is exactly which games are in it. */
+  saveCollection(id: string | null, name: string, games: string[]): Promise<Result<Collection>>;
+  setInCollection(id: string, gameId: string, inside: boolean): Promise<void>;
+  deleteCollection(id: string): Promise<void>;
   removeGame(id: string): Promise<void>;
   playGame(id: string): Promise<void>;
   getGame(id: string): Promise<Game | null>;

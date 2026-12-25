@@ -36,7 +36,7 @@ Links you click, like **View on Scratch** or the GitHub links, open in **your ow
 All of it lives in one folder, and you can delete any of it:
 
 - **Your games:** the game files and thumbnails you downloaded.
-- **Your library list:** playtime, last played, favorites, your custom order, and per-game settings and usernames.
+- **Your library list:** playtime, last played, favorites, your collections, your custom order, and per-game settings and usernames.
 - **Your notes**, with each game, and **your screenshots**, only when you take one. Neither is ever uploaded. A game can't
   read them or take screenshots itself.
 - **Your settings:** theme, profiles, your username (only ever given to games), update channel.

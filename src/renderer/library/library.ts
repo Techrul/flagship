@@ -8,6 +8,7 @@ import { fillMascots, mascot } from '../shared/mascot';
 import { createHub } from '../shared/hub';
 import { createNotesPanel } from '../shared/notes-panel';
 import { createShotsPanel } from '../shared/shots-panel';
+import { filterByCollection, initCollections, openCollection, openPicker } from './collections-view';
 import { initTour, startTour } from './tour';
 import { ask } from '../shared/dialogs';
 import { currentDownload, currentDownloads, downloadActions, initDownloadsView, onDownloads, statusLine } from './downloads-view';
@@ -176,6 +177,10 @@ function renderCard(game: Game): HTMLElement {
   fav.setAttribute('aria-label', favLabel);
   fav.addEventListener('click', () => api.setFavorite(game.id, !game.favorite)); // library:changed re-renders
   card.querySelector<HTMLElement>('[data-action="favorite"]')!.textContent = favLabel;
+  const collection = openCollection();
+  const leave = card.querySelector<HTMLElement>('[data-action="leave-collection"]')!;
+  leave.hidden = !collection;
+  leave.textContent = collection ? `Remove from ${collection.name}` : '';
   card.querySelector<HTMLElement>('[data-action="store"]')!.hidden = !getSettings().storeCurator;
 
   const menu = card.querySelector<HTMLElement>('.card-dropdown')!;
@@ -192,6 +197,8 @@ function renderCard(game: Game): HTMLElement {
     const action = (event.target as HTMLElement).dataset.action;
     if (action === 'favorite') api.setFavorite(game.id, !game.favorite);
     if (action === 'store') openAddToStore(game);
+    if (action === 'collections') openPicker(game);
+    if (action === 'leave-collection' && collection) void api.setInCollection(collection.id, game.id, false);
     if (action === 'about') openAbout(game);
     if (action === 'notes') openHub(game);
     if (action === 'view-store') void viewInStore(game.id, () => showView('store'));
@@ -291,15 +298,23 @@ scaleSlider.addEventListener('input', () => setCardScale(Number(scaleSlider.valu
 scaleSlider.addEventListener('change', () => api.setSettings({ libraryScale: Number(scaleSlider.value) }));
 scaleSlider.addEventListener('dblclick', () => { scaleSlider.value = '1'; setCardScale(1); api.setSettings({ libraryScale: 1 }); });
 
+let refreshTurn = 0;
+let fullOrder: string[] = []; // every game as sorted now, also those the open collection leaves out
+
 async function refresh() {
+  const turn = ++refreshTurn;
   const settings = getSettings();
   sortSelect.value = settings.librarySort;
   if (document.activeElement !== scaleSlider) scaleSlider.value = String(settings.libraryScale);
   setCardScale(settings.libraryScale);
-  const games = sortGames(await api.listGames(), settings.librarySort, false, settings.customOrder);
+  const all = sortGames(await api.listGames(), settings.librarySort, false, settings.customOrder);
+  const games = await filterByCollection(all);
+  if (turn !== refreshTurn) return; // a newer refresh is on its way
+  const collection = openCollection();
+  fullOrder = [...all.filter((g) => g.favorite), ...all.filter((g) => !g.favorite)].map((g) => g.id);
   const favorites = games.filter((g) => g.favorite);
   const others = games.filter((g) => !g.favorite);
-  $('library-tools').hidden = games.length === 0;
+  $('library-tools').hidden = all.length === 0;
   // Favorites live on their own shelf only; the rest go under "Other games" (heading only when there are favorites).
   $('favorites-shelf').hidden = favorites.length === 0;
   $('other-shelf').hidden = others.length === 0 && favorites.length > 0;
@@ -308,10 +323,12 @@ async function refresh() {
   $('other-count').textContent = String(others.length);
   $('favorites-grid').replaceChildren(...favorites.map(renderCard));
   grid.replaceChildren(...others.map(renderCard));
-  empty.hidden = games.length > 0;
+  empty.hidden = all.length > 0;
+  $('collection-empty').hidden = !collection || games.length > 0;
+  if (collection) $('collection-empty-title').textContent = `Nothing in ${collection.name} yet`;
   const totalBytes = games.reduce((sum, g) => sum + (g.sizeBytes ?? 0), 0);
   count.textContent = games.length ? `${games.length} game${games.length === 1 ? '' : 's'} · ${formatBytes(totalBytes)}` : '';
-  count.title = games.length ? `Your games take up ${formatBytes(totalBytes)} on this computer` : '';
+  count.title = games.length ? `${collection ? 'These' : 'Your'} games take up ${formatBytes(totalBytes)} on this computer` : '';
 }
 
 // ---------- drag to reorder ----------
@@ -325,13 +342,14 @@ function clearDropMarks(): void {
 function enableDrag(card: HTMLElement, id: string): void {
   card.addEventListener('dragstart', (event) => {
     dragging = { id, shelf: card.closest('.grid') };
-    event.dataTransfer!.effectAllowed = 'move';
+    event.dataTransfer!.effectAllowed = 'copyMove'; // move in the grid, copy onto a collection
     event.dataTransfer!.setData('text/plain', id);
     closeAllMenus();
-    requestAnimationFrame(() => card.classList.add('dragging'));
+    requestAnimationFrame(() => { card.classList.add('dragging'); document.body.classList.add('dragging-game'); });
   });
   card.addEventListener('dragend', () => {
     card.classList.remove('dragging');
+    document.body.classList.remove('dragging-game');
     clearDropMarks();
     dragging = null;
   });
@@ -354,10 +372,9 @@ function enableDrag(card: HTMLElement, id: string): void {
     const after = card.classList.contains('drop-after');
     const moved = dragging.id;
     clearDropMarks();
-    // The full order as shown right now: favorites shelf, then the rest.
-    const shown = [...document.querySelectorAll<HTMLElement>('#favorites-grid .card, #grid .card')].map((c) => c.dataset.id!);
+    // The whole library's order, so rearranging inside a collection doesn't forget where the other games go.
     const wasCustom = getSettings().librarySort === 'custom';
-    await api.setSettings({ customOrder: moveInOrder(shown, moved, id, after), librarySort: 'custom' });
+    await api.setSettings({ customOrder: moveInOrder(fullOrder, moved, id, after), librarySort: 'custom' });
     if (!wasCustom) showStatus('Sorted by Custom now. Drag games around to arrange them.', { progress: 1, autoHide: true });
   });
 }
@@ -432,6 +449,11 @@ form.addEventListener('submit', (event) => {
 api.onLibraryChanged(refresh);
 api.onGameSettingsChanged(refresh);
 initStoreCurator();
+initCollections({
+  rerender: () => { void refresh(); },
+  draggedGame: () => dragging?.id ?? null,
+  announce: (text) => showStatus(text, { progress: 1, autoHide: true }),
+});
 initDownloadsView(() => showView('store'));
 onDownloads(showDownloadPill);
 initStoreView({

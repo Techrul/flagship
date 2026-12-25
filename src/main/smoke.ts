@@ -143,6 +143,77 @@ export async function runSmokeTest(ctx: {
     await shot(win, 'docs-themes');
     return;
   }
+  if (process.env.FLAGSHIP_COLLECTIONS_CHECK) {
+    // Collections: make, open, edit, delete, the per-game list, dropping games on a chip, and ordering inside one.
+    const dir = process.env.FLAGSHIP_COLLECTIONS_CHECK; // a folder with fixture.sb3 and thumbs/0.png…
+    const names = ['Paper Minecart', 'Lava Hopper 2', 'Moon Farm', 'Tiny Dungeon Quest', 'Circuit Runner', 'Cloud Cat Adventure', 'The Last Lighthouse', 'Beat Blocks', 'Pocket Kart', 'Gravity Flip', 'Island Survival', 'Pixel Tower Defense: The Very Long Subtitle'];
+    names.forEach((title, i) => ctx.library.add({ id: String(201 + i), title, author: 'maker' + (i % 4), instructions: '', description: '' },
+      { data: fs.readFileSync(path.join(dir, 'fixture.sb3')), type: 'sb3' }, fs.readFileSync(path.join(dir, `thumbs/${i}.png`))));
+    win.webContents.send('library:changed'); await wait(600);
+    const click = (selector: string) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const chips = () => js(`[...document.querySelectorAll('#collections .tag-chip')].map((c) => c.textContent + (c.classList.contains('active') ? '*' : '')).join(' | ')`);
+    const cards = () => js(`document.querySelectorAll('#library-view .card').length`);
+    const pick = (label: string) => js(`[...document.querySelectorAll('#collections .tag-chip')].find((c) => c.querySelector('.chip-name').textContent === ${JSON.stringify(label)}).click()`);
+    const submit = (form: string, input: string, value: string) => js(`document.getElementById('${input}').value = ${JSON.stringify(value)}; document.getElementById('${form}').requestSubmit()`);
+    // Real drag events, from a card to a target.
+    const drag = (gameId: string, find: string) => js(`(async () => { const card = document.querySelector('.card[data-id="${gameId}"]'); const to = ${find}; const dataTransfer = new DataTransfer();
+      const fire = (el, type, extra = {}) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer, ...extra }));
+      fire(card, 'dragstart'); await new Promise((r) => setTimeout(r, 60)); const box = to.getBoundingClientRect(); const took = !fire(to, 'dragover', { clientX: box.left + 3, clientY: box.top + 3 });
+      const lit = to.className; if (took) fire(to, 'drop'); fire(card, 'dragend'); return took + ' ' + lit; })()`);
+    const chipCalled = (label: string) => `[...document.querySelectorAll('#collections .tag-chip')].find((c) => c.querySelector('.chip-name').textContent === ${JSON.stringify(label)})`;
+    log('at first:', await chips(), '| cards', await cards());
+    await pick('New collection'); await wait(200);
+    log('focus on name:', await js(`document.activeElement.id`));
+    await submit('collection-form', 'collection-name', '   '); await wait(200);
+    log('no name:', await js(`document.getElementById('collection-error').textContent`));
+    await js(`[...document.querySelectorAll('#collection-games input')].slice(0, 4).forEach((i) => i.click())`);
+    await js(`document.getElementById('collection-name').value = 'Platformers'`); await wait(300);
+    await shot(win, 'col-editor');
+    await js(`(() => { const s = document.getElementById('collection-search'); s.value = 'moon'; s.dispatchEvent(new Event('input')); })()`);
+    log('search moon:', await js(`document.getElementById('collection-games').textContent + ' | ' + document.getElementById('collection-chosen').textContent`));
+    await submit('collection-form', 'collection-name', 'Platformers'); await wait(500);
+    log('made, opened:', await chips(), '| cards', await cards(), '|', await js(`document.getElementById('count').textContent`));
+    await pick('New collection'); await submit('collection-form', 'collection-name', 'platformers'); await wait(200);
+    log('same name:', await js(`document.getElementById('collection-error').textContent`));
+    await submit('collection-form', 'collection-name', 'Finish someday'); await wait(400);
+    log('empty one:', await chips(), '| cards', await cards(), '|', await js(`document.getElementById('collection-empty').hidden + ' ' + document.getElementById('collection-empty-title').textContent + ' | library-empty hidden ' + document.getElementById('empty').hidden`));
+    await shot(win, 'col-empty');
+    await pick('All games'); await wait(300);
+    log('drop on chip:', await drag('203', chipCalled('Finish someday'))); await wait(400);
+    log('after:', await chips(), '|', await js(`document.getElementById('status-text').textContent`));
+    log('drop again (already in):', await drag('203', chipCalled('Finish someday')));
+    log('drop on New:', await drag('205', chipCalled('New collection'))); await wait(200);
+    log('starts with:', await js(`document.getElementById('collection-dialog').open + ' ' + document.getElementById('collection-chosen').textContent`));
+    await js(`document.getElementById('collection-dialog').close()`);
+    // The per-game list.
+    await click('.card[data-id="207"] [data-action="collections"]'); await wait(200);
+    await js(`document.querySelector('#pick-list input').click()`); await submit('pick-form', 'pick-name', 'Cozy'); await wait(400);
+    log('picker:', await js(`[...document.querySelectorAll('#pick-list .check-row')].map((r) => r.textContent + (r.querySelector('input').checked ? ' ✓' : '')).join(', ')`));
+    await shot(win, 'col-picker'); await click('#pick-done');
+    // Order inside a collection keeps every other game's place.
+    await pick('Platformers'); await wait(300);
+    await js(`window.flagship.setFavorite('201', true)`); await wait(300);
+    const ids = () => js(`[...document.querySelectorAll('#grid .card')].map((c) => c.dataset.id)`);
+    const before = await ids();
+    await drag(before[2], `document.querySelector('.card[data-id="${before[0]}"]')`); await wait(500);
+    log('reordered:', before.join(), '→', (await ids()).join(), '| saved order length', await js(`window.flagship.getSettings().then((s) => s.customOrder.length)`));
+    await shot(win, 'col-open');
+    log('remove from this one:', await js(`document.querySelector('.card[data-id="${before[0]}"] [data-action="leave-collection"]').textContent`));
+    await click(`.card[data-id="${before[0]}"] [data-action="leave-collection"]`); await wait(400);
+    log('left:', await chips(), '| cards', await cards());
+    await js(`window.flagship.removeGame('${before[1]}')`); win.webContents.send('library:changed'); await wait(400);
+    log('game removed from library:', await chips());
+    await js(`window.flagship.listCollections().then((l) => window.flagship.deleteCollection(l.find((c) => c.name === 'Platformers').id))`); await wait(400);
+    log('open one deleted:', await chips(), '| cards', await cards());
+    for (const n of ['RPGs', 'Racing', 'Puzzle', 'A collection with a really long name yes']) await js(`window.flagship.saveCollection(null, ${JSON.stringify(n)}, ['204', '206', '208'])`);
+    await js(`document.getElementById('status').hidden = true`); await wait(300);
+    await shot(win, 'col-all');
+    await js(`window.scrollTo(0, 500)`); await wait(200);
+    log('chips while dragging, scrolled:', await js(`(async () => { const y = () => Math.round(document.getElementById('collections').getBoundingClientRect().top); const a = y(); const h = document.documentElement.scrollHeight; document.body.classList.add('dragging-game'); const b = y(); const r = a + ' → ' + b + ', page height change ' + (document.documentElement.scrollHeight - h); document.body.classList.remove('dragging-game'); return r; })()`));
+    const p = ctx.openPlayer('204'); await wait(1500);
+    log('from a game window:', await p.webContents.executeJavaScript(`typeof window.flagship.listCollections`)); p.close();
+    return;
+  }
   if (process.env.FLAGSHIP_OVERLAY_LOADING) {
     // Opened while a big game still loads, in a small window; and only this game's notes can be reached.
     const { execSync } = await import('node:child_process');

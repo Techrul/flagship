@@ -67,6 +67,7 @@
         </label>
       </div>
     </div>
+    <nav id="collections" class="tag-chips collections" aria-label="Collections" hidden></nav>
     <div id="shelves" class="shelves">
       <section id="favorites-shelf" class="shelf" hidden>
         <h2 class="shelf-title"><span class="shelf-star">★</span> Favorites <span id="favorites-count" class="count"></span></h2>
@@ -76,6 +77,12 @@
         <h2 id="all-title" class="shelf-title" hidden>Other games <span id="other-count" class="count"></span></h2>
         <div id="grid" class="grid"></div>
       </section>
+    </div>
+    <div id="collection-empty" class="empty" hidden>
+      <i data-mascot="curious" class="empty-mascot"></i>
+      <h2 id="collection-empty-title"></h2>
+      <p>Pick some games for it, or drag them onto its name from All games.</p>
+      <button id="collection-empty-add" class="primary-button" type="button">Add games</button>
     </div>
     <div id="empty" class="empty" hidden>
       <i data-mascot="wave" class="empty-mascot"></i>
@@ -490,6 +497,51 @@
     </footer>
   </dialog>
 
+  <dialog id="collection-dialog" class="dialog dialog-small">
+    <form id="collection-form" class="collection-form">
+      <header class="dialog-head">
+        <div>
+          <p id="collection-kicker" class="dialog-kicker"></p>
+          <h2 id="collection-title"></h2>
+        </div>
+        <button id="collection-close" class="icon-button" type="button" aria-label="Close">✕</button>
+      </header>
+      <div class="dialog-body">
+        <label class="field-label" for="collection-name">Name</label>
+        <input id="collection-name" class="text-input wide" type="text" placeholder="Platformers, childhood classics, unfinished…" autocomplete="off">
+        <p id="collection-error" class="field-error" role="alert" hidden></p>
+        <div class="field-label list-label"><span>Games</span><span id="collection-chosen" class="dim"></span></div>
+        <input id="collection-search" class="text-input wide" type="search" placeholder="Find a game…" autocomplete="off" spellcheck="false" aria-label="Find a game">
+        <div id="collection-games" class="check-list" role="group" aria-label="Games in this collection"></div>
+      </div>
+      <footer class="dialog-foot">
+        <button id="collection-delete" class="secondary-button danger-text" type="button">Delete</button>
+        <span class="foot-spacer"></span>
+        <button id="collection-cancel" class="secondary-button" type="button">Cancel</button>
+        <button id="collection-save" class="primary-button" type="submit"></button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="pick-dialog" class="dialog dialog-small">
+    <header class="dialog-head">
+      <div>
+        <p class="dialog-kicker">Collections</p>
+        <h2 id="pick-title"></h2>
+      </div>
+      <button id="pick-close" class="icon-button" type="button" aria-label="Close">✕</button>
+    </header>
+    <div class="dialog-body">
+      <div id="pick-list" class="check-list" role="group" aria-label="Collections this game is in"></div>
+      <form id="pick-form" class="pick-new">
+        <input id="pick-name" class="text-input wide" type="text" placeholder="New collection…" autocomplete="off" aria-label="New collection name">
+        <button class="secondary-button" type="submit">Create</button>
+      </form>
+      <p id="pick-error" class="field-error" role="alert" hidden></p>
+    </div>
+    <footer class="dialog-foot"><span class="foot-spacer"></span><button id="pick-done" class="primary-button" type="button">Done</button></footer>
+  </dialog>
+
   <dialog id="hub-dialog" class="dialog hub-dialog">
     <header class="dialog-head">
       <div>
@@ -610,6 +662,8 @@
       </div>
       <div class="card-dropdown" hidden>
         <button data-action="favorite">Add to favorites</button>
+        <button data-action="collections">Collections…</button>
+        <button data-action="leave-collection" hidden></button>
         <button data-action="notes">Notes &amp; screenshots</button>
         <button data-action="about">About &amp; controls</button>
         <button data-action="view-store" hidden>View in Store</button>

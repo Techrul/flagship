@@ -1,7 +1,7 @@
 // Small building blocks shared by the Notes, Screenshots and Details screens.
 import { withIcon } from './icons';
 
-export function el(tag: string, className = ''): HTMLElement {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
   return node;
