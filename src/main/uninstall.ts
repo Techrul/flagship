@@ -53,10 +53,16 @@ export async function performUninstall(plan: UninstallPlan, deleteData: boolean,
   const data = app.getPath('userData');
 
   if (plan.uninstaller) {
-    // Windows: start the uninstaller once Flagship has quit (it can't remove files that are in use), then the data folder.
-    const steps = [`timeout /t 2 /nobreak >nul`, `start "" /wait "${plan.uninstaller}"`];
-    if (deleteData) steps.push(`rmdir /s /q "${data}"`);
-    spawn('cmd.exe', ['/c', steps.join(' & ')], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    // Windows: its uninstaller asks first, and deletes the data folder itself if told to, so nothing is gone when you
+    // cancel there. Started directly: going through cmd.exe pops up a terminal window. Not from Flagship's own
+    // folder, or Windows couldn't remove that folder.
+    const uninstaller = spawn(plan.uninstaller, deleteData ? ['--delete-app-data'] : [], { detached: true, stdio: 'ignore', cwd: app.getPath('temp') });
+    const started = await new Promise<boolean>((resolve) => {
+      uninstaller.once('spawn', () => resolve(true));
+      uninstaller.once('error', () => resolve(false));
+    });
+    if (!started) return "Couldn't open the uninstaller. Remove Flagship in Windows Settings → Apps instead.";
+    uninstaller.unref();
     app.quit();
     return null;
   }
