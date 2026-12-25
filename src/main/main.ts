@@ -723,7 +723,7 @@ function registerIpc(): void {
   };
   handle('uninstall:plan', () => planUninstall());
   handle('uninstall:run', async (_event, deleteData: boolean) => {
-    autoUpdate.cancelInstallOnQuit();
+    autoUpdate?.cancelInstallOnQuit();
     const error = await performUninstall(planUninstall(), Boolean(deleteData), () => desktopEntry.remove());
     return error ? { ok: false, error } : { ok: true, result: null };
   });
