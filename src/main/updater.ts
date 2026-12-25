@@ -7,7 +7,7 @@ import * as path from 'node:path';
 export type UpdateCheck =
   | { supported: false; reason: string }
   | { supported: true; kind: 'git'; branch: string; upstream: string; current: string; behind: number; latestMessage: string | null }
-  | (ReleaseCheck & { hint?: string })
+  | (ReleaseCheck & { hint?: string; command?: string; switching?: boolean })
   | { supported: true; kind: 'auto'; state: import('../shared/updates').UpdateState };
 
 export class UpdateError extends Error {}

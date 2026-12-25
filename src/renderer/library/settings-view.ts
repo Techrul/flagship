@@ -413,11 +413,13 @@ export async function checkForUpdates(silent: boolean): Promise<void> {
   if (info.kind === 'release') {
     // Can't update itself (macOS, portable, tar.gz, Scoop, AUR): say how to update this install.
     updateMode = 'release';
-    $('update-apply').textContent = 'Download update';
-    $('update-banner-button').textContent = 'Download';
-    const how = info.hint ? ` ${info.hint}` : '';
+    $('update-apply').textContent = info.command ? 'Copy command' : 'Download update';
+    $('update-banner-button').textContent = info.command ? 'Copy command' : 'Download';
+    // Scoop: only worth showing when there's something to run.
+    const show = info.newer || info.switching || !info.command;
+    const how = info.hint && show ? ` ${info.hint}${info.command ? ` ${info.command}` : ''}` : '';
     if (!info.newer) {
-      setUpdateUi(`You're up to date (v${info.current}).${how}`, false);
+      setUpdateUi(`You're up to date (v${info.current}).${how}`, Boolean(info.command && info.switching));
       $('update-banner').hidden = true;
       return;
     }
@@ -503,6 +505,11 @@ async function applyUpdate(): Promise<void> {
     // release: opens the download page · auto: installs + restarts (progress arrives via onUpdateState)
     const res = await api.applyUpdate();
     if (!res.ok) setUpdateUi(res.error, true);
+    else if ((res.result as { copied?: boolean } | null)?.copied) {
+      const copied = 'Copied! Close Flagship, paste it into PowerShell and press Enter.';
+      setUpdateUi(copied, true);
+      $('update-banner-text').textContent = copied;
+    }
     return;
   }
   setUpdateUi('Starting update…', true, true);
@@ -695,7 +702,9 @@ async function initChannel(): Promise<void> {
     }
     const { mode, version, backup, command } = res.result;
     const backedUp = ` (Backup: ${backup})`;
-    $('downgrade-hint').textContent = mode === 'auto'
+    $('downgrade-hint').textContent = mode === 'scoop'
+      ? `Close Flagship, then run this in PowerShell: ${command}${backedUp}`
+      : mode === 'auto'
       ? `Downloading v${version}… it installs when you close Flagship, or click Restart now when it's ready.${backedUp}`
       : command
         ? `Opened the v${version} download. Download the .rpm, then run: ${command}${backedUp}`

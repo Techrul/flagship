@@ -8,6 +8,7 @@ import { DownloadManager } from './downloads';
 import { runSmokeTest } from './smoke';
 import { SettingsStore } from './settings-store';
 import { CustomThemes } from './custom-themes';
+import { scoopSwitch, scoopUpdate } from '../shared/scoop';
 import { UI_SCALES, effectiveChannel, effectiveSettings, resolveProfile } from '../shared/settings';
 import { Updater, UpdateError, checkReleases, ReleaseCheck } from './updater';
 import { AutoUpdater, InstallInfo, currentInstall } from './auto-update';
@@ -592,7 +593,8 @@ function registerIpc(): void {
       if (install.kind === 'manual') {
         const result = await checkReleases(app.getVersion(), undefined, undefined, channel() === 'beta');
         lastReleaseUrl = result.url;
-        return { ok: true, result: { ...result, hint: install.hint } };
+        const how = install.scoop ? scoopUpdate(install.scoop, channel() === 'beta') : { hint: install.hint };
+        return { ok: true, result: { ...result, ...how } };
       }
       return { ok: true, result: await updater.check() };
     } catch (error) {
@@ -638,11 +640,15 @@ function registerIpc(): void {
     const backup = backupData(app.getPath('userData'), `before-v${current}-to-v${stable.latest}`);
     broadcast('settings:changed', settings.update({ updateChannel: 'stable' }));
 
+    if (install.scoop) {
+      const command = install.scoop === 'flagship-beta' ? scoopSwitch('flagship') : scoopUpdate('flagship', false).command;
+      return { ok: true, result: { mode: 'scoop', version: stable.latest, backup, command } };
+    }
     if (autoUpdate && install.packageType !== 'rpm') {
       autoUpdate.downgradeToStable().catch(() => {}); // progress arrives via updates:state
       return { ok: true, result: { mode: 'auto', version: stable.latest, backup } };
     }
-    // .rpm (dnf/zypper won't install an older package for us), portable copies, Scoop, Homebrew…: point to it.
+    // .rpm (dnf/zypper won't install an older package for us), portable copies, Homebrew…: point to it.
     await shell.openExternal(stable.url);
     const rpmArch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
     const command = install.packageType === 'rpm'
@@ -661,6 +667,10 @@ function registerIpc(): void {
       }
       autoUpdate.installNow(); // quits, installs (system packages ask for your password), reopens
       return { ok: true, result: { installing: true } };
+    }
+    if (install.scoop) {
+      await clipboard.writeText(scoopUpdate(install.scoop, channel() === 'beta').command);
+      return { ok: true, result: { copied: true } };
     }
     if (install.kind === 'manual') {
       await shell.openExternal(lastReleaseUrl ?? 'https://github.com/Techrul/flagship/releases');

@@ -88,7 +88,7 @@ export interface FlagshipApi {
   onFullscreenChanged(callback: (on: boolean) => void): void;
   /** Fullscreen was asked for while loading and will happen once the game has loaded (some Linux desktops). */
   onFullscreenPending(callback: (pending: boolean) => void): void;
-  downgrade(): Promise<Result<{ mode: 'auto' | 'manual'; version: string; backup: string; command?: string }>>;
+  downgrade(): Promise<Result<{ mode: 'auto' | 'manual' | 'scoop'; version: string; backup: string; command?: string }>>;
   uninstallPlan(): Promise<UninstallPlan & { dataFolder: string }>;
   uninstall(deleteData: boolean): Promise<Result<null>>;
   showDataFolder(): Promise<string>;

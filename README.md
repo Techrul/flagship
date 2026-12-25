@@ -154,6 +154,11 @@ Want changes before they're released? **Settings → Updates & about → Update 
 - Every push to the `beta` branch is built automatically (~15 minutes) and published as a pre-release like `v0.6.1-beta.42`. Betas can be buggy.
 - Switching back to **Stable** keeps your beta until the next stable release is out.
 - Beta broken? **Back to stable now** goes straight back to the last stable release. Your library and settings are backed up first (to `backups/` in Flagship's data folder).
+- **Installed with Scoop?** Betas are a separate package. Close Flagship and run this (your games and settings stay):
+  ```
+  scoop uninstall flagship; scoop install https://raw.githubusercontent.com/Techrul/flagship/scoop-beta/flagship-beta.json
+  ```
+  Update it with `scoop update; scoop update flagship-beta`. To go back: `scoop uninstall flagship-beta; scoop install flagship/flagship`.
 - Running from a git clone? Stable = the `main` branch, Beta = `beta`. Switching changes branch and restarts.
 
 ## Playing games
