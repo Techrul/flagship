@@ -119,6 +119,11 @@ export class AutoUpdater {
     this.onState(this.snapshot);
   }
 
+  /** Flagship is being uninstalled: a downloaded update mustn't install itself on the way out. */
+  cancelInstallOnQuit(): void {
+    if (this.updater) this.updater.autoInstallOnAppQuit = false;
+  }
+
   private load(): any {
     if (this.updater) return this.updater;
     // Loaded on demand so git clones and manual installs never touch it.
