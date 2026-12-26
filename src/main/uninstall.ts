@@ -29,7 +29,7 @@ export function uninstallPlan(install: InstallInfo, platform: NodeJS.Platform, s
   // manual installs: say exactly how
   switch (install.packageType) {
     case 'aur': return pkgRemove(['pacman', '-R', '--noconfirm', 'flagship-bin'], 'flagship-bin');
-    case 'scoop': return { mode: 'manual', summary: 'Installed with Scoop. Run this in a terminal:', manual: 'scoop uninstall flagship' };
+    case 'scoop': return { mode: 'manual', summary: 'Installed with Scoop. Run this in a terminal:', manual: `scoop uninstall ${install.scoop ?? 'flagship'}` };
     case 'zip':
     case 'tar.gz': return { mode: 'manual', summary: 'Portable copy: close Flagship and delete its folder:', manual: self };
   }

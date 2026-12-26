@@ -38,6 +38,7 @@ On a stable release, CI updates these:
 | Package manager | How | Setup needed |
 |---|---|---|
 | Scoop | Commits `bucket/flagship.json` to `main` | none |
+| Scoop (beta) | Replaces `flagship-beta.json` on the `scoop-beta` branch, after every beta and every stable release. Don't delete that branch. | none |
 | Homebrew | Commits `Casks/flagship.rb` to `main` | none |
 | winget | Opens a PR to `microsoft/winget-pkgs` (skipped while Flagship's first one still waits for a moderator) | `WINGET_TOKEN` repo secret (classic token, `public_repo` scope) |
 | AUR | Pushes `packaging/aur/PKGBUILD` to `flagship-bin` | ⏸️ AUR registration is paused. When it reopens: make an [AUR account](https://aur.archlinux.org/register), add an SSH key, then add `AUR_SSH_PRIVATE_KEY` and `AUR_EMAIL` repo secrets |

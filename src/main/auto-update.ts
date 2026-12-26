@@ -3,12 +3,14 @@
 import { app } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import type { ScoopPackage } from '../shared/scoop';
 import type { InstallKind, UpdateState } from '../shared/updates';
 
 export interface InstallInfo {
   kind: InstallKind;
   packageType?: string;
   hint?: string;
+  scoop?: ScoopPackage; // which of the two Scoop packages
 }
 
 /** Works out how this copy was installed. Pure-ish: everything it looks at is passed in, so it's testable. */
@@ -36,8 +38,9 @@ export function detectInstall(env: {
 
   if (env.platform === 'win32') {
     const dir = path.win32.dirname(env.execPath);
-    if (/[\\/]scoop[\\/]apps[\\/]/i.test(env.execPath)) {
-      return { kind: 'manual', packageType: 'scoop', hint: 'Installed with Scoop: run scoop update flagship.' };
+    const scoop = /[\\/]scoop[\\/]apps[\\/]([^\\/]+)/i.exec(env.execPath);
+    if (scoop) {
+      return { kind: 'manual', packageType: 'scoop', scoop: scoop[1].toLowerCase() === 'flagship-beta' ? 'flagship-beta' : 'flagship' };
     }
     // The installer puts an uninstaller next to the app; the portable zip doesn't.
     if (env.exists(path.win32.join(dir, 'Uninstall Flagship.exe'))) return { kind: 'nsis' };
@@ -117,6 +120,11 @@ export class AutoUpdater {
   private set(patch: Partial<UpdateState>): void {
     this.state = { ...this.state, ...patch };
     this.onState(this.snapshot);
+  }
+
+  /** Flagship is being uninstalled: a downloaded update mustn't install itself on the way out. */
+  cancelInstallOnQuit(): void {
+    if (this.updater) this.updater.autoInstallOnAppQuit = false;
   }
 
   private load(): any {

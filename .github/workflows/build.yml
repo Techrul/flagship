@@ -138,6 +138,9 @@ jobs:
       VERSION: ${{ needs.version.outputs.beta }}
       MESSAGE: ${{ github.event.head_commit.message }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          path: repo
       - uses: actions/download-artifact@v8
         with:
           path: files
@@ -164,6 +167,9 @@ jobs:
           gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
           gh release create "v$VERSION" files/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --prerelease --latest=false --title "Flagship v$VERSION (beta build)" --notes-file notes.md
+
+      - name: Scoop's beta package
+        run: repo/scripts/publish-scoop-beta.sh "$VERSION" files/SHA256SUMS.txt
 
       - name: Keep only the newest 3 beta builds
         run: |
@@ -225,6 +231,8 @@ jobs:
         with:
           node-version: 22
       - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt
+      - name: Scoop's beta package (beta users get stable releases too)
+        run: scripts/publish-scoop-beta.sh "$TAG" SHA256SUMS.txt
       - run: node scripts/render-packages.mjs "$TAG" SHA256SUMS.txt . && rm SHA256SUMS.txt
       - name: Commit to main
         run: |

@@ -2,6 +2,7 @@
 //   node scripts/render-packages.mjs <version> <path/to/SHA256SUMS.txt> [outDir=.]
 // Produces:
 //   bucket/flagship.json                       Scoop   (scoop bucket add flagship https://github.com/Techrul/flagship)
+//   (with --scoop-beta) flagship-beta.json     Scoop's beta package, which CI puts on the scoop-beta branch
 //   Casks/flagship.rb                          Homebrew (brew tap techrul/flagship https://github.com/Techrul/flagship)
 //   packaging/winget/<version>/*.yaml          winget  (submitted to microsoft/winget-pkgs by CI)
 //   packaging/aur/PKGBUILD                     AUR     (pushed to aur.archlinux.org by CI)
@@ -55,6 +56,16 @@ export function renderScoop(version, sums) {
         arm64: { url: `${HOMEPAGE}/releases/download/v$version/Flagship-$version-win-arm64.zip` },
       },
     },
+  }, null, 2) + '\n';
+}
+
+/** The beta package: the same app from a pre-release. Installed from its URL, which Scoop also checks for updates. */
+export function renderScoopBeta(version, sums) {
+  const { checkver, autoupdate, ...manifest } = JSON.parse(renderScoop(version, sums)); // CI writes a new file every time
+  return JSON.stringify({
+    ...manifest,
+    description: `${SHORT}. Beta builds: newer, but can be buggy. Vibe-coded (written by AI).`,
+    notes: 'Beta and stable share your games and settings, so only keep one of them: scoop uninstall flagship',
   }, null, 2) + '\n';
 }
 
@@ -223,13 +234,16 @@ export function renderAll(version, sums, repoFiles) {
 
 // CLI
 if (process.argv[1] && import.meta.url && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const [version, sumsPath, outDir = '.'] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const scoopBeta = args.includes('--scoop-beta');
+  const [version, sumsPath, outDir = '.'] = args.filter((a) => a !== '--scoop-beta');
   if (!version || !sumsPath) {
     console.error('usage: node scripts/render-packages.mjs <version> <SHA256SUMS.txt> [outDir]');
     process.exit(2);
   }
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-  const files = renderAll(version.replace(/^v/, ''), parseSums(readFileSync(sumsPath, 'utf8')), {
+  const sums = parseSums(readFileSync(sumsPath, 'utf8'));
+  const files = scoopBeta ? { 'flagship-beta.json': renderScoopBeta(version.replace(/^v/, ''), sums) } : renderAll(version.replace(/^v/, ''), sums, {
     icon: readFileSync(join(root, 'build-resources', 'icons', '512x512.png')),
     license: readFileSync(join(root, 'LICENSE')),
   });

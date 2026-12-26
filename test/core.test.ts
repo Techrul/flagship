@@ -7,6 +7,7 @@ import { parseProjectInput } from '../src/main/scratch';
 import { Library } from '../src/main/library';
 import { chordLabel, chordOf, chordProblem, cleanChord } from '../src/shared/keys';
 import { CollectionsStore } from '../src/main/collections';
+import { SCOOP_BETA, scoopUpdate } from '../src/shared/scoop';
 import { NotesStore } from '../src/main/notes';
 import { Screenshots } from '../src/main/screenshots';
 import { MAX_NOTE_TEXT, noteTitle } from '../src/shared/notes';
@@ -381,7 +382,7 @@ test('update check falls back to the releases feed when the API is rate-limited'
 
 // ---------- package manager files ----------
 // @ts-ignore: plain JS module
-import { parseSums, renderAll, renderPkgbuild } from '../scripts/render-packages.mjs';
+import { parseSums, renderAll, renderPkgbuild, renderScoopBeta } from '../scripts/render-packages.mjs';
 
 function fakeSums(version: string) {
   const files = ['win-x64.zip', 'win-arm64.zip', 'win-x64.exe', 'win-arm64.exe', 'mac-universal.zip', 'linux-x64.tar.gz', 'linux-arm64.tar.gz'];
@@ -435,7 +436,8 @@ test('install detection picks the right update method', () => {
   const win = { ...base, platform: 'win32' as const, execPath: 'C:\\Users\\me\\AppData\\Local\\Programs\\Flagship\\Flagship.exe' };
   assert.equal(detectInstall({ ...win, exists: (p) => p.endsWith('Uninstall Flagship.exe') }).kind, 'nsis');
   assert.match(detectInstall(win).hint!, /Portable/);
-  assert.match(detectInstall({ ...win, execPath: 'C:\\Users\\me\\scoop\\apps\\flagship\\current\\Flagship.exe', exists: () => true }).hint!, /scoop update/);
+  assert.match(detectInstall({ ...win, execPath: 'C:\\Users\\me\\scoop\\apps\\flagship\\current\\Flagship.exe', exists: () => true }).scoop!, /^flagship$/);
+  assert.equal(detectInstall({ ...win, execPath: 'D:\\Scoop\\apps\\flagship-beta\\0.8.0-beta.1\\Flagship.exe' }).scoop, 'flagship-beta');
 
   const mac = detectInstall({ ...base, platform: 'darwin', execPath: '/Applications/Flagship.app/Contents/MacOS/Flagship' });
   assert.equal(mac.kind, 'manual');
@@ -1453,4 +1455,18 @@ test('collections: names, members, a removed game leaves, a deleted collection k
   fs.writeFileSync(path.join(lib.root, 'collections.json'), '{ broken');
   assert.deepEqual(new CollectionsStore(lib.root, has).list(), []);
   assert.ok(fs.readdirSync(lib.root).some((f) => f.startsWith('collections.json.corrupt-')));
+});
+
+test('Scoop: the beta package, and the right command for each channel', () => {
+  const beta = JSON.parse(renderScoopBeta('0.7.2-beta.9', parseSums(fakeSums('0.7.2-beta.9'))));
+  assert.equal(beta.version, '0.7.2-beta.9');
+  assert.match(beta.architecture['64bit'].url, /\/v0\.7\.2-beta\.9\/Flagship-0\.7\.2-beta\.9-win-x64\.zip$/);
+  assert.equal(beta.architecture.arm64.hash, '2'.repeat(64));
+
+  assert.deepEqual([scoopUpdate('flagship', false).command, scoopUpdate('flagship', false).switching], ['scoop update; scoop update flagship', false]);
+  assert.equal(scoopUpdate('flagship-beta', true).command, 'scoop update; scoop update flagship-beta');
+  const toBeta = scoopUpdate('flagship', true);
+  assert.ok(toBeta.switching && toBeta.command === `scoop uninstall flagship; scoop install ${SCOOP_BETA}`);
+  assert.match(scoopUpdate('flagship-beta', false).command, /^scoop uninstall flagship-beta; .*scoop install flagship\/flagship$/);
+  assert.equal(uninstallPlan({ kind: 'manual', packageType: 'scoop', scoop: 'flagship-beta' }, 'win32', '').manual, 'scoop uninstall flagship-beta');
 });
