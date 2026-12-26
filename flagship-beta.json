@@ -1,16 +1,16 @@
 {
-  "version": "0.7.2-beta.95",
+  "version": "0.7.2-beta.97",
   "description": "A launcher for Scratch games, powered by TurboWarp. Beta builds: newer, but can be buggy. Vibe-coded (written by AI).",
   "homepage": "https://github.com/Techrul/flagship",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.2-beta.95/Flagship-0.7.2-beta.95-win-x64.zip",
-      "hash": "5df4e623188008fa06f5d7eea26a2c0cc590665626fd32f30e31701982a2c38c"
+      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.2-beta.97/Flagship-0.7.2-beta.97-win-x64.zip",
+      "hash": "d46f4a2f3e24b826724202f3ebd41da7f4e9a55c8da4c46f62ab834a6e0e1eb8"
     },
     "arm64": {
-      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.2-beta.95/Flagship-0.7.2-beta.95-win-arm64.zip",
-      "hash": "f32498a4331b8137adcbf91b0958dab6b6ed19752361eabed98381c382ed5d91"
+      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.2-beta.97/Flagship-0.7.2-beta.97-win-arm64.zip",
+      "hash": "30d65b0d9317f439d2ac7cf07a5d17361f0d7bccbf89a3a334e371bc35c61af5"
     }
   },
   "shortcuts": [
@@ -19,5 +19,11 @@
       "Flagship"
     ]
   ],
-  "notes": "Beta and stable share your games and settings, so only keep one of them: scoop uninstall flagship"
+  "notes": [
+    "Close Flagship before running these. Your games and settings stay.",
+    "Update:          scoop update; scoop update flagship-beta",
+    "Back to stable:  scoop uninstall flagship-beta; scoop bucket add flagship https://github.com/Techrul/flagship; scoop install flagship/flagship",
+    "Only keep one of the two installed. Still have stable? Run: scoop uninstall flagship",
+    "More: https://github.com/Techrul/flagship/blob/beta/docs/scoop.md"
+  ]
 }

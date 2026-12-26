@@ -1,1 +1,1 @@
-Written by CI: the newest beta for Scoop. See the README's Beta channel section on main.
+Written by CI: the newest beta for Scoop. How to use it: docs/scoop.md on the main branch.
