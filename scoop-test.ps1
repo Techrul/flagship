@@ -24,7 +24,8 @@ State 'stable installed'
 scoop uninstall flagship; scoop install $beta
 State 'after switching to beta'; Ask 'flagship-beta'
 "===== pretend an older beta is installed, then update"
-$m = "$env:USERPROFILE\scoop\apps\flagship-beta\current\manifest.json"
+Get-ChildItem "$env:USERPROFILE\scoop\apps\flagship-beta\current" -Filter *.json | % { "  $($_.Name)" }
+$m = (Get-ChildItem "$env:USERPROFILE\scoop\apps\flagship-beta\current" -Filter *manifest.json | select -First 1).FullName
 (Get-Content $m -Raw) -replace '("version":\s*")[^"]+', '${1}0.7.2-beta.1' | Set-Content $m
 scoop update; scoop update flagship-beta
 State 'after updating beta'
