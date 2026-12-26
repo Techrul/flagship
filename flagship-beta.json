@@ -1,0 +1,23 @@
+{
+  "version": "0.7.2-beta.95",
+  "description": "A launcher for Scratch games, powered by TurboWarp. Beta builds: newer, but can be buggy. Vibe-coded (written by AI).",
+  "homepage": "https://github.com/Techrul/flagship",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.2-beta.95/Flagship-0.7.2-beta.95-win-x64.zip",
+      "hash": "5df4e623188008fa06f5d7eea26a2c0cc590665626fd32f30e31701982a2c38c"
+    },
+    "arm64": {
+      "url": "https://github.com/Techrul/flagship/releases/download/v0.7.2-beta.95/Flagship-0.7.2-beta.95-win-arm64.zip",
+      "hash": "f32498a4331b8137adcbf91b0958dab6b6ed19752361eabed98381c382ed5d91"
+    }
+  },
+  "shortcuts": [
+    [
+      "Flagship.exe",
+      "Flagship"
+    ]
+  ],
+  "notes": "Beta and stable share your games and settings, so only keep one of them: scoop uninstall flagship"
+}
