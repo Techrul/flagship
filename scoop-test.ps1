@@ -16,7 +16,7 @@ function Ask($p) {
   Get-Process Flagship -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
 }
 New-Item -ItemType Directory -Force "$env:APPDATA\Flagship\library" | Out-Null; 'mine' | Set-Content "$env:APPDATA\Flagship\library\keepsake.txt"
-$cmd = [regex]::Matches((node -e "require('esbuild')" 2>$null; Get-Content src/shared/scoop.ts -Raw), "'(https://[^']+)'") | % { $_.Groups[1].Value }
+$cmd = [regex]::Matches((Get-Content src/shared/scoop.ts -Raw), "'(https://[^']+)'") | % { $_.Groups[1].Value }
 $bucket = $cmd[0]; $beta = $cmd[1]
 scoop bucket add flagship $bucket; scoop install flagship/flagship
 State 'stable installed'
