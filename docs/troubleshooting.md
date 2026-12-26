@@ -3,7 +3,7 @@
 ## Installing
 
 **Windows says "Windows protected your PC".** Flagship isn't signed with a paid certificate. Click **More info → Run anyway**.
-Installing with [Scoop](../README.md#windows) avoids the warning, since Scoop downloads and checks the file instead of your browser.
+Installing with [Scoop](scoop.md) avoids the warning, since Scoop downloads and checks the file instead of your browser.
 
 **macOS won't open it.** Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
 The Mac version is untested so far. If you try it, please [open an issue](https://github.com/Techrul/flagship/issues)
