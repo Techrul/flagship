@@ -415,9 +415,9 @@ export async function checkForUpdates(silent: boolean): Promise<void> {
     updateMode = 'release';
     $('update-apply').textContent = info.command ? 'Copy command' : 'Download update';
     $('update-banner-button').textContent = info.command ? 'Copy command' : 'Download';
-    // Scoop: only worth showing when there's something to run.
-    const show = info.newer || info.switching || !info.command;
-    const how = info.hint && show ? ` ${info.hint}${info.command ? ` ${info.command}` : ''}` : '';
+    // Scoop: up to date on the right package means nothing to run now, just how it'll go next time.
+    const idle = info.command && !info.newer && !info.switching;
+    const how = idle ? ` Scoop updates this copy: ${info.command}` : info.hint ? ` ${info.hint}${info.command ? ` ${info.command}` : ''}` : '';
     if (!info.newer) {
       setUpdateUi(`You're up to date (v${info.current}).${how}`, Boolean(info.command && info.switching));
       $('update-banner').hidden = true;

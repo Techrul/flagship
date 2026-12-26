@@ -1469,4 +1469,14 @@ test('Scoop: the beta package, and the right command for each channel', () => {
   assert.ok(toBeta.switching && toBeta.command === `scoop uninstall flagship; scoop install ${SCOOP_BETA}`);
   assert.match(scoopUpdate('flagship-beta', false).command, /^scoop uninstall flagship-beta; .*scoop install flagship\/flagship$/);
   assert.equal(uninstallPlan({ kind: 'manual', packageType: 'scoop', scoop: 'flagship-beta' }, 'win32', '').manual, 'scoop uninstall flagship-beta');
+
+  // What Scoop prints, what Flagship shows and the docs all give the same commands.
+  const stable = JSON.parse(renderAll('0.4.0', parseSums(fakeSums('0.4.0')), repoFiles)['bucket/flagship.json']);
+  const docs = fs.readFileSync(path.join(__dirname, '..', 'docs', 'scoop.md'), 'utf8');
+  for (const [notes, now, other] of [[stable.notes, scoopUpdate('flagship', false), toBeta], [beta.notes, scoopUpdate('flagship-beta', true), scoopUpdate('flagship-beta', false)]]) {
+    for (const { command } of [now, other]) {
+      assert.ok(notes.some((n: string) => n.endsWith(command)), command);
+      assert.ok(docs.includes(`\`${command}\``), command);
+    }
+  }
 });

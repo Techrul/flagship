@@ -18,6 +18,9 @@ const LONG = 'Flagship is a game launcher for Scratch projects: paste a link, it
   + 'with the TurboWarp player. Setting profiles, per-game settings, themes and a pause button. '
   + 'Vibe-coded: almost all of the code is written by an AI (Claude). Not affiliated with the Scratch Team.';
 
+const SCOOP_BETA = `https://raw.githubusercontent.com/${REPO}/scoop-beta/flagship-beta.json`;
+const scoopDocs = (branch) => `More: ${HOMEPAGE}/blob/${branch}/docs/scoop.md`;
+
 const fileName = (version, suffix) => `Flagship-${version}-${suffix}`;
 const download = (version, file) => `${HOMEPAGE}/releases/download/v${version}/${file}`;
 
@@ -49,6 +52,13 @@ export function renderScoop(version, sums) {
       arm64: { url: download(version, arm), hash: need(sums, arm) },
     },
     shortcuts: [['Flagship.exe', 'Flagship']],
+    // Scoop prints these after installing and updating.
+    notes: [
+      'Close Flagship before running these. Your games and settings stay.',
+      'Update:          scoop update; scoop update flagship',
+      `Switch to beta:  scoop uninstall flagship; scoop install ${SCOOP_BETA}`,
+      scoopDocs('main'),
+    ],
     checkver: { github: HOMEPAGE },
     autoupdate: {
       architecture: {
@@ -65,7 +75,13 @@ export function renderScoopBeta(version, sums) {
   return JSON.stringify({
     ...manifest,
     description: `${SHORT}. Beta builds: newer, but can be buggy. Vibe-coded (written by AI).`,
-    notes: 'Beta and stable share your games and settings, so only keep one of them: scoop uninstall flagship',
+    notes: [
+      'Close Flagship before running these. Your games and settings stay.',
+      'Update:          scoop update; scoop update flagship-beta',
+      `Back to stable:  scoop uninstall flagship-beta; scoop bucket add flagship ${HOMEPAGE}; scoop install flagship/flagship`,
+      'Only keep one of the two installed. Still have stable? Run: scoop uninstall flagship',
+      scoopDocs('beta'),
+    ],
   }, null, 2) + '\n';
 }
 
